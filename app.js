@@ -1720,9 +1720,11 @@
   // the order's "add someone": the group order's people who aren't in it yet, then everyone else known, by hand, or from the phone
   function orderAddPanel(c) {
     const mode = S.oaMode || 'known';
-    const inOrder = new Set(Object.keys(c.members || {}).filter(k => c.members[k].status !== 'out'));
+    // everyone already in this order is left out: the group order's people are in it by default, unless they said they won't eat
+    const inOrder = people(c);
+    const isIn = k => inOrder[k] && !((c.members || {})[k] && c.members[k].status === 'out');
     const all = people(null);
-    const groupRows = Object.keys(all).filter(k => !inOrder.has(k)).map(k => ({ key: k, name: all[k].name, phone: all[k].phone ? C.normPhone(all[k].phone) : '', guest: !!all[k].guest, from: '' }))
+    const groupRows = Object.keys(all).filter(k => !isIn(k)).map(k => ({ key: k, name: all[k].name, phone: all[k].phone ? C.normPhone(all[k].phone) : '', guest: !!all[k].guest, from: '' }))
       .sort((x, y) => x.name.localeCompare(y.name));
     if (mode === 'known' && isSiteAdmin() && !(S.adm && S.adm.data) && !S.knownLoading) setTimeout(ensureKnown, 0);
     const others = mode === 'known' ? knownPeople(S.group).map(p => Object.assign({}, p, { guest: !p.account })) : [];
