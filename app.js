@@ -753,7 +753,7 @@
         ? `<p class="banner ok"><span>${esc(t('foodArrivedAt', { t: fmtTime(c.arrivedAt) }))}</span></p>`
         : host ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : '') : ''}
       ${c.solo ? `<p class="banner soft"><span>${esc(t('soloOrderedNote'))}</span></p>` : ''}
-      ${host && !c.solo && isAdmin() && (st === 'ordering' || st === 'closed') ? changeRestPanel(c) : ''}
+      ${''/* the restaurant of a group order is fixed once it opens: nobody changes it (a wrong pick: close it and open a new one) */}
       ${st !== 'voting' ? sourceBar(c, st, host) : ''}
       ${!host && !c.solo && st === 'ordering' && personStatus(c, me()) !== 'out' && S.restaurants.length > 1
         ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>` : ''}`;
@@ -5100,6 +5100,7 @@
     // admin: same order, same people, another restaurant
     changeRestOpen: () => { S.route.change = !S.route.change; S.confirmKey = null; render(true); },
     changeRest: async el => {
+      if (!curCart().solo) return toast(t('restFixed'), 'warn');
       const c = curCart(), r = S.restaurants.find(x => x.id === el.dataset.id); if (!c || !r || !isHost(c)) return;
       const ordered = Object.values(c.members || {}).filter(m => (m.items || []).length).length;
       if (ordered && S.confirmKey !== 'chg:' + r.id) { S.confirmKey = 'chg:' + r.id; return render(true); }
