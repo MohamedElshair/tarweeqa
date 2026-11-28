@@ -1732,11 +1732,8 @@
     try { S.adm = Object.assign({ tab: 'overview' }, S.adm, { data: await S.store.adminOverview() }); } catch (e) { console.warn(e); }
     S.knownLoading = false; render(true);
   }
-  // add one person to this group order without WhatsApp: an account joins at once, anyone else as "invited"
+  // add one person to this group order as "invited": they become a member when they open the link and sign in with the same number
   async function addPersonQuiet(name, phone, key, account) {
-    if (account && isSiteAdmin() && S.store.adminAddMember) {
-      try { await S.store.adminAddMember(S.gid, key); return 'member'; } catch (e) { console.warn('add member, falling back to invite', e); }
-    }
     return guardOk(S.store.patchGroup(S.gid, { ['roster.g_' + rid(8)]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }));
   }
 
