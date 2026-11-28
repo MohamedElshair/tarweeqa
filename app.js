@@ -1206,15 +1206,7 @@
       <ul class="people">${rows}</ul>
       ${host && open && late.length ? wa(waLink('', t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) })), t('remindGroup'), 'block') : ''}
       ${isLocal() && host ? `<p class="muted small-text">${esc(t('demoWaNote'))}</p>` : ''}
-      ${host && st !== 'settled' ? `<form class="panel form add-person" data-submit="cartPerson" novalidate>
-        <p class="label">➕ ${esc(t('addPersonTitle'))}</p>
-        <p class="muted small-text">${esc(t('addPersonHint'))}</p>
-        <div class="grid2">
-          <label class="field"><span>${esc(t('personName'))}</span><input id="cp-name" name="name" autocomplete="off"></label>
-          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="cp-phone" name="phone" type="tel" dir="ltr" autocomplete="off"></label>
-        </div>
-        <button class="secondary block" type="submit">${esc(t('addPersonBtn'))}</button>
-      </form>` : ''}
+      ${host && st !== 'settled' && !billed(c) ? orderAddPanel(c) : ''}
       ${host ? `<section class="panel controls">
         <p class="label">${esc(t('ownerControls'))}</p>
         <div class="btn-row">
@@ -1725,6 +1717,54 @@
         <button class="primary block" data-act="pickContacts">📇 ${esc(t('addPickContacts'))}</button>`
         : `<p class="muted small-text">${esc(t('addPhoneUnsupported'))}</p><button class="secondary" data-act="addMode" data-m="hand">✍️ ${esc(t('addByHand'))}</button>`) : ''}
     </section>`;
+  }
+  // the order's "add someone": the group order's people who aren't in it yet, then everyone else known, by hand, or from the phone
+  function orderAddPanel(c) {
+    const mode = S.oaMode || 'known';
+    const inOrder = new Set(Object.keys(c.members || {}).filter(k => c.members[k].status !== 'out'));
+    const all = people(null);
+    const groupRows = Object.keys(all).filter(k => !inOrder.has(k)).map(k => ({ key: k, name: all[k].name, phone: all[k].phone ? C.normPhone(all[k].phone) : '', guest: !!all[k].guest, from: '' }))
+      .sort((x, y) => x.name.localeCompare(y.name));
+    if (mode === 'known' && isSiteAdmin() && !(S.adm && S.adm.data) && !S.knownLoading) setTimeout(ensureKnown, 0);
+    const others = mode === 'known' ? knownPeople(S.group).map(p => Object.assign({}, p, { guest: !p.account })) : [];
+    const list = groupRows.concat(others);
+    const tabs = [['known', '👥 ' + t('addFromKnown')], ['hand', '✍️ ' + t('addByHand')], ['phone', '📇 ' + t('addFromPhone')]];
+    const row = p => `<li class="person" data-name="${esc(C.normName(p.name))}" data-phone="${esc(localPhone(p.phone || ''))}">
+        <span class="avatar sm${p.guest ? ' ghosted' : ''}">${esc(initial(p.name))}</span>
+        <span class="p-main"><strong>${esc(p.name)}</strong>${p.phone ? `<small class="muted tnum" dir="ltr">${esc(localPhone(p.phone))}</small>` : ''}${p.from ? `<small class="muted">${esc(t('addFromGroup', { g: p.from }))}</small>` : ''}</span>
+        <span class="p-side"><button class="primary small" data-act="orderAdd" data-key="${esc(p.key)}" data-name="${esc(p.name)}" data-phone="${esc(p.phone || '')}" data-in="${p.from ? '' : 1}">＋ ${esc(t('addBtn'))}</button></span>
+      </li>`;
+    return `<section class="panel add-people add-person">
+      <p class="label">➕ ${esc(t('addPersonTitle'))}</p>
+      <div class="seg small add-tabs">${tabs.map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="oaMode" data-m="${k}">${esc(l)}</button>`).join('')}</div>
+      ${mode === 'known' ? `${list.length > 6 ? `<input class="search" id="add-q" data-input="addQ" value="" placeholder="${esc(t('addSearchPh'))}" aria-label="${esc(t('addSearchPh'))}">` : ''}
+        ${S.knownLoading ? `<p class="muted small-text">${esc(t('loading'))}</p>` : ''}
+        ${list.length ? `<ul class="people known-list">${groupRows.length ? `<li class="kl-head">${esc(t('oaFromGroup', { g: S.group.name }))}</li>` : ''}${groupRows.map(row).join('')}
+          ${others.length ? `<li class="kl-head">${esc(t('oaOthers'))}</li>${others.slice(0, 80).map(row).join('')}` : ''}</ul>
+          <p class="muted small-text" id="add-none" hidden>${esc(t('addNoMatch'))}</p>`
+        : `<p class="muted small-text">${esc(S.knownLoading ? '' : t('oaAllIn'))}</p>`}` : ''}
+      ${mode === 'hand' ? `<form class="form" data-submit="cartPerson" novalidate>
+        <p class="muted small-text">${esc(t('addPersonHint'))}</p>
+        <div class="grid2">
+          <label class="field"><span>${esc(t('personName'))}</span><input id="cp-name" name="name" autocomplete="off" value="${esc(S.addPick ? S.addPick.name : '')}"></label>
+          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="cp-phone" name="phone" type="tel" dir="ltr" autocomplete="off" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
+        </div>
+        <button class="primary block" type="submit">${esc(t('addPersonBtn'))}</button>
+      </form>` : ''}
+      ${mode === 'phone' ? (hasContacts() ? `<p class="muted small-text">${esc(t('oaPhoneHint'))}</p>
+        <button class="primary block" data-act="pickContacts" data-to="order">📇 ${esc(t('addPickContacts'))}</button>`
+        : `<p class="muted small-text">${esc(t('addPhoneUnsupported'))}</p><button class="secondary" data-act="oaMode" data-m="hand">✍️ ${esc(t('addByHand'))}</button>`) : ''}
+    </section>`;
+  }
+  // put someone into this order (and into the group order's list for next time); returns their key
+  function addToOrder(c, name, phone, key) {
+    const ppl = people(c);
+    const ex = (key && ppl[key] ? key : null) || Object.keys(ppl).find(k => (phone && ppl[k].phone && C.waPhone(ppl[k].phone) === C.waPhone(phone)) || C.normName(ppl[k].name) === C.normName(name));
+    const k = ex || 'g_' + rid(8);
+    const m = (c.members || {})[k];
+    if (!m || m.status === 'out') patch(c, { ['members.' + k]: Object.assign({ items: [] }, m || {}, { name: (ppl[k] || {}).name || name, phone: phone ? localPhone(phone) : (ppl[k] || {}).phone || '', status: 'in', guest: ex ? !!ppl[k].guest : true, at: Date.now() }) });
+    if (!ex) S.store.patchGroup(S.gid, { ['roster.' + k]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }).catch(() => { });   // remembered for next time
+    return k;
   }
   // the site admin's list of accounts, loaded once when he opens the people list
   async function ensureKnown() {
@@ -3307,6 +3347,14 @@
     },
     schToggle: () => { S.schOpen = !S.schOpen; render(true); },
     addMode: el => { S.addMode = el.dataset.m; S.addQ = ''; if (el.dataset.m !== 'hand') S.addPick = null; render(true); if (S.addMode === 'known') ensureKnown(); },
+    oaMode: el => { S.oaMode = el.dataset.m; if (el.dataset.m !== 'hand') S.addPick = null; render(true); },
+    orderAdd: el => {
+      const c = curCart(); if (!c) return;
+      const { key, name, phone } = el.dataset;
+      const k = addToOrder(c, name, phone, el.dataset.in ? key : null);
+      S.actFor = k; S.route.tab = 'mine'; render(true); window.scrollTo(0, 0);
+      toast(t('personAdded', { name }));
+    },
     addKnown: async el => {
       const { key, name, phone, acc } = el.dataset;
       el.disabled = true;
@@ -3316,11 +3364,12 @@
         if (res !== 'member' && phone) { const msg = t('msgGroupInviteTo', { name, g: S.group.name, link: groupLink(S.gid) }); const w = window.open(waLink(phone, msg), '_blank', 'noopener'); if (!w) location.href = waLink(phone, msg); }
       }
     },
-    pickContacts: async () => {
+    pickContacts: async el => {
       let picked = [];
       try { picked = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { return toast(t('addPhoneFailed'), 'warn'); }
       if (!picked || !picked.length) return;
-      const here = new Set(Object.values(people(null)).map(p => p.phone && C.normPhone(p.phone)).filter(Boolean));
+      const oc = el && el.dataset.to === 'order' ? curCart() : null;
+      const here = new Set(Object.entries(oc ? people(oc) : people(null)).filter(([k]) => !oc || (oc.members && oc.members[k] && oc.members[k].status !== 'out')).map(([, p]) => p.phone && C.normPhone(p.phone)).filter(Boolean));
       const rows = picked.map(c => {
         const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean);
         const tel = tels.find(x => C.isEgMobile(x)) || tels[0] || '';
@@ -3328,6 +3377,12 @@
       }).filter(r => r.name && !(r.phone && here.has(r.phone)));
       if (!rows.length) return toast(t('addPhoneNone'), 'warn');
       // one person: fill the form so WhatsApp can open on their chat; several: add them all, each gets a WhatsApp button
+      if (el && el.dataset.to === 'order') {
+        const c = curCart(); if (!c) return;
+        if (rows.length === 1) { S.addPick = { name: rows[0].name, phone: localPhone(rows[0].phone) }; S.oaMode = 'hand'; render(true); return; }
+        for (const r of rows) addToOrder(c, r.name, r.phone);
+        return toast(t('oaAddedMany', { n: rows.length }));
+      }
       if (rows.length === 1) { S.addPick = { name: rows[0].name, phone: localPhone(rows[0].phone) }; S.addMode = 'hand'; render(true); return; }
       const patch = {};
       for (const r of rows) patch['roster.g_' + rid(8)] = { name: r.name, phone: r.phone ? localPhone(r.phone) : '', guest: true, joinedAt: Date.now() };
@@ -4885,13 +4940,8 @@
       const name = form.name.value.trim(), phone = form.phone.value.trim();
       if (!name) return toast(t('errName'), 'warn');
       if (phone && !C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
-      const ppl = people(c);
-      const ex = Object.keys(ppl).find(k => (phone && ppl[k].phone && C.waPhone(ppl[k].phone) === C.waPhone(phone)) || C.normName(ppl[k].name) === C.normName(name));
-      const k = ex || 'g_' + rid(8);
-      const m = (c.members || {})[k];
-      if (!m || m.status === 'out') patch(c, { ['members.' + k]: Object.assign({ items: [] }, m || {}, { name: (ppl[k] || {}).name || name, phone: phone || (ppl[k] || {}).phone || '', status: 'in', guest: ex ? !!ppl[k].guest : true, at: Date.now() }) });
-      if (!ex) S.store.patchGroup(S.gid, { ['roster.' + k]: { name, phone, guest: true, joinedAt: Date.now() } }).catch(() => { });   // remembered for next time
-      form.reset();
+      const k = addToOrder(c, name, phone);
+      form.reset(); S.addPick = null;
       S.actFor = k; S.route.tab = 'mine'; render(true); window.scrollTo(0, 0);
       toast(t('personAdded', { name }));
     },
