@@ -1093,3 +1093,7 @@ a.link { color: var(--accent); text-decoration: none; }
 .set-num > span { flex: 1 1 auto; min-width: 0; }
 .set-det .set-num input { width: 110px; flex: 0 0 110px; text-align: center; }
 .set-det + .set-det { margin-top: 10px; }
+.add-tabs { margin: 8px 0 12px; display: flex; }
+.add-tabs button { flex: 1; }
+.add-people .search { width: 100%; margin-bottom: 8px; }
+.known-list { max-height: 420px; overflow: auto; }

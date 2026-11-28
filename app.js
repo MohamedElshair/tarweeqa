@@ -1641,16 +1641,8 @@
         ${adm && (g.memberUids || []).includes(me()) ? `<label class="panel switch-row"><input type="checkbox" data-change="iOrder"${notOrdering(me()) ? '' : ' checked'}>
           <span><strong>${esc(t('iOrderLbl'))}</strong><small class="muted">${esc(notOrdering(me()) ? t('iOrderOffHint') : t('iOrderOnHint'))}</small></span></label>` : ''}
       </section>
-      ${adm ? `<form class="panel form" data-submit="addGuest" novalidate>
-        <p class="label">${esc(t('gAddPerson'))}</p>
-        <p class="muted small-text">${esc(t('gAddPersonHint'))}</p>
-        <div class="grid2">
-          <label class="field"><span>${esc(t('personName'))}</span><input id="gu-name" name="name"></label>
-          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="gu-phone" name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx"></label>
-        </div>
-        <button class="primary" type="submit">${waIcon()} ${esc(t('gAddAndSend'))}</button>
-      </form>
-      <section class="panel perms">
+      ${adm ? addPeoplePanel(g) : ''}
+      ${adm ? `      <section class="panel perms">
         <p class="label">🔐 ${esc(t('permsTitle'))}</p>
         <ul class="perm-list">
           <li><b>${esc(t('roleOwner'))} / ${esc(t('roleAdmin'))}</b><span>${esc(t('permsAdmin'))}</span></li>
@@ -1676,6 +1668,76 @@
       <div class="btn-row"><button class="danger-ghost" data-act="gDelete" data-id="${esc(g.id)}">${esc(S.confirmKey === ck ? t('gDeleteConfirm') : t('gDeleteBtn'))}</button>
         ${S.confirmKey === ck ? `<button class="ghost" data-act="gDeleteCancel">${esc(t('cancel'))}</button>` : ''}</div>
     </section>`;
+  }
+
+  /* ---------- adding people: from those already known, by hand, or from the phone's contacts ---------- */
+  const hasContacts = () => !!(navigator.contacts && navigator.contacts.select && window.ContactsManager);
+  // everyone the admin already knows and who isn't in this group order yet: accounts (site admin), and people in his other group orders
+  function knownPeople(g) {
+    const here = people(null);
+    const inHere = new Set(Object.keys(here));
+    const herePh = new Set(Object.values(here).map(p => p.phone && C.normPhone(p.phone)).filter(Boolean));
+    const out = new Map();
+    const add = (key, name, phone, account, from) => {
+      const ph = phone ? C.normPhone(phone) : '';
+      if (!name || inHere.has(key) || (ph && herePh.has(ph))) return;
+      const id = ph || 'n:' + C.normName(name);
+      const prev = out.get(id);
+      if (!prev || (account && !prev.account)) out.set(id, { key, name, phone: ph, account, from: from || (prev && prev.from) || '' });
+    };
+    const D = S.adm && S.adm.data;
+    if (D && D.people) for (const p of D.people) add(p.uid, p.name, p.phone, true, '');
+    for (const x of S.groups || []) {
+      if (x.id === g.id) continue;
+      for (const [k, r] of Object.entries(x.roster || {})) add(k, r.name, r.phone, !r.guest && (x.memberUids || []).includes(k), x.name);
+    }
+    return Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function addPeoplePanel(g) {
+    const mode = S.addMode || 'known';
+    if (mode === 'known' && isSiteAdmin() && !(S.adm && S.adm.data) && !S.knownLoading) setTimeout(ensureKnown, 0);
+    const known = mode === 'known' ? knownPeople(g) : [];
+    const q = C.normName(S.addQ || '');
+    const list = known.filter(p => !q || C.normName(p.name).includes(q) || (p.phone && localPhone(p.phone).includes(q.replace(/\D/g, '') || '§')));
+    const tabs = [['known', '👥 ' + t('addFromKnown')], ['hand', '✍️ ' + t('addByHand')], ['phone', '📇 ' + t('addFromPhone')]];
+    return `<section class="panel add-people">
+      <p class="label">${esc(t('gAddPerson'))}</p>
+      <div class="seg small add-tabs">${tabs.map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${esc(l)}</button>`).join('')}</div>
+      ${mode === 'known' ? `
+        <input class="search" id="add-q" data-input="addQ" value="${esc(S.addQ || '')}" placeholder="${esc(t('addSearchPh'))}" aria-label="${esc(t('addSearchPh'))}">
+        ${S.knownLoading ? `<p class="muted small-text">${esc(t('loading'))}</p>` : ''}
+        ${list.length ? `<ul class="people known-list">${list.slice(0, 80).map(p => `<li class="person" data-name="${esc(C.normName(p.name))}" data-phone="${esc(localPhone(p.phone || ''))}">
+            <span class="avatar sm${p.account ? '' : ' ghosted'}">${esc(initial(p.name))}</span>
+            <span class="p-main"><strong>${esc(p.name)}</strong><small class="muted tnum" dir="ltr">${esc(localPhone(p.phone || ''))}</small>${p.from ? `<small class="muted">${esc(t('addFromGroup', { g: p.from }))}</small>` : ''}</span>
+            <span class="p-side"><button class="primary small" data-act="addKnown" data-key="${esc(p.key)}" data-name="${esc(p.name)}" data-phone="${esc(p.phone || '')}" data-acc="${p.account ? 1 : ''}">＋ ${esc(t('addBtn'))}</button></span>
+          </li>`).join('')}</ul><p class="muted small-text" id="add-none" hidden>${esc(t('addNoMatch'))}</p>${list.length > 80 ? `<p class="muted small-text">${esc(t('addMore', { n: list.length - 80 }))}</p>` : ''}`
+          : `<p class="muted small-text">${esc(S.knownLoading ? '' : q ? t('addNoMatch') : t('addNoKnown'))}</p>`}` : ''}
+      ${mode === 'hand' ? `<form class="form" data-submit="addGuest" novalidate>
+        <p class="muted small-text">${esc(t('gAddPersonHint'))}</p>
+        <div class="grid2">
+          <label class="field"><span>${esc(t('personName'))}</span><input id="gu-name" name="name" value="${esc(S.addPick ? S.addPick.name : '')}"></label>
+          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="gu-phone" name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
+        </div>
+        <button class="primary" type="submit">${waIcon()} ${esc(t('gAddAndSend'))}</button>
+      </form>` : ''}
+      ${mode === 'phone' ? (hasContacts() ? `<p class="muted small-text">${esc(t('addPhoneHint'))}</p>
+        <button class="primary block" data-act="pickContacts">📇 ${esc(t('addPickContacts'))}</button>`
+        : `<p class="muted small-text">${esc(t('addPhoneUnsupported'))}</p><button class="secondary" data-act="addMode" data-m="hand">✍️ ${esc(t('addByHand'))}</button>`) : ''}
+    </section>`;
+  }
+  // the site admin's list of accounts, loaded once when he opens the people list
+  async function ensureKnown() {
+    if (!isSiteAdmin() || (S.adm && S.adm.data) || S.knownLoading) return;
+    S.knownLoading = true; render(true);
+    try { S.adm = Object.assign({ tab: 'overview' }, S.adm, { data: await S.store.adminOverview() }); } catch (e) { console.warn(e); }
+    S.knownLoading = false; render(true);
+  }
+  // add one person to this group order without WhatsApp: an account joins at once, anyone else as "invited"
+  async function addPersonQuiet(name, phone, key, account) {
+    if (account && isSiteAdmin() && S.store.adminAddMember) {
+      try { await S.store.adminAddMember(S.gid, key); return 'member'; } catch (e) { console.warn('add member, falling back to invite', e); }
+    }
+    return guardOk(S.store.patchGroup(S.gid, { ['roster.g_' + rid(8)]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }));
   }
 
   /* ---------- daily schedule: the group's order opens and closes by itself ---------- */
@@ -3246,6 +3308,33 @@
       if (ok) { S.gEdit = null; toast(t('gRemoved', { name: p.name || '' })); }
     },
     schToggle: () => { S.schOpen = !S.schOpen; render(true); },
+    addMode: el => { S.addMode = el.dataset.m; S.addQ = ''; if (el.dataset.m !== 'hand') S.addPick = null; render(true); if (S.addMode === 'known') ensureKnown(); },
+    addKnown: async el => {
+      const { key, name, phone, acc } = el.dataset;
+      el.disabled = true;
+      const res = await addPersonQuiet(name, phone, key, !!acc);
+      if (res) {
+        toast(res === 'member' ? t('addedMember', { name }) : t('addedInvited', { name }));
+        if (res !== 'member' && phone) { const msg = t('msgGroupInviteTo', { name, g: S.group.name, link: groupLink(S.gid) }); const w = window.open(waLink(phone, msg), '_blank', 'noopener'); if (!w) location.href = waLink(phone, msg); }
+      }
+    },
+    pickContacts: async () => {
+      let picked = [];
+      try { picked = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { return toast(t('addPhoneFailed'), 'warn'); }
+      if (!picked || !picked.length) return;
+      const here = new Set(Object.values(people(null)).map(p => p.phone && C.normPhone(p.phone)).filter(Boolean));
+      const rows = picked.map(c => {
+        const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean);
+        const tel = tels.find(x => C.isEgMobile(x)) || tels[0] || '';
+        return { name: String((c.name || [])[0] || '').trim() || localPhone(tel), phone: tel };
+      }).filter(r => r.name && !(r.phone && here.has(r.phone)));
+      if (!rows.length) return toast(t('addPhoneNone'), 'warn');
+      // one person: fill the form so WhatsApp can open on their chat; several: add them all, each gets a WhatsApp button
+      if (rows.length === 1) { S.addPick = { name: rows[0].name, phone: localPhone(rows[0].phone) }; S.addMode = 'hand'; render(true); return; }
+      const patch = {};
+      for (const r of rows) patch['roster.g_' + rid(8)] = { name: r.name, phone: r.phone ? localPhone(r.phone) : '', guest: true, joinedAt: Date.now() };
+      if (await guardOk(S.store.patchGroup(S.gid, patch))) toast(t('addedMany', { n: rows.length }));
+    },
     gDeleteCancel: () => { S.confirmKey = null; render(true); },
     gDelete: async el => {
       const gid = el.dataset.id, ck = 'gDel_' + gid;
@@ -4817,7 +4906,7 @@
       const msg = t('msgGroupInviteTo', { name, g: S.group.name, link: groupLink(S.gid) });
       if (phone) { const w = window.open(waLink(phone, msg), '_blank', 'noopener'); if (!w) location.href = waLink(phone, msg); }
       guard(S.store.patchGroup(S.gid, { ['roster.g_' + rid(8)]: { name, phone, guest: true, joinedAt: Date.now(), invitedAt: phone ? Date.now() : null } }));
-      form.reset(); toast(phone ? t('gAddedSent', { name }) : t('gAdded', { name }));
+      form.reset(); S.addPick = null; toast(phone ? t('gAddedSent', { name }) : t('gAdded', { name }));
     },
     ogNew: form => {
       syncDraft();
@@ -5029,6 +5118,12 @@
       S.adm.q = el.value;
       const q = el.value.trim().toLowerCase(), qd = q.replace(/\D/g, '').replace(/^0/, '');
       document.querySelectorAll('.adm-person').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q) && !(qd && li.dataset.phone.includes(qd)); });
+    } else if (el.dataset.input === 'addQ') {
+      S.addQ = el.value;
+      const q = C.normName(el.value), qd = el.value.replace(/\D/g, '');
+      let any = false;
+      document.querySelectorAll('.known-list .person').forEach(li => { const show = !q || li.dataset.name.includes(q) || (qd.length > 2 && li.dataset.phone.includes(qd)); li.hidden = !show; if (show) any = true; });
+      const nm = $('#add-none'); if (nm) nm.hidden = any;
     } else if (el.dataset.input === 'restSearch') {
       S.restQuery = el.value;
       const q = el.value.trim().toLowerCase();
