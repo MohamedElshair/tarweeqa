@@ -971,6 +971,7 @@
         ${est.fees ? `<div><dt>${esc(t('rowFees'))}</dt><dd>${esc(C.fmtMoney(est.fees))}</dd></div>` : ''}
         ${est.tax ? `<div><dt>${esc(t('tax'))}</dt><dd>${esc(C.fmtMoney(est.tax))}</dd></div>` : ''}
         ${est.tq ? `<div><dt>${esc(c.tqFeeLabel || t('tqFeeLabel'))}</dt><dd>${esc(C.fmtMoney(est.tq))}</dd></div>` : ''}
+        ${est.exempt ? `<div class="ok"><dt>${esc(t('hostExemptEst'))}</dt><dd>0</dd></div>` : ''}
         ${prev > 0.009 ? `<div class="ok"><dt>${esc(t('prevCredit'))}</dt><dd>−${esc(C.fmtMoney(prev))}</dd></div>` : ''}
         ${prev < -0.009 ? `<div class="warn"><dt>${esc(t('prevDebt'))}</dt><dd>+${esc(C.fmtMoney(-prev))}</dd></div>` : ''}
       </dl>
@@ -4136,6 +4137,7 @@
         ${est.fees ? `<div><dt>${esc(t('rowFees'))}</dt><dd>${esc(C.fmtMoney(est.fees))}</dd></div>` : ''}
         ${est.tax ? `<div><dt>${esc(t('tax'))}</dt><dd>${esc(C.fmtMoney(est.tax))}</dd></div>` : ''}
         ${est.tq ? `<div><dt>${esc(c.tqFeeLabel || t('tqFeeLabel'))}</dt><dd>${esc(C.fmtMoney(est.tq))}</dd></div>` : ''}
+        ${est.exempt ? `<div class="ok"><dt>${esc(t('hostExemptEst'))}</dt><dd>0</dd></div>` : ''}
         ${prev > 0.009 ? `<div class="ok"><dt>${esc(t('prevCredit'))}</dt><dd>−${esc(C.fmtMoney(prev))}</dd></div>` : ''}
         ${prev < -0.009 ? `<div class="warn"><dt>${esc(t('prevDebt'))}</dt><dd>+${esc(C.fmtMoney(-prev))}</dd></div>` : ''}
         <div class="grand"><dt>${esc(t('basketEstTotal'))}</dt><dd>≈ ${esc(money(total))}</dd></div>

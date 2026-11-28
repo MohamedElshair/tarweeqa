@@ -523,11 +523,18 @@
     const food = keys.reduce((s, k) => s + subs[k], 0);
     const sub = subs[key] || 0;
     if (sub <= 0) return { sub: 0, delivery: 0, fees: 0, tax: 0, tq: 0, total: 0, people: keys.length, food };
-    const ratio = food > 0 ? sub / food : 0;
-    const delivery = round2(num(e.delivery) / Math.max(1, keys.length));
-    const fees = round2((num(e.service) + num(e.tip)) * ratio + sub * num(e.servicePct) / 100);
+    // host exempt (same rule as the bill): the host pays only his food, the others share his part of the charges
+    if (cart.hostExempt && key === cart.ownerId) return { sub, delivery: 0, fees: 0, tax: 0, tq: 0, total: round2(sub), people: keys.length, food, exempt: true };
+    const hostOut = !!cart.hostExempt && cart.ownerId !== key && (subs[cart.ownerId] || 0) > 0;
+    const payers = hostOut ? keys.filter(k => k !== cart.ownerId) : keys;
+    const payersFood = hostOut ? round2(food - subs[cart.ownerId]) : food;
+    const ratio = payersFood > 0 ? sub / payersFood : 0;
+    // %-based charges are on the whole order's food, then shared by the payers' food
+    const pctBase = hostOut ? food * ratio : sub;
+    const delivery = round2(num(e.delivery) / Math.max(1, payers.length));
+    const fees = round2((num(e.service) + num(e.tip)) * ratio + pctBase * num(e.servicePct) / 100);
     // service and tax are invoice amounts, shared by what each person ordered (old orders may still carry a %)
-    const tax = round2(num(e.tax) * ratio + sub * num(e.taxPct) / 100);
+    const tax = round2(num(e.tax) * ratio + pctBase * num(e.taxPct) / 100);
     const tqc = cart.tqFee || {}, tqv = num(tqc.value);
     const tq = key === cart.ownerId || tqv <= 0 ? 0 : round2(tqc.mode === 'fixed' ? tqv : sub * tqv / 100);
     return { sub, delivery, fees, tax, tq, total: round2(sub + delivery + fees + tax + tq), people: keys.length, food };
