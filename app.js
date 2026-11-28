@@ -209,6 +209,7 @@
     requestAnimationFrame(() => { renderQueued = false; render(); });
   }
   function go(name, extra) {
+    if (name !== 'home' && name !== 'cart') S.linkOpen = null;
     S.askScroll = name === 'cart';
     S.route = Object.assign({ name }, extra || {});
     S.confirmKey = null;
@@ -735,7 +736,7 @@
     const head = `${back('home')}
       <section class="cart-head">
         <div class="ch-title">
-          <p class="eyebrow">${esc(c.title || fmtDate(c.createdAt))}</p>
+          <p class="eyebrow ch-group">${!c.solo && S.group ? `👥 ${esc(S.group.name)}${c.title ? ' · ' + esc(c.title) : ''}` : esc(c.title || fmtDate(c.createdAt))}</p>
           <h1 class="ch-name">${st !== 'voting' ? restLogo(c, c.restaurant.name) : ''}${esc(st === 'voting' ? t('votingTitle') : c.restaurant.name)}</h1>
           <p class="ch-date tnum">📅 ${esc(fmtDay(c.createdAt))}</p>
           <p class="muted">${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}</p>
@@ -5217,17 +5218,26 @@
       scheduleRender();
     }, err));
     groupUnsubs.push(S.store.onRestaurants(gid, list => { S.restaurants = list; scheduleRender(); }, err));
-    groupUnsubs.push(S.store.onGroupCarts(gid, list => { S.carts = list; scheduleRender(); }, err));
+    groupUnsubs.push(S.store.onGroupCarts(gid, list => { S.carts = list; openFromLink(); scheduleRender(); }, err));
     if (!silent) go('home');
   }
 
+  // opened from the group order's link: land on today's open order (its name on top), not on a list
+  function openFromLink() {
+    if (!S.linkOpen || S.linkOpen !== S.gid) return;
+    if (Date.now() - (S.linkOpenAt || 0) > 15000) { S.linkOpen = null; return; }
+    if (S.route.name !== 'home') return;
+    const open = S.carts.filter(c => !c.solo && isOpenStage(stageOf(c))).sort((a, b) => b.createdAt - a.createdAt);
+    if (open.length) { S.linkOpen = null; go('cart', { id: open[0].id, tab: 'mine' }); }
+    else if (S.carts.length) S.linkOpen = null;   // loaded, nothing open today: stay on the home page
+  }
   async function loadPending() {
     // opened from an invite link: show the group name, then let the person join
     const gid = S.pending.gid;
     const un = S.store.onGroup(gid, g => {
       un && un();
       if (!g) { S.pending.missing = true; return render(true); }
-      if ((g.memberUids || []).includes(me())) { const cid = S.pending.cid; S.pending = null; setGroup(gid, true); if (cid) go('cart', { id: cid, tab: 'mine' }); else go('home'); return; }
+      if ((g.memberUids || []).includes(me())) { const cid = S.pending.cid; S.pending = null; if (!cid) { S.linkOpen = gid; S.linkOpenAt = Date.now(); } setGroup(gid, true); if (cid) go('cart', { id: cid, tab: 'mine' }); else { go('home'); openFromLink(); } return; }
       S.pending.group = g;
       if (S.profile && S.profile.name && !S.pending.joining) { S.pending.joining = true; joinPending(); }   // the link is the invitation: no extra step
       render(true);
@@ -5239,8 +5249,9 @@
     const ok = await guard(S.store.joinGroup(gid, { name: S.profile.name, phone: S.profile.phone, joinedAt: Date.now() }));
     if (ok === null) { if (S.pending) S.pending.joining = false; render(true); return; }
     S.pending = null;
+    if (!cid) { S.linkOpen = gid; S.linkOpenAt = Date.now(); }
     setGroup(gid, true);
-    if (cid) go('cart', { id: cid, tab: 'mine' }); else go('home');
+    if (cid) go('cart', { id: cid, tab: 'mine' }); else { go('home'); openFromLink(); }
   }
 
   async function boot() {
