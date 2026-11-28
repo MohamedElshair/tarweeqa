@@ -40,6 +40,19 @@
   const comma = () => (S.lang === 'ar' ? '، ' : ', ');
   const loc = () => (S.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
   const fmtTime = ms => new Date(ms).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
+  // remember which profile sections are open, so a re-render does not fold them back
+  const openSet = k => (S.openSets || {})[k] ? ' open' : '';
+  document.addEventListener('toggle', e => {
+    const d = e.target; if (!d || !d.dataset || !d.dataset.set) return;
+    S.openSets = Object.assign({}, S.openSets, { [d.dataset.set]: d.open });
+  }, true);
+  // which day an order is from, so orders from the same restaurant can be told apart: "Sat 28 Nov · 9:05 AM" (with "today"/"yesterday")
+  const fmtDay = ms => {
+    if (!ms) return '';
+    const d = Math.floor((startOfDay(Date.now()) - startOfDay(ms)) / 86400000);
+    const day = new Date(ms).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' });
+    return (d === 0 ? t('today') + ' · ' : d === 1 ? t('yesterday') + ' · ' : '') + day + ' · ' + fmtTime(ms);
+  };
   const fmtDate = ms => new Date(ms).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' });
   function fmtAgo(ms) {
     if (!ms) return t('never');
@@ -566,6 +579,7 @@
     return `<button class="active-card state-${st}" data-act="openCart" data-id="${esc(c.id)}">
       <span class="ac-top">${statusChip(st)}<span class="tnum clock-sm">${st === 'voting' || st === 'ordering' ? `<span data-countdown="${c.closesAt}"></span>` : ''}</span></span>
       <strong class="ac-title">${st !== 'voting' ? restLogo(c, c.restaurant.name, 'sm') : ''}${esc(title)}</strong>
+      <span class="ac-date tnum">📅 ${esc(fmtDay(c.createdAt))}</span>
       <small class="muted">${c.solo ? `<span class="chip chip-out">${esc(t('soloChip'))}</span> ` : ''}${esc(c.title || '')}${c.title ? ' · ' : ''}${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}</small>
       <span class="ac-stats tnum">${esc(sub)}</span>
       ${st !== 'voting' ? `<span class="ac-me">${personChip(mine)}${est && est.total ? `<span class="tnum">${esc(t('yourEstimate'))} ≈ <b>${esc(money(est.total))}</b></span>` : ''}</span>` : ''}
@@ -585,7 +599,7 @@
     }
     return `<li><button class="cart-card state-${st}" data-act="openCart" data-id="${esc(c.id)}">
       <span class="cc-main"><strong>${esc(c.restaurant ? c.restaurant.name : t('votingTitle'))}</strong>
-        <small class="muted">${esc(fmtAgo(c.createdAt))} · ${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}${row ? ' · ' + esc(money(row.total)) : ''}</small></span>
+        <small class="muted">${esc(fmtDay(c.createdAt))} · ${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}${row ? ' · ' + esc(money(row.total)) : ''}</small></span>
       <span class="cc-side">${right || statusChip(st)}</span>
     </button></li>`;
   }
@@ -677,7 +691,7 @@
         </section>
         <section class="panel">
           <p class="label">${esc(t('payInfo'))}</p>
-          <div class="grid2">
+          <div class="set-col">
             <label class="field"><span>${esc(t('instapayAny'))}</span><input id="nc-insta" name="instapay" dir="ltr" value="${esc(instaValue(S.profile))}" placeholder="name@instapay / https://ipn.eg/…"></label>
             <label class="field"><span>${esc(t('wallet'))}</span><input id="nc-wallet" name="wallet" type="tel" dir="ltr" value="${esc(S.profile.wallet || '')}"></label>
           </div>
@@ -687,6 +701,15 @@
   }
 
   /* ---------- cart ---------- */
+  // which tab an order opens on: an open order on "mine"; a closed one on what's inside it —
+  // the whole order for its host (or for anyone who didn't eat), the person's own order and bill otherwise
+  function firstTab(c) {
+    if (!c || isOpenStage(stageOf(c)) || stageOf(c) === 'voting') return 'mine';
+    const m = (c.members || {})[me()];
+    const ate = m && m.status !== 'out' && (m.items || []).length;
+    if (isHost(c)) return 'order';
+    return ate ? 'mine' : 'bill';
+  }
   function viewCart() {
     const c = cartById(S.route.id);
     if (!c) return back('home') + `<p class="empty">${esc(t('errLoad'))}</p>`;
@@ -704,6 +727,8 @@
       banner = `<div class="banner ok"><span>${esc(t('allDone'))}</span><button class="small primary" data-act="closeCart">${esc(t('closeNow'))}</button></div>`;
     } else if (host && st === 'closed') {
       banner = `<div class="banner ok"><span>${esc(t('closedPlace'))}</span><span class="btn-row tight"><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button><button class="small primary" data-act="tab" data-tab="order">${esc(t('tabOrder'))}</button></span></div>`;
+    } else if (billed(c)) {
+      banner = `<div class="banner soft locked"><span>🔒 ${esc(t('billedLocked'))}</span></div>`;
     } else if (host && st === 'ordered') {
       banner = `<div class="banner soft"><span>${esc(t('orderedReopenHint'))}</span><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button></div>`;
     }
@@ -712,12 +737,13 @@
         <div class="ch-title">
           <p class="eyebrow">${esc(c.title || fmtDate(c.createdAt))}</p>
           <h1 class="ch-name">${st !== 'voting' ? restLogo(c, c.restaurant.name) : ''}${esc(st === 'voting' ? t('votingTitle') : c.restaurant.name)}</h1>
+          <p class="ch-date tnum">📅 ${esc(fmtDay(c.createdAt))}</p>
           <p class="muted">${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}</p>
         </div>
         <div class="ch-status">
           ${statusChip(st)}
           ${isOpenStage(st) ? `<span class="clock tnum" data-countdown="${c.closesAt}"></span>` : ''}
-          <small class="muted tnum">${esc(t('closesAt', { t: fmtTime(c.closesAt) }))}</small>
+          <small class="muted tnum">${esc(t(isOpenStage(st) ? 'closesAt' : 'closedAt', { t: fmtTime(c.closesAt) }))}</small>
         </div>
       </section>
       ${isOpenStage(st) && !c.solo ? shareBox(c, st) : ''}
@@ -746,6 +772,8 @@
   }
 
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
+  // an order that has been billed (invoices out, a receipt saved, or money paid) is a record now: view only, no reopening
+  const billed = c => !!c && (stageOf(c) === 'settled' || (stageOf(c) === 'ordered' && (srcLocked(c) || Object.keys(c.invoices || {}).length > 0)));
   const srcLocked = c => !!c.receiptAt || Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
   function sourceBar(c, st, host) {
     const I = srcInfo(c);
@@ -912,7 +940,7 @@
     if (!ppl[key] && !host) return `<p class="empty">${esc(t('notOrderingNote'))}</p>`;
     const m = (c.members || {})[key] || { items: [], status: null, done: false };
     const open = st === 'ordering';
-    const canEdit = open || (host && st === 'closed');
+    const canEdit = !billed(c) && (open || (host && st === 'closed'));
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
@@ -1190,7 +1218,7 @@
         <p class="label">${esc(t('ownerControls'))}</p>
         <div class="btn-row">
           ${st === 'ordering' ? `<button class="secondary" data-act="extend">${esc(t('extend'))}</button><button class="danger-ghost" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}
-          ${st === 'closed' || st === 'ordered' ? `<button class="secondary" data-act="reopen">${esc(t('reopen'))}</button>` : ''}
+          ${(st === 'closed' || st === 'ordered') && !billed(c) ? `<button class="secondary" data-act="reopen">${esc(t('reopen'))}</button>` : ''}
         </div>
         <p class="muted small-text">${esc(t('orderForHint'))}</p>
       </section>` : ''}
@@ -1613,16 +1641,8 @@
         ${adm && (g.memberUids || []).includes(me()) ? `<label class="panel switch-row"><input type="checkbox" data-change="iOrder"${notOrdering(me()) ? '' : ' checked'}>
           <span><strong>${esc(t('iOrderLbl'))}</strong><small class="muted">${esc(notOrdering(me()) ? t('iOrderOffHint') : t('iOrderOnHint'))}</small></span></label>` : ''}
       </section>
-      ${adm ? `<form class="panel form" data-submit="addGuest" novalidate>
-        <p class="label">${esc(t('gAddPerson'))}</p>
-        <p class="muted small-text">${esc(t('gAddPersonHint'))}</p>
-        <div class="grid2">
-          <label class="field"><span>${esc(t('personName'))}</span><input id="gu-name" name="name"></label>
-          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="gu-phone" name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx"></label>
-        </div>
-        <button class="primary" type="submit">${waIcon()} ${esc(t('gAddAndSend'))}</button>
-      </form>
-      <section class="panel perms">
+      ${adm ? addPeoplePanel(g) : ''}
+      ${adm ? `      <section class="panel perms">
         <p class="label">🔐 ${esc(t('permsTitle'))}</p>
         <ul class="perm-list">
           <li><b>${esc(t('roleOwner'))} / ${esc(t('roleAdmin'))}</b><span>${esc(t('permsAdmin'))}</span></li>
@@ -1648,6 +1668,73 @@
       <div class="btn-row"><button class="danger-ghost" data-act="gDelete" data-id="${esc(g.id)}">${esc(S.confirmKey === ck ? t('gDeleteConfirm') : t('gDeleteBtn'))}</button>
         ${S.confirmKey === ck ? `<button class="ghost" data-act="gDeleteCancel">${esc(t('cancel'))}</button>` : ''}</div>
     </section>`;
+  }
+
+  /* ---------- adding people: from those already known, by hand, or from the phone's contacts ---------- */
+  const hasContacts = () => !!(navigator.contacts && navigator.contacts.select && window.ContactsManager);
+  // everyone the admin already knows and who isn't in this group order yet: accounts (site admin), and people in his other group orders
+  function knownPeople(g) {
+    const here = people(null);
+    const inHere = new Set(Object.keys(here));
+    const herePh = new Set(Object.values(here).map(p => p.phone && C.normPhone(p.phone)).filter(Boolean));
+    const out = new Map();
+    const add = (key, name, phone, account, from) => {
+      const ph = phone ? C.normPhone(phone) : '';
+      if (!name || inHere.has(key) || (ph && herePh.has(ph))) return;
+      const id = ph || 'n:' + C.normName(name);
+      const prev = out.get(id);
+      if (!prev || (account && !prev.account)) out.set(id, { key, name, phone: ph, account, from: from || (prev && prev.from) || '' });
+    };
+    const D = S.adm && S.adm.data;
+    if (D && D.people) for (const p of D.people) add(p.uid, p.name, p.phone, true, '');
+    for (const x of S.groups || []) {
+      if (x.id === g.id) continue;
+      for (const [k, r] of Object.entries(x.roster || {})) add(k, r.name, r.phone, !r.guest && (x.memberUids || []).includes(k), x.name);
+    }
+    return Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function addPeoplePanel(g) {
+    const mode = S.addMode || 'known';
+    if (mode === 'known' && isSiteAdmin() && !(S.adm && S.adm.data) && !S.knownLoading) setTimeout(ensureKnown, 0);
+    const known = mode === 'known' ? knownPeople(g) : [];
+    const q = C.normName(S.addQ || '');
+    const list = known.filter(p => !q || C.normName(p.name).includes(q) || (p.phone && localPhone(p.phone).includes(q.replace(/\D/g, '') || '§')));
+    const tabs = [['known', '👥 ' + t('addFromKnown')], ['hand', '✍️ ' + t('addByHand')], ['phone', '📇 ' + t('addFromPhone')]];
+    return `<section class="panel add-people">
+      <p class="label">${esc(t('gAddPerson'))}</p>
+      <div class="seg small add-tabs">${tabs.map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${esc(l)}</button>`).join('')}</div>
+      ${mode === 'known' ? `
+        <input class="search" id="add-q" data-input="addQ" value="${esc(S.addQ || '')}" placeholder="${esc(t('addSearchPh'))}" aria-label="${esc(t('addSearchPh'))}">
+        ${S.knownLoading ? `<p class="muted small-text">${esc(t('loading'))}</p>` : ''}
+        ${list.length ? `<ul class="people known-list">${list.slice(0, 80).map(p => `<li class="person" data-name="${esc(C.normName(p.name))}" data-phone="${esc(localPhone(p.phone || ''))}">
+            <span class="avatar sm${p.account ? '' : ' ghosted'}">${esc(initial(p.name))}</span>
+            <span class="p-main"><strong>${esc(p.name)}</strong><small class="muted tnum" dir="ltr">${esc(localPhone(p.phone || ''))}</small>${p.from ? `<small class="muted">${esc(t('addFromGroup', { g: p.from }))}</small>` : ''}</span>
+            <span class="p-side"><button class="primary small" data-act="addKnown" data-key="${esc(p.key)}" data-name="${esc(p.name)}" data-phone="${esc(p.phone || '')}" data-acc="${p.account ? 1 : ''}">＋ ${esc(t('addBtn'))}</button></span>
+          </li>`).join('')}</ul><p class="muted small-text" id="add-none" hidden>${esc(t('addNoMatch'))}</p>${list.length > 80 ? `<p class="muted small-text">${esc(t('addMore', { n: list.length - 80 }))}</p>` : ''}`
+          : `<p class="muted small-text">${esc(S.knownLoading ? '' : q ? t('addNoMatch') : t('addNoKnown'))}</p>`}` : ''}
+      ${mode === 'hand' ? `<form class="form" data-submit="addGuest" novalidate>
+        <p class="muted small-text">${esc(t('gAddPersonHint'))}</p>
+        <div class="grid2">
+          <label class="field"><span>${esc(t('personName'))}</span><input id="gu-name" name="name" value="${esc(S.addPick ? S.addPick.name : '')}"></label>
+          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="gu-phone" name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
+        </div>
+        <button class="primary" type="submit">${waIcon()} ${esc(t('gAddAndSend'))}</button>
+      </form>` : ''}
+      ${mode === 'phone' ? (hasContacts() ? `<p class="muted small-text">${esc(t('addPhoneHint'))}</p>
+        <button class="primary block" data-act="pickContacts">📇 ${esc(t('addPickContacts'))}</button>`
+        : `<p class="muted small-text">${esc(t('addPhoneUnsupported'))}</p><button class="secondary" data-act="addMode" data-m="hand">✍️ ${esc(t('addByHand'))}</button>`) : ''}
+    </section>`;
+  }
+  // the site admin's list of accounts, loaded once when he opens the people list
+  async function ensureKnown() {
+    if (!isSiteAdmin() || (S.adm && S.adm.data) || S.knownLoading) return;
+    S.knownLoading = true; render(true);
+    try { S.adm = Object.assign({ tab: 'overview' }, S.adm, { data: await S.store.adminOverview() }); } catch (e) { console.warn(e); }
+    S.knownLoading = false; render(true);
+  }
+  // add one person to this group order as "invited": they become a member when they open the link and sign in with the same number
+  async function addPersonQuiet(name, phone, key, account) {
+    return guardOk(S.store.patchGroup(S.gid, { ['roster.g_' + rid(8)]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }));
   }
 
   /* ---------- daily schedule: the group's order opens and closes by itself ---------- */
@@ -2163,7 +2250,7 @@
         <div class="set-row"><span class="set-lbl">${esc(t('theme'))}<small class="muted">${esc(th === 'auto' ? t('themeAutoHint') : '')}</small></span>${seg('setTheme', 'theme', th, [['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]])}</div>
         <div class="set-row"><span class="set-lbl">${esc(t('language'))}</span>${seg('setLang', 'lang', S.lang, [['ar', 'العربية'], ['en', 'English']])}</div>
       </section>
-      <details class="panel set-det">
+      <details class="panel set-det" data-set="details"${openSet('details')}>
         <summary>${esc(t('myDetailsPay'))}</summary>
         <form class="form" data-submit="profile" novalidate>
           <label class="field"><span>${esc(t('yourName'))}</span><input id="p-name" name="name" value="${esc(p.name)}"></label>
@@ -2177,19 +2264,19 @@
           <button class="primary block" type="submit">${esc(t('save'))}</button>
         </form>
       </details>
-      <details class="panel set-det">
+      <details class="panel set-det" data-set="host"${openSet('host')}>
         <summary>${esc(t('hostOptsProfile'))}</summary>
         <div class="form">
           <p class="muted small-text">${esc(t('hostOptsProfileHint'))}</p>
           <label class="check"><input type="checkbox" id="ph-exempt" data-change="profHostExempt" ${p.hostExempt ? 'checked' : ''}><span>${esc(t('hostExemptLbl'))}</span></label>
-          <label class="field inline-field"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>
+          <label class="set-num"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>
         </div>
       </details>
       ${isLocal() ? `<button class="danger-ghost" data-act="resetDemo">${esc(S.confirmKey === 'reset' ? t('confirmAgain') : t('resetDemo'))}</button>` : `
-      <details class="panel set-det">
+      <details class="panel set-det" data-set="pin"${openSet('pin')}>
         <summary>${esc(t('pinChangeTitle'))}</summary>
         <form class="form" data-submit="changePin" novalidate>
-          <div class="grid2">
+          <div class="set-col">
             <label class="field"><span>${esc(t('pinOld'))}</span>${pinInput('c-old', 'old', 'current-password')}</label>
             <label class="field"><span>${esc(t('pinNew'))}</span>${pinInput('c-pin', 'pin', 'new-password')}</label>
           </div>
@@ -2602,6 +2689,7 @@
   }
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
   async function saveMember(c, key, m) {
+    if (billed(c)) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; }
     m.at = Date.now();
     await guard(S.store.setMember(S.gid, c.id, key, m));
@@ -2828,7 +2916,7 @@
     setLang: el => setLang(el.dataset.lang),
     setTheme: el => setTheme(el.dataset.theme),
     removePhoto: () => saveMyPhoto(''),
-    openCart: el => go('cart', { id: el.dataset.id, tab: el.dataset.tab || 'mine' }),
+    openCart: el => go('cart', { id: el.dataset.id, tab: el.dataset.tab || firstTab(cartById(el.dataset.id)) }),
     tab: el => { S.route.tab = el.dataset.tab; render(true); },
     copy: el => copyText(el.dataset.text),
     payGo: el => { try { navigator.clipboard.writeText(el.dataset.text).catch(() => { }); } catch (e) { } toast(t('amountCopied', { a: el.dataset.text })); },
@@ -3047,7 +3135,7 @@
 
     extend: () => { const c = curCart(); patch(c, { closesAt: Math.max(Date.now(), c.closesAt) + 10 * 60000, stage: 'ordering' }); },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
-    reopen: () => { const c = curCart(); patch(c, { stage: 'ordering', closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
+    reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
     foodArrived: async () => {
       const c = curCart(); if (!c || c.arrivedAt) return;
@@ -3217,6 +3305,33 @@
       if (ok) { S.gEdit = null; toast(t('gRemoved', { name: p.name || '' })); }
     },
     schToggle: () => { S.schOpen = !S.schOpen; render(true); },
+    addMode: el => { S.addMode = el.dataset.m; S.addQ = ''; if (el.dataset.m !== 'hand') S.addPick = null; render(true); if (S.addMode === 'known') ensureKnown(); },
+    addKnown: async el => {
+      const { key, name, phone, acc } = el.dataset;
+      el.disabled = true;
+      const res = await addPersonQuiet(name, phone, key, !!acc);
+      if (res) {
+        toast(res === 'member' ? t('addedMember', { name }) : t('addedInvited', { name }));
+        if (res !== 'member' && phone) { const msg = t('msgGroupInviteTo', { name, g: S.group.name, link: groupLink(S.gid) }); const w = window.open(waLink(phone, msg), '_blank', 'noopener'); if (!w) location.href = waLink(phone, msg); }
+      }
+    },
+    pickContacts: async () => {
+      let picked = [];
+      try { picked = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { return toast(t('addPhoneFailed'), 'warn'); }
+      if (!picked || !picked.length) return;
+      const here = new Set(Object.values(people(null)).map(p => p.phone && C.normPhone(p.phone)).filter(Boolean));
+      const rows = picked.map(c => {
+        const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean);
+        const tel = tels.find(x => C.isEgMobile(x)) || tels[0] || '';
+        return { name: String((c.name || [])[0] || '').trim() || localPhone(tel), phone: tel };
+      }).filter(r => r.name && !(r.phone && here.has(r.phone)));
+      if (!rows.length) return toast(t('addPhoneNone'), 'warn');
+      // one person: fill the form so WhatsApp can open on their chat; several: add them all, each gets a WhatsApp button
+      if (rows.length === 1) { S.addPick = { name: rows[0].name, phone: localPhone(rows[0].phone) }; S.addMode = 'hand'; render(true); return; }
+      const patch = {};
+      for (const r of rows) patch['roster.g_' + rid(8)] = { name: r.name, phone: r.phone ? localPhone(r.phone) : '', guest: true, joinedAt: Date.now() };
+      if (await guardOk(S.store.patchGroup(S.gid, patch))) toast(t('addedMany', { n: rows.length }));
+    },
     gDeleteCancel: () => { S.confirmKey = null; render(true); },
     gDelete: async el => {
       const gid = el.dataset.id, ck = 'gDel_' + gid;
@@ -4788,7 +4903,7 @@
       const msg = t('msgGroupInviteTo', { name, g: S.group.name, link: groupLink(S.gid) });
       if (phone) { const w = window.open(waLink(phone, msg), '_blank', 'noopener'); if (!w) location.href = waLink(phone, msg); }
       guard(S.store.patchGroup(S.gid, { ['roster.g_' + rid(8)]: { name, phone, guest: true, joinedAt: Date.now(), invitedAt: phone ? Date.now() : null } }));
-      form.reset(); toast(phone ? t('gAddedSent', { name }) : t('gAdded', { name }));
+      form.reset(); S.addPick = null; toast(phone ? t('gAddedSent', { name }) : t('gAdded', { name }));
     },
     ogNew: form => {
       syncDraft();
@@ -5000,6 +5115,12 @@
       S.adm.q = el.value;
       const q = el.value.trim().toLowerCase(), qd = q.replace(/\D/g, '').replace(/^0/, '');
       document.querySelectorAll('.adm-person').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q) && !(qd && li.dataset.phone.includes(qd)); });
+    } else if (el.dataset.input === 'addQ') {
+      S.addQ = el.value;
+      const q = C.normName(el.value), qd = el.value.replace(/\D/g, '');
+      let any = false;
+      document.querySelectorAll('.known-list .person').forEach(li => { const show = !q || li.dataset.name.includes(q) || (qd.length > 2 && li.dataset.phone.includes(qd)); li.hidden = !show; if (show) any = true; });
+      const nm = $('#add-none'); if (nm) nm.hidden = any;
     } else if (el.dataset.input === 'restSearch') {
       S.restQuery = el.value;
       const q = el.value.trim().toLowerCase();
