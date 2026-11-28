@@ -40,6 +40,12 @@
   const comma = () => (S.lang === 'ar' ? '، ' : ', ');
   const loc = () => (S.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
   const fmtTime = ms => new Date(ms).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
+  // remember which profile sections are open, so a re-render does not fold them back
+  const openSet = k => (S.openSets || {})[k] ? ' open' : '';
+  document.addEventListener('toggle', e => {
+    const d = e.target; if (!d || !d.dataset || !d.dataset.set) return;
+    S.openSets = Object.assign({}, S.openSets, { [d.dataset.set]: d.open });
+  }, true);
   // which day an order is from, so orders from the same restaurant can be told apart: "Sat 28 Nov · 9:05 AM" (with "today"/"yesterday")
   const fmtDay = ms => {
     if (!ms) return '';
@@ -685,7 +691,7 @@
         </section>
         <section class="panel">
           <p class="label">${esc(t('payInfo'))}</p>
-          <div class="grid2">
+          <div class="set-col">
             <label class="field"><span>${esc(t('instapayAny'))}</span><input id="nc-insta" name="instapay" dir="ltr" value="${esc(instaValue(S.profile))}" placeholder="name@instapay / https://ipn.eg/…"></label>
             <label class="field"><span>${esc(t('wallet'))}</span><input id="nc-wallet" name="wallet" type="tel" dir="ltr" value="${esc(S.profile.wallet || '')}"></label>
           </div>
@@ -2185,7 +2191,7 @@
         <div class="set-row"><span class="set-lbl">${esc(t('theme'))}<small class="muted">${esc(th === 'auto' ? t('themeAutoHint') : '')}</small></span>${seg('setTheme', 'theme', th, [['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]])}</div>
         <div class="set-row"><span class="set-lbl">${esc(t('language'))}</span>${seg('setLang', 'lang', S.lang, [['ar', 'العربية'], ['en', 'English']])}</div>
       </section>
-      <details class="panel set-det">
+      <details class="panel set-det" data-set="details"${openSet('details')}>
         <summary>${esc(t('myDetailsPay'))}</summary>
         <form class="form" data-submit="profile" novalidate>
           <label class="field"><span>${esc(t('yourName'))}</span><input id="p-name" name="name" value="${esc(p.name)}"></label>
@@ -2199,19 +2205,19 @@
           <button class="primary block" type="submit">${esc(t('save'))}</button>
         </form>
       </details>
-      <details class="panel set-det">
+      <details class="panel set-det" data-set="host"${openSet('host')}>
         <summary>${esc(t('hostOptsProfile'))}</summary>
         <div class="form">
           <p class="muted small-text">${esc(t('hostOptsProfileHint'))}</p>
           <label class="check"><input type="checkbox" id="ph-exempt" data-change="profHostExempt" ${p.hostExempt ? 'checked' : ''}><span>${esc(t('hostExemptLbl'))}</span></label>
-          <label class="field inline-field"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>
+          <label class="set-num"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>
         </div>
       </details>
       ${isLocal() ? `<button class="danger-ghost" data-act="resetDemo">${esc(S.confirmKey === 'reset' ? t('confirmAgain') : t('resetDemo'))}</button>` : `
-      <details class="panel set-det">
+      <details class="panel set-det" data-set="pin"${openSet('pin')}>
         <summary>${esc(t('pinChangeTitle'))}</summary>
         <form class="form" data-submit="changePin" novalidate>
-          <div class="grid2">
+          <div class="set-col">
             <label class="field"><span>${esc(t('pinOld'))}</span>${pinInput('c-old', 'old', 'current-password')}</label>
             <label class="field"><span>${esc(t('pinNew'))}</span>${pinInput('c-pin', 'pin', 'new-password')}</label>
           </div>
