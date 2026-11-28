@@ -721,6 +721,8 @@
       banner = `<div class="banner ok"><span>${esc(t('allDone'))}</span><button class="small primary" data-act="closeCart">${esc(t('closeNow'))}</button></div>`;
     } else if (host && st === 'closed') {
       banner = `<div class="banner ok"><span>${esc(t('closedPlace'))}</span><span class="btn-row tight"><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button><button class="small primary" data-act="tab" data-tab="order">${esc(t('tabOrder'))}</button></span></div>`;
+    } else if (billed(c)) {
+      banner = `<div class="banner soft locked"><span>🔒 ${esc(t('billedLocked'))}</span></div>`;
     } else if (host && st === 'ordered') {
       banner = `<div class="banner soft"><span>${esc(t('orderedReopenHint'))}</span><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button></div>`;
     }
@@ -764,6 +766,8 @@
   }
 
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
+  // an order that has been billed (invoices out, a receipt saved, or money paid) is a record now: view only, no reopening
+  const billed = c => !!c && (stageOf(c) === 'settled' || (stageOf(c) === 'ordered' && (srcLocked(c) || Object.keys(c.invoices || {}).length > 0)));
   const srcLocked = c => !!c.receiptAt || Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
   function sourceBar(c, st, host) {
     const I = srcInfo(c);
@@ -930,7 +934,7 @@
     if (!ppl[key] && !host) return `<p class="empty">${esc(t('notOrderingNote'))}</p>`;
     const m = (c.members || {})[key] || { items: [], status: null, done: false };
     const open = st === 'ordering';
-    const canEdit = open || (host && st === 'closed');
+    const canEdit = !billed(c) && (open || (host && st === 'closed'));
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
@@ -1208,7 +1212,7 @@
         <p class="label">${esc(t('ownerControls'))}</p>
         <div class="btn-row">
           ${st === 'ordering' ? `<button class="secondary" data-act="extend">${esc(t('extend'))}</button><button class="danger-ghost" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}
-          ${st === 'closed' || st === 'ordered' ? `<button class="secondary" data-act="reopen">${esc(t('reopen'))}</button>` : ''}
+          ${(st === 'closed' || st === 'ordered') && !billed(c) ? `<button class="secondary" data-act="reopen">${esc(t('reopen'))}</button>` : ''}
         </div>
         <p class="muted small-text">${esc(t('orderForHint'))}</p>
       </section>` : ''}
@@ -2620,6 +2624,7 @@
   }
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
   async function saveMember(c, key, m) {
+    if (billed(c)) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; }
     m.at = Date.now();
     await guard(S.store.setMember(S.gid, c.id, key, m));
@@ -3065,7 +3070,7 @@
 
     extend: () => { const c = curCart(); patch(c, { closesAt: Math.max(Date.now(), c.closesAt) + 10 * 60000, stage: 'ordering' }); },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
-    reopen: () => { const c = curCart(); patch(c, { stage: 'ordering', closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
+    reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
     foodArrived: async () => {
       const c = curCart(); if (!c || c.arrivedAt) return;
