@@ -282,7 +282,6 @@
     adminLedger() { return this.rpc('tq_admin_ledger'); }
     adminResetPin(uid) { return this.rpc('tq_admin_reset_pin', { p_uid: uid }); }
     adminSignout(uid) { return this.rpc('tq_admin_signout', { p_uid: uid }); }
-    async adminAddMember(gid, uid) { await this.after(gid, this.rpc('tq_admin_add_member', { p_gid: gid, p_uid: uid })); }
     async adminRemoveMember(gid, uid) { await this.after(gid, this.rpc('tq_admin_remove_member', { p_gid: gid, p_uid: uid })); }
     adminRenamePerson(uid, name) { return this.rpc('tq_admin_rename_person', { p_uid: uid, p_name: name }); }
     // a deleted group order is hidden from everyone, but its orders, invoices and money stay (the admin can bring it back)
