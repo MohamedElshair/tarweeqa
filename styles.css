@@ -1097,3 +1097,5 @@ a.link { color: var(--accent); text-decoration: none; }
 .add-tabs button { flex: 1; }
 .add-people .search { width: 100%; margin-bottom: 8px; }
 .known-list { max-height: 420px; overflow: auto; }
+.kl-head { list-style: none; font-size: .8rem; font-weight: 700; color: var(--muted); padding: 8px 2px 2px; }
+.add-tabs button { white-space: nowrap; }
