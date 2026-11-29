@@ -1211,7 +1211,7 @@
           <small class="muted tnum">${cnt ? cnt + ' · ' + esc(money(C.memberSubtotal(exp[k] || m))) : '—'}</small>
 </span>
         <span class="p-side">${personChip(s)}${actions}</span>
-          ${its.length ? `<ul class="p-items">${its.map(it => `<li><span>${it.shared ? '🤝 ' : ''}${C.num(it.qty) > 1 || !it.shared ? `<b class="tnum">${esc(String(it.qty))}×</b> ` : ''}${esc(it.name)}${C.itemNote(it) ? ` <em>(${esc(C.itemNote(it))})</em>` : ''}${it.shared ? ` <small class="muted">÷${it.sharedN}</small>` : ''}</span><span class="tnum">${it.price ? esc(C.fmtMoney(C.round2(C.num(it.price) * C.num(it.qty)))) : '?'}</span></li>`).join('')}</ul>` : ''}
+          ${its.length ? `<ul class="p-items">${its.map((it, idx) => `<li><span>${host && !billed(c) && !it.shared && m && (m.items || [])[idx] ? (() => { const ck = 'rmi_' + k + '_' + idx; return `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name: p.name }))}">${S.confirmKey === ck ? esc(t('rmItemSure')) : '✕'}</button> `; })() : ''}${it.shared ? '🤝 ' : ''}${C.num(it.qty) > 1 || !it.shared ? `<b class="tnum">${esc(String(it.qty))}×</b> ` : ''}${esc(it.name)}${C.itemNote(it) ? ` <em>(${esc(C.itemNote(it))})</em>` : ''}${it.shared ? ` <small class="muted">÷${it.sharedN}</small>` : ''}</span><span class="tnum">${it.price ? esc(C.fmtMoney(C.round2(C.num(it.price) * C.num(it.qty)))) : '?'}</span></li>`).join('')}</ul>` : ''}
       </li>`;
     }).join('');
 
@@ -1255,7 +1255,14 @@
     const n = agg.lines.length, d = agg.lines.filter(l => (c.checked || {})[lineId(l)]).length;
     return `<div class="chk-prog${d === n ? ' all' : ''}"><span>${esc(d === n ? t('checkedAll') : t('checkedN', { d, n }))}</span><span class="bar"><i style="width:${Math.round(d / n * 100)}%"></i></span>${d ? `<button class="link-btn" data-act="clearChecks">${esc(t('clearChecks'))}</button>` : ''}</div>`;
   }
+  // the host takes an item out of someone's order himself (something the restaurant doesn't have), without sending it back
+  function whoChip(c, w) {
+    if (w.key == null) return `<span class="who-chip">${esc(w.name)}</span>`;
+    const ck = 'rmi_' + w.key + '_' + w.idx;
+    return `<span class="who-chip">${esc(w.name)}${w.qty > 1 ? ' ×' + w.qty : ''}<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(w.key)}" data-idx="${w.idx}" aria-label="${esc(t('rmItemFor', { name: w.name }))}">${S.confirmKey === ck ? esc(t('rmItemSure')) : '✕'}</button></span>`;
+  }
   function tabOrder(c, st, host) {
+    const canFix = host && !billed(c) && st !== 'settled';
     const agg = C.aggregate(c);
     if (!agg.lines.length) return `<p class="empty">${esc(t('orderEmpty'))}</p>`;
     const text = orderText(c, agg);
@@ -1270,7 +1277,7 @@
         <ul class="agg">${agg.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id]; return `<li class="${on ? 'done' : ''}">
           <label class="chk"><input type="checkbox" data-change="checkLine" data-id="${id}" ${on ? 'checked' : ''} ${host ? '' : 'disabled'} aria-label="${esc(t('markOrdered1'))}"></label>
           <span class="q tnum">${l.qty}×</span>
-          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}<small class="muted">${esc(t('forWho'))}: ${l.who.map(w => esc(w.name) + (w.qty > 1 ? ' ×' + w.qty : '')).join(comma())}</small></span>
+          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}<small class="muted">${esc(t('forWho'))}: ${canFix ? l.who.map(w => whoChip(c, w)).join(' ') : l.who.map(w => esc(w.name) + (w.qty > 1 ? ' ×' + w.qty : '')).join(comma())}</small></span>
           <span class="p tnum">${l.price ? esc(C.fmtMoney(l.total)) : '?'}</span>
         </li>`; }).join('')}</ul>
         ${agg.lines.some(l => l.custom) ? `<p class="muted small-text">${esc(t('customOrderHint'))}</p>` : ''}
@@ -3453,6 +3460,17 @@
     addMode: el => { S.addMode = el.dataset.m; S.addQ = ''; if (el.dataset.m !== 'hand') S.addPick = null; render(true); if (S.addMode === 'known') ensureKnown(); },
     // the host takes someone out of this order: someone added just for it disappears (from the group order's list too);
     // a member of the group order is marked "not eating" this time, and his items are cleared
+    rmItem: el => {
+      const c = curCart(); if (!c || billed(c) || !isHost(c)) return;
+      const k = el.dataset.key, idx = Number(el.dataset.idx), ck = 'rmi_' + k + '_' + idx;
+      if (S.confirmKey !== ck) { S.confirmKey = ck; return render(true); }
+      S.confirmKey = null;
+      const m = JSON.parse(JSON.stringify((c.members || {})[k] || {}));
+      const it = (m.items || [])[idx]; if (!it) return render(true);
+      m.items.splice(idx, 1);
+      saveMember(c, k, m);
+      toast(t('rmItemDone', { item: it.name, name: m.name || (people(c)[k] || {}).name || '' }));
+    },
     removeFromOrder: async el => {
       const c = curCart(), k = el.dataset.key, rk = 'rmo_' + k;
       if (!c || billed(c)) return;
