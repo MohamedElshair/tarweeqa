@@ -162,11 +162,38 @@
 
   /* money between people: pairs[host][person] (see core.js) */
   // money follows the person across group orders: this group's orders plus placed orders from the others (wallets, unpaid shares)
+  // and a person who ordered as an invited guest before making an account is the same person (matched by mobile number)
+  let _mc = null, _mcKey = '';
   function moneyCarts() {
     const ext = (S.store && S.store.extCarts && S.gid) ? S.store.extCarts(S.gid) : [];
-    if (!ext.length) return S.carts;
+    const al = Object.assign({}, (S.store && S.store.aliases && S.gid) ? S.store.aliases(S.gid) : {}, localAliases());
+    const key = S.carts.map(c => c.id + ':' + (c._v || '') + ':' + JSON.stringify([c.stage, c.payments, c.members && Object.keys(c.members)])).join('|') + '#' + ext.length + '#' + JSON.stringify(al);
+    if (key === _mcKey && _mc) return _mc;
     const have = new Set(S.carts.map(c => c.id));
-    return S.carts.concat(ext.filter(c => !have.has(c.id)));
+    let all = S.carts.concat(ext.filter(c => !have.has(c.id)));
+    if (Object.keys(al).length) all = all.map(c => remapKeys(c, al));
+    _mc = all; _mcKey = key;
+    return all;
+  }
+  // guests whose number is now an account in this group order (also works without the server's list)
+  function localAliases() {
+    const roster = (S.group && S.group.roster) || {};
+    const acc = {};
+    for (const [k, r] of Object.entries(roster)) if (!r.guest && r.phone && !/^g_/.test(k)) acc[C.normPhone(r.phone)] = k;
+    const out = {};
+    for (const c of S.carts) for (const [k, m] of Object.entries(c.members || {})) if (/^g_/.test(k) && m.phone && acc[C.normPhone(m.phone)]) out[k] = acc[C.normPhone(m.phone)];
+    return out;
+  }
+  function remapKeys(c, al) {
+    const hit = o => o && Object.keys(o).some(k => al[k]);
+    if (!hit(c.members) && !hit(c.payments) && !hit(c.invoices)) return c;
+    const x = Object.assign({}, c);
+    const mv = (o, merge) => { const r = {}; for (const [k, v] of Object.entries(o || {})) { const to = al[k] || k; r[to] = r[to] ? merge(r[to], v) : v; } return r; };
+    x.members = mv(c.members, (a, b) => Object.assign({}, a, { items: (a.items || []).concat(b.items || []), status: a.status === 'in' || b.status === 'in' ? 'in' : a.status }));
+    x.payments = mv(c.payments, (a, b) => Object.assign({}, a, { amount: C.num(a.amount) + C.num(b.amount) }));
+    if (c.invoices) x.invoices = mv(c.invoices, (a, b) => a);
+    if (c.shared) x.shared = c.shared.map(s => Object.assign({}, s, { keys: (s.keys || []).map(k => al[k] || k) }));
+    return x;
   }
   let _pairs = null, _pairsKey = '';
   function pairs() {
@@ -210,6 +237,7 @@
     { const on = document.querySelector('.tabs .tab.on'), bar = on && on.parentElement;   // keep the open tab visible in the tab bar
       if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.clientWidth) / 2; }
     // a question waiting for the person (same order as last time? / old balance): bring it into view on opening the order
+    if (S.route.name === 'cart') { const rc = cartById(S.route.id); if (rc && !rc.ext && isHost(rc)) setTimeout(() => refreshStaleInvoices(cartById(S.route.id)), 400); }
     if (S.route.name === 'cart' && S.askScroll && document.querySelector('.repeat-ask, .debt-ask')) {
       S.askScroll = false;
       setTimeout(() => { const a = document.querySelector('.repeat-ask, .debt-ask'); if (a) a.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
@@ -4555,6 +4583,36 @@
     c.invoiceKey = secret; c.invoicesAt = p.invoicesAt; c.invoices = Object.assign({}, c.invoices || {});
     for (const k of Object.keys(p)) if (k.startsWith('invoices.')) c.invoices[k.slice(9)] = p[k];
     return Object.keys(p).filter(k => k.startsWith('invoices.')).map(k => k.slice(9));
+  }
+  // invoices already out but no longer matching the bill (a wallet or old balance found later, a price fixed…):
+  // the host's app brings them up to date by itself — same invoice number, same link, so what people open is right
+  let _invFix = '';
+  async function refreshStaleInvoices(c) {
+    if (!c || !isHost(c) || !c.invoices || !Object.keys(c.invoices).length) return;
+    const bill = billFor(c);
+    const stale = bill.rows.filter(r => {
+      const one = c.invoices[r.key]; if (!one) return false;
+      const pay = (c.payments || {})[r.key];
+      if (pay && pay.status === 'confirmed') return false;   // money already received on it: leave the record as it was
+      const net = r.isHost ? r.total : Math.max(0, r.net);
+      return Math.abs(C.num(one.net) - net) > 0.009 || Math.abs(C.num(one.prev) - (r.isHost ? 0 : r.prev)) > 0.009;
+    });
+    const sig = c.id + ':' + stale.map(r => r.key + '=' + r.net).join(',');
+    if (!stale.length || sig === _invFix) return;
+    _invFix = sig;
+    const p = {};
+    for (const r of stale) {
+      const one = c.invoices[r.key];
+      p['invoices.' + r.key + '.prev'] = r.isHost ? 0 : r.prev;
+      p['invoices.' + r.key + '.net'] = r.isHost ? r.total : Math.max(0, r.net);
+      p['invoices.' + r.key + '.total'] = r.total;
+      p['invoices.' + r.key + '.exact'] = r.exact;
+      p['invoices.' + r.key + '.lines'] = r.lines.map(l => ({ label: l.label, value: l.value, kind: l.kind }));
+      p['invoices.' + r.key + '.prevItems'] = !r.isHost && Math.abs(r.prev) > 0.009 ? prevItemsFor(c, r.key) : [];
+      p['invoices.' + r.key + '.updatedAt'] = Date.now();
+      if (!one.no) delete p['invoices.' + r.key + '.prev'];
+    }
+    if (await guardOk(S.store.patchCart(S.gid, c.id, p))) toast(t('invAutoFixed', { n: stale.length }));
   }
   function startSending(c, keys) {
     const paidKeys = new Set(billFor(c).rows.filter(r => r.state === 'paid').map(r => r.key));   // never re-send to someone who paid
