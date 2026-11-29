@@ -3459,6 +3459,18 @@
     addMode: el => { S.addMode = el.dataset.m; S.addQ = ''; if (el.dataset.m !== 'hand') S.addPick = null; render(true); if (S.addMode === 'known') ensureKnown(); },
     // the host takes someone out of this order: someone added just for it disappears (from the group order's list too);
     // a member of the group order is marked "not eating" this time, and his items are cleared
+    // take the receipt back: the order returns to how it was before it (names, prices, charges); "edit" keeps the receipt to match it again
+    rcCancel: async () => {
+      const c = curCart(); if (!c || !isHost(c)) return;
+      const ck = 'rcCancel_' + c.id;
+      if (S.confirmKey !== ck) { S.confirmKey = ck; return render(true); }
+      S.confirmKey = null;
+      if (await undoReceipt(c, false)) toast(t('rcCancelled'));
+    },
+    rcEdit: async () => {
+      const c = curCart(); if (!c || !isHost(c)) return;
+      if (await undoReceipt(c, true)) { toast(t('rcEditing')); setTimeout(() => { const el = document.querySelector('.panel.receipt'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 150); }
+    },
     rmItem: el => {
       const c = curCart(); if (!c || billed(c) || !isHost(c)) return;
       const k = el.dataset.key, idx = Number(el.dataset.idx), ck = 'rmi_' + k + '_' + idx;
@@ -3948,6 +3960,16 @@
     }
     render(true);
   }
+  async function undoReceipt(c, keepReceipt) {
+    const b = c.receiptBackup;
+    const p = { receiptAt: undefined, receiptNo: undefined, receiptDate: undefined, receiptTotal: undefined, receiptBackup: undefined };
+    if (b) Object.assign(p, { members: b.members || {}, shared: b.shared || [], charges: b.charges || [], stage: b.stage === 'settled' ? 'ordered' : (b.stage || 'ordered') });
+    else p.charges = (c.charges || []).filter(ch => !ch.adjust);
+    if (keepReceipt && c.receipt) p['receipt.savedAt'] = Date.now();   // shown again for matching
+    else p.receipt = undefined;
+    S.rcpt = null;
+    return guardOk(S.store.patchCart(S.gid, c.id, p));
+  }
   function receiptPanel(c) {
     if ((!S.rcpt || S.rcpt.cartId !== c.id) && c.receipt && c.receipt.data && !(c.receiptAt >= c.receipt.savedAt)) {
       const rd = c.receipt.data;   // read before, not applied yet: pick up where it stopped
@@ -3963,7 +3985,12 @@
         ${esc(R && R.busy ? t('shotsBusy') : t('receiptPick'))}
       </label>
       <p class="ocr-status small-text${R && R.error ? ' err' : ''}" id="rcpt-status"${R && R.msg ? '' : ' hidden'}>${esc(R ? R.msg : '')}</p>
-      ${rid0 ? `<button class="ghost small" data-act="viewReceipt" data-id="${esc(rid0)}">🧾 ${esc(t('viewReceipt'))}</button>` : ''}`;
+      ${rid0 ? `<button class="ghost small" data-act="viewReceipt" data-id="${esc(rid0)}">🧾 ${esc(t('viewReceipt'))}</button>` : ''}
+      ${c.receipt || c.receiptAt ? `<div class="btn-row rc-undo">
+        ${c.receiptAt && c.receipt && c.receipt.data ? `<button class="secondary small" data-act="rcEdit">✎ ${esc(t('rcEditBtn'))}</button>` : ''}
+        <button class="danger-ghost small" data-act="rcCancel">${esc(S.confirmKey === 'rcCancel_' + c.id ? t('rcCancelSure') : '✕ ' + t('rcCancelBtn'))}</button>
+      </div>
+      ${S.confirmKey === 'rcCancel_' + c.id ? `<p class="small-text rc-warn">${esc(c.receiptAt ? t('rcCancelHintApplied') : t('rcCancelHint'))}</p>` : ''}` : ''}`;
     if (!R || !R.data || !R.data.items.length) return head + `</section>`;
     const rc = R.data;
     const agg = C.aggregate(c).lines;
@@ -4035,7 +4062,9 @@
     const sub = rc.subtotal != null ? rc.subtotal : rc.itemsSum;
     const gap = sub != null ? C.round2(sub - food) : 0;
     if (Math.abs(gap) >= 0.05) fromReceipt.push({ id: rid(6), kind: gap < 0 ? 'discount' : 'other', label: t('receiptAdjust'), amount: Math.abs(gap), split: 'share', adjust: true });
-    await patch(c, { stage: c.stage === 'settled' ? 'settled' : 'ordered', closesAt: Math.min(c.closesAt, Date.now()), members, shared, charges: [...fromReceipt, ...kept], receiptAt: Date.now(), receiptNo: rc.orderNo || '', receiptDate: rc.date || '', receiptTotal: rc.total != null ? rc.total : null });
+    // what the order looked like before the receipt, so the receipt can be undone or redone
+    const backup = c.receiptBackup || { members: c.members || {}, shared: c.shared || [], charges: c.charges || [], stage: c.stage, closesAt: c.closesAt };
+    await patch(c, { receiptBackup: backup, stage: c.stage === 'settled' ? 'settled' : 'ordered', closesAt: Math.min(c.closesAt, Date.now()), members, shared, charges: [...fromReceipt, ...kept], receiptAt: Date.now(), receiptNo: rc.orderNo || '', receiptDate: rc.date || '', receiptTotal: rc.total != null ? rc.total : null });
     // teach the restaurant: real prices, new items, usual charges
     const r = S.restaurants.find(x => x.id === c.restaurantId);
     const wrongRest = r && rc.restaurant && C.similarity(rc.restaurant, r.name) < 0.34;
