@@ -1100,3 +1100,5 @@ a.link { color: var(--accent); text-decoration: none; }
 .kl-head { list-style: none; font-size: .8rem; font-weight: 700; color: var(--muted); padding: 8px 2px 2px; }
 .add-tabs button { white-space: nowrap; }
 .ch-group { font-size: .95rem; font-weight: 700; color: var(--accent); letter-spacing: 0; text-transform: none; }
+.group-rest select { width: 100%; margin: 6px 0; }
+.qs-one { display: flex; align-items: center; justify-content: center; gap: 10px; }
