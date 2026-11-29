@@ -1102,3 +1102,15 @@ a.link { color: var(--accent); text-decoration: none; }
 .ch-group { font-size: .95rem; font-weight: 700; color: var(--accent); letter-spacing: 0; text-transform: none; }
 .group-rest select { width: 100%; margin: 6px 0; }
 .qs-one { display: flex; align-items: center; justify-content: center; gap: 10px; }
+/* home: each group order is one card that opens it */
+.folders { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 16px; }
+.group-folder { display: flex; align-items: center; gap: 14px; width: 100%; text-align: start; padding: 16px; border-radius: 18px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.group-folder.live { border-color: var(--accent); box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 14%, transparent); }
+.group-folder.other { opacity: .85; }
+.gf-icon { font-size: 1.8rem; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; background: var(--accent-soft, color-mix(in srgb, var(--accent) 12%, transparent)); flex: none; }
+.gf-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.gf-main strong { font-size: 1.25rem; }
+.gf-status { font-size: .9rem; font-weight: 600; color: var(--ink); }
+.g-orders { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.g-manage > summary { font-weight: 700; cursor: pointer; }
+.g-manage[open] > summary { margin-bottom: 12px; }
