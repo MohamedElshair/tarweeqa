@@ -188,6 +188,7 @@ window.TARWEEQA_I18N = {
     grRestTitle: 'مطعم الطلب الجماعي', grRestNone: 'من غير مطعم ثابت', grRestHint: 'كل طلب في الطلب الجماعي ده بيتفتح من المطعم ده، بإيدك أو بالطلب اليومي التلقائي.', grRestNoneHint: 'اختار مطعم ثابت عشان الطلب يتفتح منه على طول من غير ما تختار كل مرة.',
     grRestSaved: 'مطعم الطلب الجماعي بقى {r}', grRestIs: 'بنطلب من {r}', schGroupRest: 'مطعم الطلب الجماعي ({r})',
     qsGroupRest: 'مفيش طلب مفتوح دلوقتي في «{g}»', qsOpenToday: 'افتح طلب النهارده من {r}', qsHintFixed: 'الطلب بيقفل بعد {n} دقيقة (تقدر تغيّرها من جوه). المطعم بيتغيّر من شاشة «الطلب الجماعي».',
+    rmFromOrder: 'شيله من الطلب', rmoShort: 'شيل', rmSure: 'متأكد؟ دوس تاني', rmDone: 'اتشال {name} من الطلب',
     timeCtl: 'الوقت:', timeCtlClosed: 'قفل — افتحه تاني:', minShort: 'د', hourShort: 'ساعة', extended: 'الطلب بقى بيقفل {t}',
     restFixed: 'مطعم الطلب الجماعي ثابت ومحدش يقدر يغيره.', billedLocked: 'الطلب ده اتطلب واتحاسب — للعرض بس، ومحدش يقدر يعدّل فيه.', closedAt: 'قفل الساعة {t}', closesAt: 'يقفل {t}', closesIn: 'يقفل بعد {t}',
 
@@ -538,6 +539,7 @@ window.TARWEEQA_I18N = {
     grRestTitle: "The group order's restaurant", grRestNone: 'No fixed restaurant', grRestHint: 'Every order in this group order opens from this restaurant, by hand or by the daily schedule.', grRestNoneHint: "Pick a fixed restaurant so orders open from it without choosing each time.",
     grRestSaved: "The group order's restaurant is now {r}", grRestIs: 'We order from {r}', schGroupRest: "The group order's restaurant ({r})",
     qsGroupRest: 'No open order in "{g}" right now', qsOpenToday: "Open today's order from {r}", qsHintFixed: 'The order closes after {n} minutes (you can change it inside). Change the restaurant from the Group order screen.',
+    rmFromOrder: 'Remove from the order', rmoShort: 'Remove', rmSure: 'Sure? Tap again', rmDone: '{name} removed from the order',
     timeCtl: 'Time:', timeCtlClosed: 'Closed — reopen:', minShort: 'min', hourShort: '1 h', extended: 'The order now closes at {t}',
     restFixed: "A group order's restaurant is fixed; nobody can change it.", billedLocked: 'This order was placed and billed — view only, nobody can change it.', closedAt: 'Closed at {t}', closesAt: 'Closes {t}', closesIn: 'Closes in {t}',
 
