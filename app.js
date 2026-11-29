@@ -812,8 +812,9 @@
         ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>` : ''}`;
     if (st === 'voting') return head + votingView(c);
     if (tab === 'bill' && c.restaurant && !S.history[c.restaurant.name]) { S.history[c.restaurant.name] = []; loadHistory(c.restaurant.name, true); }
-    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['receipt', t('tabReceipt')], ['bill', t('tabBill')], ['sheet', t('tabSheet')], ['collect', t('tabCollect')]]
+    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['receipt', t('tabReceipt')], ['bill', t('tabBill')], ['sheet', t('tabSheet')]]
       : [['mine', t('tabMine')], ['bill', t('tabMyBill')]];   // the others' orders are the host's business
+    if (tab === 'collect' && host) { S.route.tab = 'sheet'; return viewCart(); }
     if (!tabs.some(([k]) => k === tab)) { S.route.tab = 'mine'; return viewCart(); }
     return `${head}
       <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="tab${k === tab ? ' on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
@@ -1482,9 +1483,11 @@
       ${chargesEditor(c)}
       ${placed || st === 'closed' ? paidCheck(c, bill) : ''}
     </section>`;
-    if (host && S.route.tab === 'sheet') return `<section class="stack">
+    if (host && (S.route.tab === 'sheet' || S.route.tab === 'collect')) return `<section class="stack">
       ${before}
       ${placed || st === 'closed' ? collectSheet(c, bill) || `<p class="empty">${esc(t('noBill'))}</p>` : ''}
+      ${payBox}
+      ${st === 'ordered' && settledAll ? `<button class="primary block" data-act="settle">✓ ${esc(t('settleBtn'))}</button>` : ''}
     </section>`;
     if (host && S.route.tab === 'collect') {
       const order = { unpaid: 0, partial: 1, reported: 2, paid: 3 };
