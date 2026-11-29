@@ -1691,8 +1691,11 @@
   // the group order's orders: today's (open) on top, then the earlier ones, newest first
   function groupOrdersView(g) {
     const mine = c => !c.solo || c.ownerId === me() || isAdmin();
-    const active = S.carts.filter(c => isActive(c) && mine(c)).sort((a, b) => b.createdAt - a.createdAt);
-    const past = S.carts.filter(c => !isActive(c) && !c.solo).sort((a, b) => b.createdAt - a.createdAt);
+    // on top: today's orders (also after they were placed, until paid up) and anything still open; newest first, so today's real order leads
+    const today0 = startOfDay(Date.now());
+    const isNow = c => isActive(c) || (c.createdAt >= today0 && stageOf(c) !== 'settled');
+    const active = S.carts.filter(c => isNow(c) && mine(c)).sort((a, b) => b.createdAt - a.createdAt);
+    const past = S.carts.filter(c => !isNow(c) && !c.solo).sort((a, b) => b.createdAt - a.createdAt);
     const groupOpen = active.some(c => !c.solo && isOpenStage(stageOf(c)));
     const shown = S.gMore ? past : past.slice(0, 10);
     return `<section class="g-orders">
