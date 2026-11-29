@@ -1114,3 +1114,5 @@ a.link { color: var(--accent); text-decoration: none; }
 .g-orders { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .g-manage > summary { font-weight: 700; cursor: pointer; }
 .g-manage[open] > summary { margin-bottom: 12px; }
+.time-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin: 4px 0 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.time-ctl .label { margin: 0; font-weight: 700; }
