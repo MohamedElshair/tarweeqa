@@ -1,0 +1,5 @@
+-- Tarweeqa — one person, one balance (migration bundle_aliases_by_phone, 2026-11-29)
+-- tq_bundle returns 'aliases' {guestKey: uid}: guest entries (g_…) in any order whose mobile number belongs to an account
+-- in this group order, and 'ext' also brings placed orders under those guest keys. The app counts them on the account,
+-- so a wallet or unpaid share from before the person made an account shows on their bills.
+-- (Applied to the database as the full tq_bundle function.)

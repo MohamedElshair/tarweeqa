@@ -344,6 +344,7 @@
           for (const r of b.restaurants || []) c.rest.set(r.id, spell(r));
           for (const x of b.carts || []) c.carts.set(x.id, spell(x));
           c.ext = b.ext || [];   // placed orders from other group orders, for wallets and unpaid shares
+          c.aliases = b.aliases || {};   // guest key → account, same mobile number
           const rIds = new Set(b.restaurantIds || []), cIds = new Set(b.cartIds || []);
           for (const id of Array.from(c.rest.keys())) if (!rIds.has(id)) c.rest.delete(id);
           for (const id of Array.from(c.carts.keys())) if (!cIds.has(id)) c.carts.delete(id);
@@ -365,6 +366,7 @@
     onRestaurants(gid, cb) { return this.sub(gid, (c, e) => { if (!e) cb(Array.from(c.rest.values()).map(clone)); }); }
     onGroupCarts(gid, cb) { return this.sub(gid, (c, e) => { if (!e) cb(Array.from(c.carts.values()).map(clone)); }); }
     extCarts(gid) { const c = this.g.get(gid); return (c && c.ext) || []; }
+    aliases(gid) { const c = this.g.get(gid); return (c && c.aliases) || {}; }
     onCart(gid, id, cb) { return this.sub(gid, (c, e) => { if (!e) cb(c.carts.has(id) ? clone(c.carts.get(id)) : null); }); }
     async after(gid, p) { const r = await p; this.poll(gid); return r; }
 
