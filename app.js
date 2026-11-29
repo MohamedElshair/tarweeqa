@@ -1193,6 +1193,10 @@
         actions += wa(waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), link: cartLink(c) })), t('remind'));
       }
       if (host && (open || st === 'closed') && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(t('orderForBtn'))}</button>`;
+      if (host && (open || st === 'closed') && !billed(c) && k !== me() && k !== c.ownerId) {
+        const rk = 'rmo_' + k;
+        actions += `<button class="danger-ghost small" data-act="removeFromOrder" data-key="${esc(k)}" aria-label="${esc(t('rmFromOrder'))}">${S.confirmKey === rk ? esc(t('rmSure')) : '✕ ' + esc(t('rmoShort'))}</button>`;
+      }
       return `<li class="person state-${s}">
         <span class="avatar sm${s === 'none' ? ' ghosted' : ''}">${esc(initial(p.name))}</span>
         <span class="p-main"><strong>${esc(p.name)}${k === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}${k === c.ownerId ? ` <small class="muted">· ${esc(t('host'))}</small>` : ''}${p.guest ? ` <small class="muted">· ${esc(t('guest'))}</small>` : ''}</strong>
@@ -3437,6 +3441,25 @@
     },
     schToggle: () => { S.schOpen = !S.schOpen; render(true); },
     addMode: el => { S.addMode = el.dataset.m; S.addQ = ''; if (el.dataset.m !== 'hand') S.addPick = null; render(true); if (S.addMode === 'known') ensureKnown(); },
+    // the host takes someone out of this order: someone added just for it disappears (from the group order's list too);
+    // a member of the group order is marked "not eating" this time, and his items are cleared
+    removeFromOrder: async el => {
+      const c = curCart(), k = el.dataset.key, rk = 'rmo_' + k;
+      if (!c || billed(c)) return;
+      if (S.confirmKey !== rk) { S.confirmKey = rk; return render(true); }
+      S.confirmKey = null;
+      const p = people(c)[k] || {};
+      const rosterEntry = (S.group.roster || {})[k];
+      const groupMember = (S.group.memberUids || []).includes(k);
+      if (!groupMember) {
+        await guardOk(S.store.patchCart(S.gid, c.id, { ['members.' + k]: undefined }));
+        if (rosterEntry && rosterEntry.guest) await guardOk(S.store.patchGroup(S.gid, { ['roster.' + k]: undefined }));
+      } else {
+        await guardOk(S.store.patchCart(S.gid, c.id, { ['members.' + k]: Object.assign({}, (c.members || {})[k] || {}, { status: 'out', items: [], done: true }) }));
+      }
+      if (S.actFor === k) S.actFor = null;
+      toast(t('rmDone', { name: p.name || '' }));
+    },
     oaMode: el => { S.oaMode = el.dataset.m; if (el.dataset.m !== 'hand') S.addPick = null; render(true); },
     orderAdd: el => {
       const c = curCart(); if (!c) return;
