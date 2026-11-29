@@ -1126,3 +1126,8 @@ a.link { color: var(--accent); text-decoration: none; }
 .payer-row select { padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font: inherit; max-width: 60vw; }
 .payer-row .chk input { width: 18px; height: 18px; }
 .est-lines .pay-for dt small, dl .pay-for dt small { display: block; color: var(--muted); font-size: .78rem; font-weight: 400; }
+.g-tabs { margin: 10px 0 14px; }
+.month-head { margin-top: 14px; }
+.gm-list .neg { color: var(--danger); }
+.gm-list .pos { color: var(--ok); }
+.gm-list .p-side { display: flex; align-items: center; gap: 8px; }
