@@ -1726,13 +1726,23 @@
           ${adm && k !== g.ownerId && !canRemove && real ? `<p class="muted small-text">${esc(t('gRemoveSiteOnly'))}</p>` : ''}
         </form></li>`;
     };
-    return `<div class="g-title">${renaming
-        ? `<form class="inline-form g-rename" data-submit="renameGroup" novalidate><input id="g-rename" name="name" value="${esc(g.name)}" aria-label="${esc(t('groupName'))}"><button class="primary small" type="submit">${esc(t('save'))}</button><button class="ghost small" type="button" data-act="gRename">${esc(t('cancel'))}</button></form>`
-        : `<h1>👥 ${esc(g.name)}</h1>${adm ? `<button class="icon-btn" data-act="gRename" aria-label="${esc(t('rename'))}">✎</button>` : ''}`}</div>
-      ${adm ? `<button class="secondary block g-manage-btn" data-act="gManageOpen">⚙️ ${esc(t('gManage'))}</button>` : ''}
-      ${groupOrdersView(g)}
-      ${adm ? `<details class="panel g-manage" data-set="gmanage"${openSet('gmanage')}><summary>⚙️ ${esc(t('gManage'))}</summary>` : ''}
-      <section class="share">
+    // the group order's page in tabs: its orders · its people · its money · its settings (admins)
+    const tabs = [['orders', '🧾 ' + t('gtOrders')], ['people', '👥 ' + t('gtPeople', { n: keys.length })], ['money', '💰 ' + t('gtMoney')]].concat(adm ? [['settings', '⚙️ ' + t('gtSettings')]] : []);
+    const gt = tabs.some(([k]) => k === S.gTab) ? S.gTab : 'orders';
+    let inner = '';
+    if (gt === 'orders') inner = groupOrdersView(g);
+    else if (gt === 'people') inner = `<section>
+        <div class="section-head"><h2>${esc(t('membersN', { n: keys.length }))}</h2></div>
+        <ul class="people">${keys.map(memberRow).join('')}</ul>
+        ${adm && (g.memberUids || []).includes(me()) ? `<label class="panel switch-row"><input type="checkbox" data-change="iOrder"${notOrdering(me()) ? '' : ' checked'}>
+          <span><strong>${esc(t('iOrderLbl'))}</strong><small class="muted">${esc(notOrdering(me()) ? t('iOrderOffHint') : t('iOrderOnHint'))}</small></span></label>` : ''}
+      </section>
+      ${adm ? addPeoplePanel(g) : ''}
+      ${adm ? `<section class="share"><p class="label">${esc(t('inviteTitle'))}</p><div class="share-row">
+          <button class="secondary small" data-act="copy" data-text="${esc(link)}">${esc(t('copyLink'))}</button>
+          ${wa(waLink('', t('msgGroupInvite', { name: g.name, link })), t('shareWa'))}</div></section>` : ''}`;
+    else if (gt === 'money') inner = groupMoneyView(g);
+    else inner = `<section class="share">
         <p class="label">${esc(t('inviteTitle'))}</p>
         <div class="share-row">
           <a class="link" dir="ltr" href="${esc(link)}">${esc(link)}</a>
@@ -1744,13 +1754,6 @@
       </section>
       ${adm ? groupRestView(g) : g.restaurantId ? `<p class="banner soft"><span>🍽 ${esc(t('grRestIs', { r: (S.restaurants.find(x => x.id === g.restaurantId) || {}).name || '' }))}</span></p>` : ''}
       ${adm ? scheduleView(g) : (g.schedule && g.schedule.on ? `<p class="banner soft"><span>⏰ ${esc(scheduleText(g.schedule))}</span></p>` : '')}
-      <section>
-        <div class="section-head"><h2>${esc(t('membersN', { n: keys.length }))}</h2></div>
-        <ul class="people">${keys.map(memberRow).join('')}</ul>
-        ${adm && (g.memberUids || []).includes(me()) ? `<label class="panel switch-row"><input type="checkbox" data-change="iOrder"${notOrdering(me()) ? '' : ' checked'}>
-          <span><strong>${esc(t('iOrderLbl'))}</strong><small class="muted">${esc(notOrdering(me()) ? t('iOrderOffHint') : t('iOrderOnHint'))}</small></span></label>` : ''}
-      </section>
-      ${adm ? addPeoplePanel(g) : ''}
       ${adm ? `      <section class="panel perms">
         <p class="label">🔐 ${esc(t('permsTitle'))}</p>
         <ul class="perm-list">
@@ -1765,15 +1768,42 @@
           <label class="check"><input type="checkbox" name="iorder" checked> ${esc(t('iOrderLbl'))}</label>
           <button class="secondary" type="submit">${esc(t('createGroup'))}</button>
         </form></details>` : ''}
-      ${isSiteAdmin() || isLocal() || isOwner() ? deleteGroupPanel(g) : ''}
-      ${adm ? `</details>` : ''}`;
+      ${isSiteAdmin() || isLocal() || isOwner() ? deleteGroupPanel(g) : ''}`;
+    return `<div class="g-title">${renaming
+        ? `<form class="inline-form g-rename" data-submit="renameGroup" novalidate><input id="g-rename" name="name" value="${esc(g.name)}" aria-label="${esc(t('groupName'))}"><button class="primary small" type="submit">${esc(t('save'))}</button><button class="ghost small" type="button" data-act="gRename">${esc(t('cancel'))}</button></form>`
+        : `<h1>👥 ${esc(g.name)}</h1>${adm ? `<button class="icon-btn" data-act="gRename" aria-label="${esc(t('rename'))}">✎</button>` : ''}`}</div>
+      <div class="tabs g-tabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab${gt === k ? ' on' : ''}" role="tab" aria-selected="${gt === k}" data-act="gTab" data-t="${k}">${esc(l)}</button>`).join('')}</div>
+      <div class="tab-body">${inner}</div>`;
+  }
+  // the group order's money: each person's wallet or what they owe across its orders, owing first
+  function groupMoneyView(g) {
+    const ppl = people(null);
+    const P = pairs();
+    const rows = [];
+    for (const [host, per] of Object.entries(P)) for (const [k, v] of Object.entries(per || {})) {
+      if (k === host || !ppl[k]) continue;
+      if (!isAdmin() && k !== me()) continue;
+      const bal = C.round2(v.balance || 0);
+      if (Math.abs(bal) < 0.01) continue;
+      rows.push({ key: k, name: ppl[k].name, phone: ppl[k].phone || v.phone, host, hostName: host === me() ? t('you') : (v.hostName || ''), bal, n: (v.carts || []).filter(x => x.state !== 'paid').length });
+    }
+    rows.sort((x, y) => x.bal - y.bal || x.name.localeCompare(y.name));
+    const owe = C.round2(rows.filter(r => r.bal < 0).reduce((s, r) => s - r.bal, 0));
+    const credit = C.round2(rows.filter(r => r.bal > 0).reduce((s, r) => s + r.bal, 0));
+    if (!rows.length) return `<p class="empty">✓ ${esc(t('gmAllSquare'))}</p>`;
+    return `${isAdmin() ? '' : '<!--'}<section class="summary tnum">
+        <div><span>${esc(t('gmOwed'))}</span><strong>${esc(money(owe))}</strong></div>
+        <div><span>${esc(t('gmWallets'))}</span><strong>${esc(money(credit))}</strong></div>
+      </section>${isAdmin() ? '' : '-->'}
+      <ul class="people gm-list">${rows.map(r => `<li class="person">
+        <span class="avatar sm">${esc(initial(r.name))}</span>
+        <span class="p-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(r.bal < 0 ? t('gmOwes', { h: r.hostName }) : t('gmCredit'))}</small></span>
+        <span class="p-side"><b class="tnum ${r.bal < 0 ? 'neg' : 'pos'}">${esc(money(Math.abs(r.bal)))}</b>
+          ${isAdmin() && r.bal < 0 && r.phone && r.host === me() ? `<a class="wa small" href="${esc(waLink(r.phone, t('msgDebt', { name: r.name, total: money(-r.bal), n: r.n || 1 }) + payLines({ instapay: (S.profile || {}).instapay, wallet: (S.profile || {}).wallet })))}" target="_blank" rel="noopener">${waIcon()} ${esc(t('remindBtn'))}</a>` : ''}</span>
+      </li>`).join('')}</ul>`;
   }
   // "manage the group order": its page with the management section open, scrolled to it
-  function openManage() {
-    S.openSets = Object.assign({}, S.openSets, { gmanage: true });
-    go('group');
-    setTimeout(() => { const d = document.querySelector('.g-manage'); if (d) { d.open = true; window.scrollTo({ top: d.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' }); } }, 120);
-  }
+  function openManage() { S.gTab = 'settings'; go('group'); window.scrollTo(0, 0); }
   // the group order's orders: today's (open) on top, then the earlier ones, newest first
   function groupOrdersView(g) {
     const mine = c => !c.solo || c.ownerId === me() || isAdmin();
@@ -1789,8 +1819,17 @@
       ${!groupOpen && isAdmin() ? quickStart() : ''}
       ${!active.length && !isAdmin() ? `<p class="empty">${esc(g.schedule && g.schedule.on ? t('gNoOpenSched', { s: scheduleText(g.schedule) }) : t('gNoOpen'))}</p>` : ''}
       <div class="section-head"><h2>${esc(t('gOrdersPast', { n: past.length }))}</h2></div>
-      ${past.length ? `<ul class="cart-list">${shown.map(cartRow).join('')}</ul>${past.length > shown.length ? `<button class="ghost small center" data-act="gMore">${esc(t('gShowAll', { n: past.length }))}</button>` : ''}` : `<p class="empty">${esc(t('noOrders'))}</p>`}
+      ${past.length ? `${monthGroups(shown)}${past.length > shown.length ? `<button class="ghost small center" data-act="gMore">${esc(t('gShowAll', { n: past.length }))}</button>` : ''}` : `<p class="empty">${esc(t('noOrders'))}</p>`}
     </section>`;
+  }
+  // earlier orders under month headings (نوفمبر 2026 …), each with its count and food total
+  function monthGroups(list) {
+    const by = new Map();
+    for (const c of list) { const d = new Date(c.createdAt); const k = d.getFullYear() * 100 + d.getMonth(); if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
+    return Array.from(by.entries()).map(([k, cs]) => {
+      const label = new Date(Math.floor(k / 100), k % 100, 1).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
+      return `<p class="label month-head">${esc(label)} <small class="muted">· ${esc(t('ordersN', { n: cs.length }))}</small></p><ul class="cart-list">${cs.map(cartRow).join('')}</ul>`;
+    }).join('');
   }
   // the home page shows each group order as one card: its name, restaurant, and how today's order stands; tapping opens it
   function groupFolderCard(gx) {
@@ -3642,6 +3681,7 @@
       for (const r of rows) patch['roster.g_' + rid(8)] = { name: r.name, phone: r.phone ? localPhone(r.phone) : '', guest: true, joinedAt: Date.now() };
       if (await guardOk(S.store.patchGroup(S.gid, patch))) toast(t('addedMany', { n: rows.length }));
     },
+    gTab: el => { S.gTab = el.dataset.t; render(true); window.scrollTo(0, 0); },
     openGroup: el => { const id = el.dataset.id; if (id !== S.gid) setGroup(id, true); go('group'); },
     gMore: () => { S.gMore = true; render(true); },
     gDeleteCancel: () => { S.confirmKey = null; render(true); },
