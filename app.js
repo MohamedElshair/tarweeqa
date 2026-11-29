@@ -207,6 +207,8 @@
     document.title = t('appName');
     app.innerHTML = view();
     tick();
+    { const on = document.querySelector('.tabs .tab.on'), bar = on && on.parentElement;   // keep the open tab visible in the tab bar
+      if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.clientWidth) / 2; }
     // a question waiting for the person (same order as last time? / old balance): bring it into view on opening the order
     if (S.route.name === 'cart' && S.askScroll && document.querySelector('.repeat-ask, .debt-ask')) {
       S.askScroll = false;
@@ -782,7 +784,7 @@
         ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>` : ''}`;
     if (st === 'voting') return head + votingView(c);
     if (tab === 'bill' && c.restaurant && !S.history[c.restaurant.name]) { S.history[c.restaurant.name] = []; loadHistory(c.restaurant.name, true); }
-    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['bill', t('tabBill')]]
+    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['receipt', t('tabReceipt')], ['bill', t('tabBill')], ['collect', t('tabCollect')]]
       : [['mine', t('tabMine')], ['bill', t('tabMyBill')]];   // the others' orders are the host's business
     if (!tabs.some(([k]) => k === tab)) { S.route.tab = 'mine'; return viewCart(); }
     return `${head}
@@ -791,7 +793,7 @@
         ${tab === 'mine' ? tabMine(c, st, host) : ''}
         ${tab === 'people' ? tabPeople(c, st, host) : ''}
         ${tab === 'order' ? tabOrder(c, st, host) : ''}
-        ${tab === 'bill' ? tabBill(c, st, host) : ''}
+        ${tab === 'bill' || tab === 'receipt' || tab === 'collect' ? tabBill(c, st, host) : ''}
       </div>`;
   }
 
@@ -1360,7 +1362,7 @@
     </section>`;
   }
 
-  function billCard(c, row, host, st) {
+  function billCard(c, row, host, st, mode) {   // mode: 'amount' (the bill only) · 'collect' (paying only) · none (both)
     const isMe = row.key === me();
     const lines = `<dl class="bill-lines tnum">
         <div><dt>${esc(t('rowFood'))}</dt><dd>${esc(C.fmtMoney(row.subtotal))}</dd></div>
@@ -1414,9 +1416,9 @@
         <strong>${esc(row.name)}${isMe ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}${row.guest ? ` <small class="muted">· ${esc(t('guest'))}</small>` : ''}</strong>
         <span class="bc-total tnum">${esc(money(Math.abs(row.prev) > 0.009 ? Math.max(0, row.net) : row.total))}</span>
       </div>
-      ${lines}
-      ${placed ? `<div class="bc-state">${payChip(row, c)}</div>` : ''}
-      ${actions}
+      ${mode === 'collect' ? '' : lines}
+      ${placed && mode !== 'amount' ? `<div class="bc-state">${payChip(row, c)}</div>` : ''}
+      ${mode === 'amount' ? '' : actions}
     </li>`;
   }
 
@@ -1433,8 +1435,7 @@
         <div><span>${esc(t('collected'))}</span><strong>${esc(money(bill.collected))}</strong>${bill.extra > 0 ? `<small class="muted">${esc(t('roundExtra'))} +${esc(C.fmtMoney(bill.extra))}</small>` : ''}</div>
         ${placed && host ? `<div class="paid-bar"><span>${esc(t('paidProgress', { a: C.fmtMoney(bill.paidSum), b: C.fmtMoney(bill.collected) }))}</span>
           <span class="bar"><i style="width:${bill.collected ? Math.min(100, Math.round(bill.paidSum / bill.collected * 100)) : 0}%"></i></span></div>` : ''}
-      </section>
-      ${host && (placed || st === 'closed') ? paidCheck(c, bill) : ''}`;
+      </section>`;
     const visible = host ? bill.rows : bill.rows.filter(r => r.key === me());
     const myRow = bill.rows.find(r => r.key === me());
     const payBox = (pi.instapay || pi.wallet || pi.instapayLink || host) ? `<section class="panel pay">
@@ -1444,20 +1445,41 @@
           <label class="field"><span>${esc(t('wallet'))}</span><input id="pi-wallet" dir="ltr" type="tel" data-change="payInfo" data-k="wallet" value="${esc(pi.wallet || '')}"></label>
         </div>${pi.instapayLink ? `<p class="muted small-text">✓ ${esc(t('instaLinkOk', { h: pi.instapay || '' }))}</p>` : ''}` : payButtons(pi, myRow && placed ? (myRow.remaining || myRow.net || 0) : 0)}
       </section>` : '';
+    const before = !placed && !(host && st === 'closed') ? `<p class="banner soft">${esc(host ? t('billBeforeHost') : t('billBefore'))}</p>` : '';
+    // the host's money is split in three tabs: the receipt and charges, the bill (who owes what), and collecting it
+    if (host && S.route.tab === 'receipt') return `<section class="stack">
+      ${before}
+      ${placed || st === 'closed' ? receiptPanel(c) : ''}
+      ${chargesEditor(c)}
+      ${placed || st === 'closed' ? paidCheck(c, bill) : ''}
+    </section>`;
+    if (host && S.route.tab === 'collect') {
+      const order = { unpaid: 0, partial: 1, reported: 2, paid: 3 };
+      const rows = others.slice().sort((x, y) => (order[x.state] ?? 0) - (order[y.state] ?? 0) || x.name.localeCompare(y.name));
+      const left = rows.filter(r => r.state !== 'paid');
+      return `<section class="stack">
+      ${before}
+      ${placed ? `<section class="summary tnum">
+        <div><span>${esc(t('paidSoFar'))}</span><strong>${esc(money(bill.paidSum))}</strong><small class="muted">${esc(t('ofTotal', { a: C.fmtMoney(bill.collected) }))}</small></div>
+        <div><span>${esc(t('stillOwed'))}</span><strong>${esc(money(Math.max(0, C.round2(bill.collected - bill.paidSum))))}</strong><small class="muted">${esc(t('peopleLeft', { n: left.length }))}</small></div>
+        <div class="paid-bar"><span class="bar"><i style="width:${bill.collected ? Math.min(100, Math.round(bill.paidSum / bill.collected * 100)) : 0}%"></i></span></div>
+      </section>` : ''}
+      ${placed ? `<ul class="bills collect">${rows.map(r => billCard(c, r, host, st, 'collect')).join('')}</ul>` : ''}
+      ${payBox}
+      ${st === 'ordered' && settledAll ? `<button class="primary block" data-act="settle">✓ ${esc(t('settleBtn'))}</button>` : ''}
+    </section>`;
+    }
     return `<section class="stack">
-      ${!placed && !(host && st === 'closed') ? `<p class="banner soft">${esc(host ? t('billBeforeHost') : t('billBefore'))}</p>` : ''}
+      ${before}
       ${host && (placed || st === 'closed') && others.length && !(S.sendQ && S.sendQ.cartId === c.id) ? `<button class="wa big block send-top" data-act="issueInvoices">${waIcon()} ${esc(t('sendInvoicesTop', { n: others.length }))}</button>
         <p class="muted small-text center">${esc(t('sendInvoicesTopHint'))}</p>` : ''}
-      ${host && (placed || st === 'closed') ? receiptPanel(c) : ''}
-      ${host ? chargesEditor(c) : ''}
-      ${host ? summary : ''}
+      ${host ? summary.replace(/<div class="paid-bar">[\s\S]*?<\/span><\/div>/, '') : ''}
       ${host && (placed || st === 'closed') ? combinedInvoice(c, bill) : ''}
       ${!host && placed && c.invoices && c.invoices[me()] ? `<button class="secondary block" data-act="previewInvoice" data-key="${esc(me())}">${esc(t('viewMyInvoice'))}</button>` : ''}
       ${host && placed ? `<p class="muted small-text">${esc(t('sendAllHint'))}</p>` : ''}
       ${isLocal() && host ? `<p class="muted small-text">${esc(t('demoWaNote'))}</p>` : ''}
-      <ul class="bills">${visible.map(r => billCard(c, r, host, st)).join('')}</ul>
-      ${payBox}
-      ${host && st === 'ordered' && settledAll ? `<button class="primary block" data-act="settle">✓ ${esc(t('settleBtn'))}</button>` : ''}
+      <ul class="bills">${visible.map(r => billCard(c, r, host, st, host ? 'amount' : undefined)).join('')}</ul>
+      ${host ? '' : payBox}
     </section>`;
   }
 
