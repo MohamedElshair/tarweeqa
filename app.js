@@ -109,6 +109,13 @@
     if (c && c.solo) { if (roster[c.ownerId]) out[c.ownerId] = Object.assign({ key: c.ownerId }, roster[c.ownerId]); else out[c.ownerId] = { key: c.ownerId, name: c.ownerName, phone: c.ownerPhone }; }
     else for (const k of Object.keys(roster)) if (!notOrdering(k) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
     if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name, phone: c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
+    // one person, one row: an "invited" row whose number belongs to someone with an account is that person — show only the account
+    // (keep it only while it still holds choices of its own, so nothing he picked disappears)
+    const accPh = new Set(Object.values(out).filter(p => !p.guest && p.phone).map(p => C.normPhone(p.phone)));
+    for (const k of Object.keys(out)) {
+      const p = out[k];
+      if (p.guest && p.phone && accPh.has(C.normPhone(p.phone)) && !(c && c.members && c.members[k] && (c.members[k].items || []).length)) delete out[k];
+    }
     return out;
   }
   function personStatus(c, key) {
@@ -1832,10 +1839,12 @@
   // put someone into this order (and into the group order's list for next time); returns their key
   function addToOrder(c, name, phone, key) {
     const ppl = people(c);
-    const ex = (key && ppl[key] ? key : null) || Object.keys(ppl).find(k => (phone && ppl[k].phone && C.waPhone(ppl[k].phone) === C.waPhone(phone)) || C.normName(ppl[k].name) === C.normName(name));
+    const all = Object.assign({}, people(null), ppl);
+    const byPhone = phone ? Object.keys(all).filter(k => all[k].phone && C.waPhone(all[k].phone) === C.waPhone(phone)).sort((x, y) => (all[x].guest ? 1 : 0) - (all[y].guest ? 1 : 0))[0] : null;
+    const ex = (key && all[key] ? key : null) || byPhone || Object.keys(ppl).find(k => C.normName(ppl[k].name) === C.normName(name));
     const k = ex || 'g_' + rid(8);
     const m = (c.members || {})[k];
-    if (!m || m.status === 'out') patch(c, { ['members.' + k]: Object.assign({ items: [] }, m || {}, { name: (ppl[k] || {}).name || name, phone: phone ? localPhone(phone) : (ppl[k] || {}).phone || '', status: 'in', guest: ex ? !!ppl[k].guest : true, at: Date.now() }) });
+    if (!m || m.status === 'out') patch(c, { ['members.' + k]: Object.assign({ items: [] }, m || {}, { name: (all[k] || {}).name || name, phone: phone ? localPhone(phone) : (all[k] || {}).phone || '', status: 'in', guest: ex ? !!(all[k] || {}).guest : true, at: Date.now() }) });
     if (!ex) S.store.patchGroup(S.gid, { ['roster.' + k]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }).catch(() => { });   // remembered for next time
     return k;
   }
