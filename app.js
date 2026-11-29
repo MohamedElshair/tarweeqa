@@ -499,16 +499,11 @@
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
         <p class="muted">${esc(t('tagline'))}</p>
       </section>
-      ${active.length ? `<section class="stack">${active.map(activeCard).join('')}</section>` : ''}
-      ${groupOpen ? '' : quickStart()}
+      ${groupFolders()}
+      ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
       ${collectNag()}
-      ${groupOpen ? `<button class="secondary block" data-act="nav" data-to="newOrder">${plusIcon()} ${esc(t('anotherOrder'))}</button>` : ''}
       ${isSiteAdmin() ? `<button class="row-link admin-entry" data-act="nav" data-to="admin">${icoShield()}<span><strong>${esc(t('adminTitle'))}</strong><small class="muted">${esc(t('adminEntryHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
-      ${moneySummary()}
-      <section>
-        <div class="section-head"><h2>${esc(t('recentOrders'))}</h2></div>
-        ${recent.length ? `<ul class="cart-list">${recent.map(cartRow).join('')}</ul>` : `<p class="empty">${esc(t('noOrders'))}</p>`}
-      </section>`;
+      ${moneySummary()}`;
   }
 
   /* admin: the group is fixed, so starting today's order is just "which restaurant?" */
@@ -540,13 +535,13 @@
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
       return `${hello}
-        <p class="label">${esc(t('groupOrderNow'))}</p>
-        <section class="stack">${inGroup.map(activeCard).join('')}</section>
+        ${groupFolders()}
         ${open && S.restaurants.length > 1 ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant ? c.restaurant.name : '' }))}</button>` : ''}
         ${moneySummary()}`;
     }
     const back2 = groupCarts.find(c => stageOf(c) === 'ordering');
     return `${hello}
+      ${groupFolders()}
       ${mySolo.length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${mySolo.map(activeCard).join('')}</section>` : ''}
       ${back2 ? `<button class="secondary block" data-act="backToGroup" data-id="${esc(back2.id)}">${esc(t('backToGroup'))} — ${esc(back2.restaurant ? back2.restaurant.name : '')}</button>` : ''}
       ${mySolo.length ? '' : soloList(!back2)}
@@ -1623,7 +1618,9 @@
     };
     return `<div class="g-title">${renaming
         ? `<form class="inline-form g-rename" data-submit="renameGroup" novalidate><input id="g-rename" name="name" value="${esc(g.name)}" aria-label="${esc(t('groupName'))}"><button class="primary small" type="submit">${esc(t('save'))}</button><button class="ghost small" type="button" data-act="gRename">${esc(t('cancel'))}</button></form>`
-        : `<h1>${esc(g.name)}</h1>${adm ? `<button class="icon-btn" data-act="gRename" aria-label="${esc(t('rename'))}">✎</button>` : ''}`}</div>
+        : `<h1>👥 ${esc(g.name)}</h1>${adm ? `<button class="icon-btn" data-act="gRename" aria-label="${esc(t('rename'))}">✎</button>` : ''}`}</div>
+      ${groupOrdersView(g)}
+      ${adm ? `<details class="panel g-manage" data-set="gmanage"${openSet('gmanage')}><summary>⚙️ ${esc(t('gManage'))}</summary>` : ''}
       <section class="share">
         <p class="label">${esc(t('inviteTitle'))}</p>
         <div class="share-row">
@@ -1657,7 +1654,56 @@
           <label class="check"><input type="checkbox" name="iorder" checked> ${esc(t('iOrderLbl'))}</label>
           <button class="secondary" type="submit">${esc(t('createGroup'))}</button>
         </form></details>` : ''}
-      ${isSiteAdmin() || isLocal() ? deleteGroupPanel(g) : ''}`;
+      ${isSiteAdmin() || isLocal() ? deleteGroupPanel(g) : ''}
+      ${adm ? `</details>` : ''}`;
+  }
+  // the group order's orders: today's (open) on top, then the earlier ones, newest first
+  function groupOrdersView(g) {
+    const mine = c => !c.solo || c.ownerId === me() || isAdmin();
+    const active = S.carts.filter(c => isActive(c) && mine(c)).sort((a, b) => b.createdAt - a.createdAt);
+    const past = S.carts.filter(c => !isActive(c) && !c.solo).sort((a, b) => b.createdAt - a.createdAt);
+    const groupOpen = active.some(c => !c.solo && isOpenStage(stageOf(c)));
+    const shown = S.gMore ? past : past.slice(0, 10);
+    return `<section class="g-orders">
+      ${active.length ? `<p class="label">${esc(t('gOrdersNow'))}</p><section class="stack">${active.map(activeCard).join('')}</section>` : ''}
+      ${!groupOpen && isAdmin() ? quickStart() : ''}
+      ${!active.length && !isAdmin() ? `<p class="empty">${esc(g.schedule && g.schedule.on ? t('gNoOpenSched', { s: scheduleText(g.schedule) }) : t('gNoOpen'))}</p>` : ''}
+      <div class="section-head"><h2>${esc(t('gOrdersPast', { n: past.length }))}</h2></div>
+      ${past.length ? `<ul class="cart-list">${shown.map(cartRow).join('')}</ul>${past.length > shown.length ? `<button class="ghost small center" data-act="gMore">${esc(t('gShowAll', { n: past.length }))}</button>` : ''}` : `<p class="empty">${esc(t('noOrders'))}</p>`}
+    </section>`;
+  }
+  // the home page shows each group order as one card: its name, restaurant, and how today's order stands; tapping opens it
+  function groupFolderCard(gx) {
+    const cur = gx.id === S.gid;
+    const rest = cur && gx.restaurantId ? (S.restaurants.find(r => r.id === gx.restaurantId) || {}).name : '';
+    let status = '', cls = '';
+    if (cur) {
+      const open = S.carts.filter(c => !c.solo && isOpenStage(stageOf(c))).sort((a, b) => b.createdAt - a.createdAt)[0];
+      const waiting = S.carts.filter(c => !c.solo && stageOf(c) === 'closed').length;
+      const last = S.carts.filter(c => !c.solo).sort((a, b) => b.createdAt - a.createdAt)[0];
+      if (open) {
+        const ms = personStatus(open, me());
+        status = `🟢 ${esc(t('gfOpen', { r: open.restaurant ? open.restaurant.name : '' }))} · <span class="tnum" data-countdown="${open.closesAt}"></span>${ms === 'done' ? ` · ✓ ${esc(t('gfYouDone'))}` : ms === 'out' ? '' : ` · <b>${esc(t('gfYourTurn'))}</b>`}`;
+        cls = ' live';
+      } else if (waiting) status = `⏳ ${esc(t('gfWaiting', { n: waiting }))}`;
+      else if (last) status = esc(t('gfLast', { d: fmtDay(last.createdAt) }));
+      else status = esc(t('gfNone'));
+    }
+    const n = cur ? Object.keys(people(null)).length : (gx.memberUids || []).length;
+    return `<button class="group-folder${cls}${cur ? '' : ' other'}" data-act="openGroup" data-id="${esc(gx.id)}">
+      <span class="gf-icon" aria-hidden="true">👥</span>
+      <span class="gf-main"><strong>${esc(gx.name)}</strong>
+        <small class="muted">${rest ? '🍽 ' + esc(rest) + ' · ' : ''}${esc(t('gfPeople', { n }))}</small>
+        ${status ? `<small class="gf-status">${status}</small>` : ''}</span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>`;
+  }
+  function groupFolders() {
+    const list = (S.groups || []).filter(x => !x.deletedAt);
+    if (!list.length) return '';
+    const cur = list.find(x => x.id === S.gid);
+    const sorted = (cur ? [Object.assign({}, cur, S.group || {})] : []).concat(list.filter(x => x.id !== S.gid));
+    return `<section class="folders"><p class="label">${esc(t('myGroups'))}</p>${sorted.map(groupFolderCard).join('')}</section>`;
   }
   function deleteGroupPanel(g) {
     const ck = 'gDel_' + g.id;
@@ -3412,6 +3458,8 @@
       for (const r of rows) patch['roster.g_' + rid(8)] = { name: r.name, phone: r.phone ? localPhone(r.phone) : '', guest: true, joinedAt: Date.now() };
       if (await guardOk(S.store.patchGroup(S.gid, patch))) toast(t('addedMany', { n: rows.length }));
     },
+    openGroup: el => { const id = el.dataset.id; if (id !== S.gid) setGroup(id, true); go('group'); },
+    gMore: () => { S.gMore = true; render(true); },
     gDeleteCancel: () => { S.confirmKey = null; render(true); },
     gDelete: async el => {
       const gid = el.dataset.id, ck = 'gDel_' + gid;
