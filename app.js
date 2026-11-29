@@ -232,7 +232,14 @@
     document.documentElement.lang = S.lang;
     document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
     document.title = t('appName');
+    // keep open sections open: a redraw (new data, a tap) must not fold what the person just opened
+    const openKeys = new Set(), seen = {};
+    const dkey = d => { if (d.dataset.set) return 's:' + d.dataset.set; const sm = d.querySelector(':scope > summary'); const k = (sm ? sm.textContent.trim() : '') + '|' + (d.className || ''); seen[k] = (seen[k] || 0) + 1; return 'a:' + k + '#' + seen[k]; };
+    const sameRoute = S.lastRouteKey === JSON.stringify(S.route);
+    if (sameRoute) app.querySelectorAll('details').forEach(d => { const k = dkey(d); if (d.open) openKeys.add(k); });
+    S.lastRouteKey = JSON.stringify(S.route);
     app.innerHTML = view();
+    if (openKeys.size) { for (const k in seen) delete seen[k]; app.querySelectorAll('details').forEach(d => { if (!d.open && openKeys.has(dkey(d))) d.open = true; }); }
     tick();
     { const on = document.querySelector('.tabs .tab.on'), bar = on && on.parentElement;   // keep the open tab visible in the tab bar
       if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.clientWidth) / 2; }
@@ -373,7 +380,7 @@
       <div class="nag-txt">${restLogo(c, rest, 'sm')}<span><strong>${esc(st === 'picking' ? t('nagPicking', { rest }) : t('nagNone', { rest }))}</strong>
         <small class="tnum">${esc(t('nagUntil', { t: fmtTime(c.closesAt) }))} · <span data-countdown="${c.closesAt}"></span></small></span></div>
       <div class="nag-btns">
-        ${has ? `<button class="nag-basket tnum" data-act="basketOpen" data-id="${esc(c.id)}" data-key="${esc(me())}">🧺 ${esc(t('basketCount', { n: (m.items || []).reduce((x, i) => x + C.num(i.qty), 0) }))} · ≈ ${esc(C.fmtMoney(C.estimateFor(c, me()).total))}</button>
+        ${has ? `<button class="nag-basket tnum" data-act="basketOpen" data-id="${esc(c.id)}" data-key="${esc(me())}">🧺 ${esc(t('basketCount', { n: (m.items || []).reduce((x, i) => x + C.num(i.qty), 0) }))} · ≈ ${esc(C.fmtMoney(estFor(c, me()).total))}</button>
           <button class="primary" data-act="doneFor" data-id="${esc(c.id)}">${esc(t('nagDone'))}</button>`
               : `${onCart ? '' : `<button class="primary" data-act="openCart" data-id="${esc(c.id)}">${esc(t('nagOrder'))}</button>`}${c.solo ? '' : `<button class="ghost small" data-act="skipFor" data-id="${esc(c.id)}">${esc(t('nagSkip'))}</button>`}`}
         ${has && !onCart ? `<button class="ghost small" data-act="openCart" data-id="${esc(c.id)}">${esc(t('nagFinish'))}</button>` : ''}
@@ -388,7 +395,7 @@
     const done = personStatus(c, me()) === 'done';
     if (!n) return `<aside class="nag-bar calm"><div class="calm-basket"><span class="cb-ico">🧺</span><span><strong>${esc(t('basketEmpty'))}</strong><small>${esc(t('basketEmptyHint'))}</small></span></div></aside>`;
     return `<aside class="nag-bar calm${done ? ' is-done' : ''}">
-      <button class="calm-basket tnum" data-act="basketOpen" data-id="${esc(c.id)}" data-key="${esc(me())}"><span class="cb-ico">${done ? '✅' : '🧺'}</span><span><strong>${esc(done ? t('basketDone') : t('basketTitle'))} · ${esc(t('basketCount', { n }))}</strong><small>≈ ${esc(money(C.estimateFor(c, me()).total))}</small></span></button>
+      <button class="calm-basket tnum" data-act="basketOpen" data-id="${esc(c.id)}" data-key="${esc(me())}"><span class="cb-ico">${done ? '✅' : '🧺'}</span><span><strong>${esc(done ? t('basketDone') : t('basketTitle'))} · ${esc(t('basketCount', { n }))}</strong><small>≈ ${esc(money(estFor(c, me()).total))}</small></span></button>
       ${done ? `<button class="secondary" data-act="basketOpen" data-id="${esc(c.id)}" data-key="${esc(me())}">${esc(t('basketView'))}</button>`
              : `<button class="primary" data-act="doneFor" data-id="${esc(c.id)}">${esc(t('nagDone'))}</button>`}
     </aside>`;
@@ -622,7 +629,7 @@
       title = c.restaurant.name;
       sub = `${t('cntDone', { n: count('done') })} · ${t('cntPicking', { n: count('picking') })} · ${t('cntNone', { n: count('none') })}`;
     }
-    const est = st === 'ordering' && mine !== 'out' ? C.estimateFor(c, me()) : null;
+    const est = st === 'ordering' && mine !== 'out' ? estFor(c, me()) : null;
     return `<button class="active-card state-${st}" data-act="openCart" data-id="${esc(c.id)}">
       <span class="ac-top">${statusChip(st)}<span class="tnum clock-sm">${st === 'voting' || st === 'ordering' ? `<span data-countdown="${c.closesAt}"></span>` : ''}</span></span>
       <strong class="ac-title">${st !== 'voting' ? restLogo(c, c.restaurant.name, 'sm') : ''}${esc(title)}</strong>
@@ -653,6 +660,7 @@
 
   function payChip(row, c) {
     if (row.isHost) return `<span class="chip chip-out">${esc(t('payHost'))}</span>`;
+    if (row.state === 'paidBy') return `<span class="chip chip-out">💳 ${esc(t('payerChip', { name: row.paidByName }))}</span>`;
     if (row.state === 'paid') return `<span class="chip chip-done">✓ ${esc(row.byWallet ? t('payByWallet') : t('payPaid'))}</span>`;
     if (row.state === 'reported') return `<span class="chip chip-picking">${esc(t('payReported'))}</span>`;
     if (row.state === 'carried') { const to = S.carts.find(x => x.id === row.carriedTo); return `<span class="chip chip-picking">↪ ${esc(t('payCarried', { a: C.fmtMoney(row.carriedOwed), when: to ? fmtDate(to.createdAt) : '' }))}</span>`; }
@@ -1016,16 +1024,19 @@
     }
 
     // live estimate
-    const est = C.estimateFor(c, key);
+    const est = estFor(c, key);
     const prev = c.ownerId === key ? 0 : (prevFor(c)[key] || 0);
-    const estBox = `<section class="estimate${est.total ? '' : ' empty-est'}">
+    const estBox = `<section class="estimate${est.total || est.paidByName ? '' : ' empty-est'}">
       <div class="est-top"><span>${esc(forOther ? t('estimateFor', { name: who }) : t('yourEstimate'))}</span><b class="tnum">≈ ${esc(money(est.total ? C.round2(est.total - prev) : 0))}</b></div>
-      ${est.total ? `<dl class="est-lines tnum">
+      ${est.total || est.paidByName ? `<dl class="est-lines tnum">
         <div><dt>${esc(t('rowFood'))}</dt><dd>${esc(C.fmtMoney(est.sub))}</dd></div>
         ${est.delivery ? `<div><dt>${esc(t('estDelivery', { n: est.people }))}</dt><dd>${esc(C.fmtMoney(est.delivery))}</dd></div>` : ''}
         ${est.fees ? `<div><dt>${esc(t('rowFees'))}</dt><dd>${esc(C.fmtMoney(est.fees))}</dd></div>` : ''}
         ${est.tax ? `<div><dt>${esc(t('tax'))}</dt><dd>${esc(C.fmtMoney(est.tax))}</dd></div>` : ''}
         ${est.tq ? `<div><dt>${esc(c.tqFeeLabel || t('tqFeeLabel'))}</dt><dd>${esc(C.fmtMoney(est.tq))}</dd></div>` : ''}
+        ${est.exempt ? `<div class="ok"><dt>${esc(t('hostExemptEst'))}</dt><dd>0</dd></div>` : ''}
+        ${est.covers ? `<div class="pay-for"><dt>💳 ${esc(t('payForLabel', { name: est.coversNames.join(comma()) }))}</dt><dd>${esc(C.fmtMoney(est.covers))}</dd></div>` : ''}
+        ${est.paidByName ? `<div class="ok"><dt>💳 ${esc(t('payerChipMe', { name: est.paidByName }))}</dt><dd>−${esc(C.fmtMoney(est.coveredTotal))}</dd></div>` : ''}
         ${prev > 0.009 ? `<div class="ok"><dt>${esc(t('prevCredit'))}</dt><dd>−${esc(C.fmtMoney(prev))}</dd></div>` : ''}
         ${prev < -0.009 ? `<div class="warn"><dt>${esc(t('prevDebt'))}</dt><dd>+${esc(C.fmtMoney(-prev))}</dd></div>` : ''}
       </dl>
@@ -1243,12 +1254,22 @@
         const rk = 'rmo_' + k;
         actions += `<button class="danger-ghost small" data-act="removeFromOrder" data-key="${esc(k)}" aria-label="${esc(t('rmFromOrder'))}">${S.confirmKey === rk ? esc(t('rmSure')) : '✕ ' + esc(t('rmoShort'))}</button>`;
       }
+      const payer = (c.payers || {})[k];
+      const payerUi = host && st !== 'settled' && k !== c.ownerId && s !== 'out' ? `<div class="payer-row">
+          <label><span>💳 ${esc(t('payerLabel'))}</span>
+            <select data-change="setPayer" data-key="${esc(k)}">
+              <option value="">${esc(t('payerSelf'))}</option>
+              ${keys.filter(x => x !== k).map(x => `<option value="${esc(x)}"${payer && payer.key === x ? ' selected' : ''}>${esc(x === c.ownerId ? t('payerHost', { name: ppl[x].name }) : ppl[x].name)}</option>`).join('')}
+            </select></label>
+          ${payer ? `<label class="chk"><input type="checkbox" data-change="payerAlways" data-key="${esc(k)}"${(((S.group || {}).roster || {})[k] || {}).payer === payer.key ? ' checked' : ''}> ${esc(t('payerAlways'))}</label>` : ''}
+        </div>` : (payer ? `<small class="chip chip-out">💳 ${esc(t('payerChip', { name: payer.name }))}</small>` : '');
       return `<li class="person state-${s}">
         <span class="avatar sm${s === 'none' ? ' ghosted' : ''}">${esc(initial(p.name))}</span>
         <span class="p-main"><strong>${esc(p.name)}${k === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}${k === c.ownerId ? ` <small class="muted">· ${esc(t('host'))}</small>` : ''}${p.guest ? ` <small class="muted">· ${esc(t('guest'))}</small>` : ''}</strong>
           <small class="muted tnum">${cnt ? cnt + ' · ' + esc(money(C.memberSubtotal(exp[k] || m))) : '—'}</small>
 </span>
         <span class="p-side">${personChip(s)}${actions}</span>
+          ${payerUi}
           ${its.length ? `<ul class="p-items">${its.map((it, idx) => `<li><span>${host && !billed(c) && !it.shared && m && (m.items || [])[idx] ? (() => { const ck = 'rmi_' + k + '_' + idx; return `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name: p.name }))}">${S.confirmKey === ck ? esc(t('rmItemSure')) : '✕'}</button> `; })() : ''}${it.shared ? '🤝 ' : ''}${C.num(it.qty) > 1 || !it.shared ? `<b class="tnum">${esc(String(it.qty))}×</b> ` : ''}${esc(it.name)}${C.itemNote(it) ? ` <em>(${esc(C.itemNote(it))})</em>` : ''}${it.shared ? ` <small class="muted">÷${it.sharedN}</small>` : ''}</span><span class="tnum">${it.price ? esc(C.fmtMoney(C.round2(C.num(it.price) * C.num(it.qty)))) : '?'}</span></li>`).join('')}</ul>` : ''}
       </li>`;
     }).join('');
@@ -2010,7 +2031,7 @@
     const r = S.restaurants.find(x => x.id === rid0); if (!r) return;
     const close = new Date(); const [h, m] = s.to.split(':').map(Number); close.setHours(h, m, 0, 0);
     done();
-    S.store.createCart(S.gid, Object.assign({}, s.base || scheduleBase(), { title: '', createdAt: Date.now(), closesAt: close.getTime(), candidates: [], candidateInfo: {}, votes: {}, members: {}, payments: {}, charges: [], scheduled: true }, snapshotOf(r), { stage: 'ordering' }));
+    S.store.createCart(S.gid, Object.assign({}, s.base || scheduleBase(), payerDefaults(), { title: '', createdAt: Date.now(), closesAt: close.getTime(), candidates: [], candidateInfo: {}, votes: {}, members: {}, payments: {}, charges: [], scheduled: true }, snapshotOf(r), { stage: 'ordering' }));
   }
 
   /* ---------- places: delivery point + distance ---------- */
@@ -2674,7 +2695,7 @@
             ${p.locked ? `<span class="chip chip-warn">🔒 ${esc(t('admLocked'))}</span>` : ''}
             ${p.resetPending ? `<span class="chip chip-picking">${esc(t('admCodeOut'))}</span>` : ''}
           </span>
-          <details class="adm-actions"><summary>${esc(t('admManage'))}</summary>
+          <details class="adm-actions" data-set="adm-${esc(p.uid)}"${openSet('adm-' + p.uid)}><summary>${esc(t('admManage'))}</summary>
             <div class="btn-row">
               <button class="secondary small" data-act="admResetPin" data-uid="${esc(p.uid)}">🔑 ${esc(t('admGiveCode'))}</button>
               ${p.uid !== me() ? `<button class="ghost small" data-act="admSignout" data-uid="${esc(p.uid)}">${esc(S.confirmKey === ck ? t('confirmAgain') : t('admSignoutAll'))}</button>` : ''}
@@ -4411,7 +4432,7 @@
     const m = (c.members || {})[B.key] || {}; const items = m.items || [];
     const forOther = B.key !== me();
     const name = forOther ? ((people(c)[B.key] || {}).name || m.name || '') : '';
-    const est = C.estimateFor(c, B.key);
+    const est = estFor(c, B.key);
     const prev = c.ownerId === B.key ? 0 : (prevFor(c)[B.key] || 0);
     const total = est.total ? C.round2(est.total - prev) : 0;
     const open = stageOf(c) === 'ordering' || (isHost(c) && stageOf(c) === 'closed');
@@ -4431,6 +4452,9 @@
         ${est.fees ? `<div><dt>${esc(t('rowFees'))}</dt><dd>${esc(C.fmtMoney(est.fees))}</dd></div>` : ''}
         ${est.tax ? `<div><dt>${esc(t('tax'))}</dt><dd>${esc(C.fmtMoney(est.tax))}</dd></div>` : ''}
         ${est.tq ? `<div><dt>${esc(c.tqFeeLabel || t('tqFeeLabel'))}</dt><dd>${esc(C.fmtMoney(est.tq))}</dd></div>` : ''}
+        ${est.exempt ? `<div class="ok"><dt>${esc(t('hostExemptEst'))}</dt><dd>0</dd></div>` : ''}
+        ${est.covers ? `<div class="pay-for"><dt>💳 ${esc(t('payForLabel', { name: est.coversNames.join(comma()) }))}</dt><dd>${esc(C.fmtMoney(est.covers))}</dd></div>` : ''}
+        ${est.paidByName ? `<div class="ok"><dt>💳 ${esc(t('payerChipMe', { name: est.paidByName }))}</dt><dd>−${esc(C.fmtMoney(est.coveredTotal))}</dd></div>` : ''}
         ${prev > 0.009 ? `<div class="ok"><dt>${esc(t('prevCredit'))}</dt><dd>−${esc(C.fmtMoney(prev))}</dd></div>` : ''}
         ${prev < -0.009 ? `<div class="warn"><dt>${esc(t('prevDebt'))}</dt><dd>+${esc(C.fmtMoney(-prev))}</dd></div>` : ''}
         <div class="grand"><dt>${esc(t('basketEstTotal'))}</dt><dd>≈ ${esc(money(total))}</dd></div>
@@ -4566,7 +4590,7 @@
     const secret = c.invoiceKey || rid(18);
     const base = 'TQ-' + ymd(c.createdAt) + '-' + c.id.replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase();
     const p = { invoiceKey: secret, invoicesAt: Date.now() };
-    bill.rows.forEach((r, i) => {
+    bill.rows.filter(r => !r.paidBy).forEach((r, i) => {
       p['invoices.' + r.key] = {
         no: base + '-' + String(i + 1).padStart(2, '0'), issuedAt: Date.now(), name: r.name, phone: r.phone || '',
         items: r.items.map(it => {
@@ -4574,7 +4598,7 @@
           const mv = priceMove(c.restaurant.name, it.name, unit);
           return { name: it.name, qty, unit, total: C.round2(unit * qty), note: C.itemNote(it), askedFor: it.askedFor || '', prev: mv ? mv.prev : null };
         }),
-        subtotal: r.subtotal, lines: r.lines.map(l => ({ label: l.label, value: l.value, kind: l.kind })),
+        subtotal: r.subtotal, lines: r.lines.map(l => Object.assign({ label: l.label, value: l.value, kind: l.kind }, l.items ? { items: l.items } : {})),
         exact: r.exact, total: r.total, prev: r.isHost ? 0 : r.prev, net: r.isHost ? r.total : Math.max(0, r.net), self: !!r.isHost,
         prevItems: !r.isHost && Math.abs(r.prev) > 0.009 ? prevItemsFor(c, r.key) : [],
         receiptNo: c.receiptNo || '', receiptDate: c.receiptDate || '', people: bill.people, orderFood: bill.food, orderGrand: bill.grand,
@@ -4610,7 +4634,7 @@
       p['invoices.' + r.key + '.net'] = r.isHost ? r.total : Math.max(0, r.net);
       p['invoices.' + r.key + '.total'] = r.total;
       p['invoices.' + r.key + '.exact'] = r.exact;
-      p['invoices.' + r.key + '.lines'] = r.lines.map(l => ({ label: l.label, value: l.value, kind: l.kind }));
+      p['invoices.' + r.key + '.lines'] = r.lines.map(l => Object.assign({ label: l.label, value: l.value, kind: l.kind }, l.items ? { items: l.items } : {}));
       p['invoices.' + r.key + '.prevItems'] = !r.isHost && Math.abs(r.prev) > 0.009 ? prevItemsFor(c, r.key) : [];
       p['invoices.' + r.key + '.updatedAt'] = Date.now();
       if (!one.no) delete p['invoices.' + r.key + '.prev'];
@@ -4619,7 +4643,8 @@
   }
   function startSending(c, keys) {
     const paidKeys = new Set(billFor(c).rows.filter(r => r.state === 'paid').map(r => r.key));   // never re-send to someone who paid
-    keys = (keys || Object.keys(c.invoices || {})).filter(k => k !== c.ownerId && !paidKeys.has(k));
+    const coveredKeys = new Set(billFor(c).rows.filter(r => r.paidBy).map(r => r.key));
+    keys = (keys || Object.keys(c.invoices || {})).filter(k => k !== c.ownerId && !paidKeys.has(k) && !coveredKeys.has(k));
     S.sendQ = keys.length ? { cartId: c.id, keys, i: 0 } : null;
     render(true);
   }
@@ -4678,7 +4703,7 @@
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="2">${esc(t('colTotal'))}</td><td class="num tnum">${esc(C.fmtMoney(bill.food))}</td><td class="num tnum">${esc(C.fmtMoney(bill.chargesTotal))}</td><td class="num tnum"><b>${esc(C.fmtMoney(bill.collected))}</b></td><td></td></tr></tfoot>
       </table></div>
-      ${!bill.rows.some(r => !r.isHost) ? `<p class="banner soft">${esc(t('noOneElse'))}</p>` : sender || `<p class="muted small-text send-to">${esc(t('willSendTo', { s: bill.rows.filter(r => !r.isHost).map(r => r.name + (r.phone ? '' : ' ' + t('noPhoneTag'))).join(comma()) }))}</p><button class="primary block big" data-act="issueInvoices">${esc(issued ? (stale ? t('reissueSend') : t('sendAgain')) : t('issueSend'))}</button>
+      ${!bill.rows.some(r => !r.isHost) ? `<p class="banner soft">${esc(t('noOneElse'))}</p>` : sender || `<p class="muted small-text send-to">${esc(t('willSendTo', { s: bill.rows.filter(r => !r.isHost && !r.paidBy).map(r => r.name + (r.phone ? '' : ' ' + t('noPhoneTag'))).join(comma()) }))}</p><button class="primary block big" data-act="issueInvoices">${esc(issued ? (stale ? t('reissueSend') : t('sendAgain')) : t('issueSend'))}</button>
         ${issued ? `<p class="muted small-text">${esc(t('issuedAt', { n: issued, t: fmtTime(c.invoicesAt || Date.now()) }))}${stale ? ' ' + esc(t('staleNote')) : ''}</p>` : `<p class="muted small-text">${esc(t('issueHint'))}</p>`}
         ${(() => { const un = bill.rows.filter(r => !r.isHost && (r.state === 'unpaid' || r.state === 'partial')); return un.length ? `<button class="secondary block remind-btn" data-act="remindUnpaid">🔔 ${esc(t('remindUnpaid', { n: un.length }))}</button>
           <p class="muted small-text">${esc(t('remindUnpaidHint', { s: un.map(r => r.name).join(comma()) }))}</p>` : ''; })()}`}
@@ -4688,7 +4713,7 @@
   function collectSheet(c, bill) {
     const inv = c.invoices || {};
     const pays = c.payments || {};
-    const others = bill.rows.filter(r => !r.isHost);
+    const others = bill.rows.filter(r => !r.isHost && !r.paidBy);
     if (!others.length) return '';
     const host = bill.rows.find(r => r.isHost);
     let due = 0, got = 0;
@@ -4819,7 +4844,7 @@
         </table>
         <dl class="inv-totals tnum">
           <div><dt>${esc(t('rowFood'))}</dt><dd>${esc(C.fmtMoney(I.subtotal))}</dd></div>
-          ${(I.lines || []).map(l => `<div><dt>${esc(l.label)}</dt><dd>${l.value < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(l.value)))}</dd></div>`).join('')}
+          ${(I.lines || []).map(l => `<div${l.kind === 'payFor' ? ' class="pay-for"' : ''}><dt>${l.kind === 'payFor' ? '💳 ' : ''}${esc(l.label)}${l.kind === 'payFor' && (l.items || []).length ? `<small>${esc(l.items.map(it => it.qty + '× ' + it.name).join(' · '))}</small>` : ''}</dt><dd>${l.value < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(l.value)))}</dd></div>`).join('')}
           ${Math.abs(I.total - I.exact) > 0.009 ? `<div><dt>${esc(t('invRounding'))}</dt><dd>+${esc(C.fmtMoney(C.round2(I.total - I.exact)))}</dd></div>` : ''}
           ${Math.abs(I.prev) > 0.009 ? `<div class="sub"><dt>${esc(t('rowTotal'))}</dt><dd>${esc(C.fmtMoney(I.total))}</dd></div><div class="${I.prev > 0 ? 'ok' : 'warn'}"><dt>${I.prev > 0 ? '💳 ' : ''}${esc(I.prev > 0 ? t('prevCredit') : t('prevDebt'))}</dt><dd>${I.prev > 0 ? '−' : '+'}${esc(C.fmtMoney(I.prev > 0 ? Math.min(I.prev, I.total) : -I.prev))}</dd></div>${(I.prevItems || []).map(x => `<div class="sub prev-item"><dt>↳ ${esc(prevItemTxt(x))}</dt><dd>${esc(C.fmtMoney(x.due))}</dd></div>`).join('')}${I.prev > I.total + 0.009 ? `<div class="sub prev-item"><dt>${esc(t('walletLeft', { a: C.fmtMoney(C.round2(I.prev - I.total)) }))}</dt><dd></dd></div>` : ''}` : ''}
           <div class="grand"><dt>${esc(t('invDue'))}</dt><dd>${esc(money(I.net))}</dd></div>
@@ -4890,6 +4915,22 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    // this person's bill goes to someone else (or back to himself)
+    setPayer: async el => {
+      const c = curCart(), k = el.dataset.key, to = el.value; if (!c || !isHost(c)) return;
+      const ppl = people(c), b = to ? ppl[to] : null;
+      const p = { ['payers.' + k]: b ? { key: to, name: b.name, phone: b.phone || '', guest: !!b.guest } : undefined, payForLabel: t('payForLabel') };
+      if (await guardOk(S.store.patchCart(S.gid, c.id, p))) {
+        // the "every time" choice follows: cleared when the bill comes back to him, moved when it goes to someone else
+        const r = ((S.group || {}).roster || {})[k];
+        if (r && r.payer && r.payer !== to) guard(S.store.patchGroup(S.gid, { ['roster.' + k + '.payer']: to || undefined }));
+        toast(b ? t('payerSet', { a: ppl[k].name, b: b.name }) : t('payerCleared', { a: ppl[k].name }));
+      }
+    },
+    payerAlways: el => {
+      const c = curCart(), k = el.dataset.key, payer = ((c && c.payers) || {})[k]; if (!payer) return;
+      guard(S.store.patchGroup(S.gid, { ['roster.' + k + '.payer']: el.checked ? payer.key : undefined }));
+    },
     groupRest: async el => {
       const v = el.value || null, p = { restaurantId: v };
       if (S.group.schedule) p['schedule.restaurant'] = v ? 'group' : 'last';
@@ -5295,7 +5336,7 @@
         if (isLocal()) S.store.saveProfile(S.profile); else LS.set('tarweeqa.profile', S.profile);
         if (S.store.saveProfileRemote) guard(S.store.saveProfileRemote(S.profile.name, { instapay, instapayLink, wallet }));
       }
-      const cart = newCartBase(close.getTime(), form.title.value.trim(), { instapay, instapayLink, wallet });
+      const cart = Object.assign(newCartBase(close.getTime(), form.title.value.trim(), { instapay, instapayLink, wallet }), payerDefaults());
       const chosen = S.sel.map(id => S.restaurants.find(r => r.id === id)).filter(r => r && reachOf(r).state !== 'far');
       if (!chosen.length) return toast(t('needRest'), 'warn');
       if (chosen.length === 1) Object.assign(cart, snapshotOf(chosen[0]), { stage: 'ordering' });
@@ -5310,6 +5351,21 @@
   };
 
   /* a fresh order with the admin's usual settings */
+  /* the estimate with "his bill goes to …" applied: the covered person sees 0 (on whom), the payer sees their share added */
+  function estFor(c, key, extra) {
+    const e = C.estimateFor(c, key, extra), payers = c.payers || {};
+    if (payers[key] && payers[key].key && payers[key].key !== key) return Object.assign({}, e, { coveredTotal: e.total, total: 0, paidByName: payers[key].name });
+    let add = 0; const names = [];
+    for (const [a, p] of Object.entries(payers)) if (p && p.key === key && a !== key) { const x = C.estimateFor(c, a); if (x.total > 0) { add += x.total; names.push(((c.members || {})[a] || {}).name || ''); } }
+    return add ? Object.assign({}, e, { covers: C.round2(add), coversNames: names, total: C.round2(e.total + add) }) : e;
+  }
+
+  /* "his bill goes to …" saved as "every time" on the group: copied into each new order */
+  function payerDefaults() {
+    const roster = (S.group && S.group.roster) || {}, out = {};
+    for (const [k, v] of Object.entries(roster)) if (v && v.payer && roster[v.payer]) out[k] = { key: v.payer, name: roster[v.payer].name, phone: roster[v.payer].phone || '', guest: !!roster[v.payer].guest, always: true };
+    return { payers: out, payForLabel: t('payForLabel') };
+  }
   function newCartBase(closesAt, title, payInfo) {
     const p = S.profile || {};
     return {
@@ -5325,7 +5381,7 @@
   let starting = false;
   async function startCart(cart) {
     if (starting) return; starting = true;
-    try { const id = await guard(S.store.createCart(S.gid, cart)); if (id) go('cart', { id, tab: 'mine' }); }
+    try { const id = await guard(S.store.createCart(S.gid, cart.solo ? cart : Object.assign(cart, payerDefaults()))); if (id) go('cart', { id, tab: 'mine' }); }
     finally { starting = false; }
   }
   Object.assign(actions, {
