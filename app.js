@@ -1759,13 +1759,13 @@
         </ul>
       </section>` : ''}
       ${S.groups.length > 1 ? `<section class="panel"><p class="label">${esc(t('myGroups'))}</p>${S.groups.map(x => `<button class="row-link${x.id === S.gid ? ' on' : ''}" data-act="switchGroup" data-id="${esc(x.id)}"><span><strong>${esc(x.name)}</strong></span><span class="chev">›</span></button>`).join('')}</section>` : ''}
-      ${isSiteAdmin() ? `<details class="panel"><summary>${esc(t('newGroup'))}</summary>
+      ${isSiteAdmin() || isOwner() ? `<details class="panel"><summary>${esc(t('newGroup'))}</summary>
         <form class="form" data-submit="createGroup" novalidate>
           <label class="field"><span>${esc(t('groupName'))}</span><input id="g-new" name="name"></label>
           <label class="check"><input type="checkbox" name="iorder" checked> ${esc(t('iOrderLbl'))}</label>
           <button class="secondary" type="submit">${esc(t('createGroup'))}</button>
         </form></details>` : ''}
-      ${isSiteAdmin() || isLocal() ? deleteGroupPanel(g) : ''}
+      ${isSiteAdmin() || isLocal() || isOwner() ? deleteGroupPanel(g) : ''}
       ${adm ? `</details>` : ''}`;
   }
   // "manage the group order": its page with the management section open, scrolled to it
@@ -1823,7 +1823,20 @@
     if (!list.length) return '';
     const cur = list.find(x => x.id === S.gid);
     const sorted = (cur ? [Object.assign({}, cur, S.group || {})] : []).concat(list.filter(x => x.id !== S.gid));
-    return `<section class="folders"><p class="label">${esc(t('myGroups'))}</p>${sorted.map(groupFolderCard).join('')}</section>`;
+    return `<section class="folders"><p class="label">${esc(t('myGroups'))}</p>${sorted.map(groupFolderCard).join('')}${isSiteAdmin() ? '' : ownGroupCard()}</section>`;
+  }
+  /* a member can run their own group order: their restaurants, their colleagues, their orders and bills */
+  function ownGroupCard() {
+    const open = openSet && typeof openSet === 'function' ? openSet('owngroup') : '';
+    return `<details class="panel own-group set-det" data-set="owngroup"${open}>
+      <summary>➕ ${esc(t('ownGroupTitle'))}</summary>
+      <p class="muted small-text">${esc(t('ownGroupHint'))}</p>
+      <form class="form" data-submit="createGroup" novalidate>
+        <label class="field"><span>${esc(t('groupName'))}</span><input id="g-own" name="name" placeholder="${esc(t('groupNamePh'))}"></label>
+        <label class="check"><input type="checkbox" name="iorder" checked> ${esc(t('iOrderLbl'))}</label>
+        <button class="primary block" type="submit">${plusIcon()} ${esc(t('createGroup'))}</button>
+      </form>
+    </details>`;
   }
   function deleteGroupPanel(g) {
     const ck = 'gDel_' + g.id;
@@ -2376,7 +2389,7 @@
           <label class="field"><span>${esc(t('serviceAmt'))}</span><input id="rf-svc" class="tnum" inputmode="decimal" data-fee="service" value="${f.service ? esc(f.service) : ''}" placeholder="0">${!f.service && f.servicePct ? `<small>${esc(t('wasPct', { p: f.servicePct }))}</small>` : ''}</label>
           <label class="field"><span>${esc(t('taxAmt'))}</span><input id="rf-tax" class="tnum" inputmode="decimal" data-fee="tax" value="${f.tax ? esc(f.tax) : ''}" placeholder="0">${!f.tax && f.taxPct ? `<small>${esc(t('wasPct', { p: f.taxPct }))}</small>` : ''}</label>
           <label class="field"><span>${esc(t('tipUsual'))}</span><input id="rf-tip" class="tnum" inputmode="decimal" data-fee="tip" value="${f.tip ? esc(f.tip) : ''}" placeholder="0"></label>
-          <label class="field"><span>${esc(t('tqRestFee'))}</span><input id="rf-tq" class="tnum" inputmode="decimal" data-fee="tqFee" value="${f.tqFee ? esc(f.tqFee) : ''}" placeholder="0"></label>
+          ${isSiteAdmin() ? `<label class="field"><span>${esc(t('tqRestFee'))}</span><input id="rf-tq" class="tnum" inputmode="decimal" data-fee="tqFee" value="${f.tqFee ? esc(f.tqFee) : ''}" placeholder="0"></label>` : ''}
         </div>
         <small class="muted">${esc(t('feesAmtHint'))}</small>
       </section>
@@ -2502,7 +2515,7 @@
         <div class="form">
           <p class="muted small-text">${esc(t('hostOptsProfileHint'))}</p>
           <label class="check"><input type="checkbox" id="ph-exempt" data-change="profHostExempt" ${p.hostExempt ? 'checked' : ''}><span>${esc(t('hostExemptLbl'))}</span></label>
-          <label class="set-num"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>
+          ${isSiteAdmin() ? `<label class="set-num"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>` : ''}
         </div>
       </details>
       ${isLocal() ? `<button class="danger-ghost" data-act="resetDemo">${esc(S.confirmKey === 'reset' ? t('confirmAgain') : t('resetDemo'))}</button>` : `
@@ -4237,11 +4250,11 @@
     return `<div class="host-opts">
       <p class="label">👤 ${esc(t('hostOptsTitle'))}</p>
       <label class="check"><input type="checkbox" id="host-exempt" data-change="hostExempt" ${c.hostExempt ? 'checked' : ''}><span>${esc(t('hostExemptLbl'))}</span></label>
-      <label class="field inline-field"><span>${esc(t('hostFeeLbl'))}</span><input id="host-fee" class="tnum" inputmode="decimal" data-change="hostFee" value="${C.num(c.hostFee) ? esc(c.hostFee) : ''}" placeholder="0"></label>
-      ${C.num(c.hostFee) > 0 ? `<p class="muted small-text tnum">${esc(t('hostFeeSum', { n: items, a: money(bill.hostFees || 0) }))}</p>` : ''}
+      ${isSiteAdmin() ? `<label class="field inline-field"><span>${esc(t('hostFeeLbl'))}</span><input id="host-fee" class="tnum" inputmode="decimal" data-change="hostFee" value="${C.num(c.hostFee) ? esc(c.hostFee) : ''}" placeholder="0"></label>
+      ${C.num(c.hostFee) > 0 ? `<p class="muted small-text tnum">${esc(t('hostFeeSum', { n: items, a: money(bill.hostFees || 0) }))}</p>` : ''}` : ''}
       <label class="check"><input type="checkbox" id="host-auto" data-change="hostAuto" ${S.profile.hostAuto ? 'checked' : ''}><span>${esc(t('hostAutoLbl'))}</span></label>
-      ${tqFeeFields((c.tqFee || {}).mode, (c.tqFee || {}).value, 'cartTq')}
-      ${C.num((c.tqFee || {}).value) > 0 ? `<p class="muted small-text tnum">${esc(t('tqFeeSum', { a: money(bill.tqFees || 0) }))}</p>` : ''}
+      ${isSiteAdmin() ? tqFeeFields((c.tqFee || {}).mode, (c.tqFee || {}).value, 'cartTq') : ''}
+      ${isSiteAdmin() && C.num((c.tqFee || {}).value) > 0 ? `<p class="muted small-text tnum">${esc(t('tqFeeSum', { a: money(bill.tqFees || 0) }))}</p>` : ''}
     </div>`;
   }
 
