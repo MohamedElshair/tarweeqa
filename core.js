@@ -759,16 +759,16 @@
     for (const k of Object.keys(ms)) {
       const m = ms[k];
       if (m.status === 'out') continue;
-      for (const it of (m.items || [])) {
+      (m.items || []).forEach((it, idx) => {
         const qty = num(it.qty);
-        if (qty <= 0) continue;
+        if (qty <= 0) return;
         const note = itemNote(it);
         const key = it.name.trim() + '|' + num(it.price) + '|' + note;
         if (!map.has(key)) map.set(key, { name: it.name.trim(), price: num(it.price), note, opt: optText(it), userNote: String(it.note || '').trim(), qty: 0, who: [], custom: !!it.custom && !!it.noPrice });
         const row = map.get(key);
         row.qty += qty;
-        row.who.push({ name: m.name, qty });
-      }
+        row.who.push({ name: m.name, qty, key: k, idx });   // key + idx: which person's line this is (the host can take it out)
+      });
     }
     for (const x of cart.shared || []) {   // shared items are ordered once, for the table
       const qty = num(x.qty) || 1;
