@@ -4722,7 +4722,9 @@
         ${reported ? `<p class="small-text muted">${esc(t('reportedSays', { m: t('method_' + (P.method || 'instapay')) + ' ' + C.fmtMoney(P.amount) }))} <button class="link-btn" data-act="confirmPay" data-key="${esc(r.key)}">✓ ${esc(t('confirm'))}</button></p>` : ''}
       </li>`;
     };
-    const list = others.map(row).join('');
+    // who still has to pay first, then the ones who paid; each part by name
+    const paidOf = r => { const P = pays[r.key]; return P && P.status === 'confirmed' && C.num(P.amount) >= Math.max(0, C.num(r.net)) - 0.009 && Math.max(0, C.num(r.net)) > 0 ? 1 : 0; };
+    const list = others.slice().sort((x, y) => paidOf(x) - paidOf(y) || String(x.name || '').localeCompare(String(y.name || ''), undefined, { sensitivity: 'base' })).map(row).join('');
     const gap = C.round2(got - due);
     const myInv = host && inv[host.key];
     const myPhone = S.profile && S.profile.phone;
