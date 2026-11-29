@@ -784,7 +784,7 @@
         ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>` : ''}`;
     if (st === 'voting') return head + votingView(c);
     if (tab === 'bill' && c.restaurant && !S.history[c.restaurant.name]) { S.history[c.restaurant.name] = []; loadHistory(c.restaurant.name, true); }
-    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['receipt', t('tabReceipt')], ['bill', t('tabBill')], ['collect', t('tabCollect')]]
+    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['receipt', t('tabReceipt')], ['bill', t('tabBill')], ['sheet', t('tabSheet')], ['collect', t('tabCollect')]]
       : [['mine', t('tabMine')], ['bill', t('tabMyBill')]];   // the others' orders are the host's business
     if (!tabs.some(([k]) => k === tab)) { S.route.tab = 'mine'; return viewCart(); }
     return `${head}
@@ -793,7 +793,7 @@
         ${tab === 'mine' ? tabMine(c, st, host) : ''}
         ${tab === 'people' ? tabPeople(c, st, host) : ''}
         ${tab === 'order' ? tabOrder(c, st, host) : ''}
-        ${tab === 'bill' || tab === 'receipt' || tab === 'collect' ? tabBill(c, st, host) : ''}
+        ${['bill', 'receipt', 'sheet', 'collect'].includes(tab) ? tabBill(c, st, host) : ''}
       </div>`;
   }
 
@@ -1452,6 +1452,10 @@
       ${placed || st === 'closed' ? receiptPanel(c) : ''}
       ${chargesEditor(c)}
       ${placed || st === 'closed' ? paidCheck(c, bill) : ''}
+    </section>`;
+    if (host && S.route.tab === 'sheet') return `<section class="stack">
+      ${before}
+      ${placed || st === 'closed' ? collectSheet(c, bill) || `<p class="empty">${esc(t('noBill'))}</p>` : ''}
     </section>`;
     if (host && S.route.tab === 'collect') {
       const order = { unpaid: 0, partial: 1, reported: 2, paid: 3 };
@@ -4613,7 +4617,6 @@
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="2">${esc(t('colTotal'))}</td><td class="num tnum">${esc(C.fmtMoney(bill.food))}</td><td class="num tnum">${esc(C.fmtMoney(bill.chargesTotal))}</td><td class="num tnum"><b>${esc(C.fmtMoney(bill.collected))}</b></td><td></td></tr></tfoot>
       </table></div>
-      ${collectSheet(c, bill)}
       ${!bill.rows.some(r => !r.isHost) ? `<p class="banner soft">${esc(t('noOneElse'))}</p>` : sender || `<p class="muted small-text send-to">${esc(t('willSendTo', { s: bill.rows.filter(r => !r.isHost).map(r => r.name + (r.phone ? '' : ' ' + t('noPhoneTag'))).join(comma()) }))}</p><button class="primary block big" data-act="issueInvoices">${esc(issued ? (stale ? t('reissueSend') : t('sendAgain')) : t('issueSend'))}</button>
         ${issued ? `<p class="muted small-text">${esc(t('issuedAt', { n: issued, t: fmtTime(c.invoicesAt || Date.now()) }))}${stale ? ' ' + esc(t('staleNote')) : ''}</p>` : `<p class="muted small-text">${esc(t('issueHint'))}</p>`}
         ${(() => { const un = bill.rows.filter(r => !r.isHost && (r.state === 'unpaid' || r.state === 'partial')); return un.length ? `<button class="secondary block remind-btn" data-act="remindUnpaid">🔔 ${esc(t('remindUnpaid', { n: un.length }))}</button>
