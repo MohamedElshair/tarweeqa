@@ -183,6 +183,9 @@ window.TARWEEQA_I18N = {
     psDone: 'خلص', psPicking: 'بيختار', psNone: 'ما ردش', psOut: 'مش هياكل',
     cntDone: 'خلص {n}', cntPicking: 'بيختار {n}', cntNone: 'ما ردش {n}', cntOut: 'مش هياكل {n}',
     votingTitle: 'نطلب منين النهارده؟', votesCount: 'صوّت {n} من {m}',
+    grRestTitle: 'مطعم الطلب الجماعي', grRestNone: 'من غير مطعم ثابت', grRestHint: 'كل طلب في الطلب الجماعي ده بيتفتح من المطعم ده، بإيدك أو بالطلب اليومي التلقائي.', grRestNoneHint: 'اختار مطعم ثابت عشان الطلب يتفتح منه على طول من غير ما تختار كل مرة.',
+    grRestSaved: 'مطعم الطلب الجماعي بقى {r}', grRestIs: 'بنطلب من {r}', schGroupRest: 'مطعم الطلب الجماعي ({r})',
+    qsGroupRest: 'مفيش طلب مفتوح دلوقتي في «{g}»', qsOpenToday: 'افتح طلب النهارده من {r}', qsHintFixed: 'الطلب بيقفل بعد {n} دقيقة (تقدر تغيّرها من جوه). المطعم بيتغيّر من شاشة «الطلب الجماعي».',
     restFixed: 'مطعم الطلب الجماعي ثابت ومحدش يقدر يغيره.', billedLocked: 'الطلب ده اتطلب واتحاسب — للعرض بس، ومحدش يقدر يعدّل فيه.', closedAt: 'قفل الساعة {t}', closesAt: 'يقفل {t}', closesIn: 'يقفل بعد {t}',
 
     pickRest: 'هتطلبوا منين؟', pickRestHint: 'اختار مطعم واحد عشان الناس تبدأ تطلب على طول، أو من 2 لـ 4 مطاعم عشان الناس تصوّت.',
@@ -527,6 +530,9 @@ window.TARWEEQA_I18N = {
     psDone: 'Done', psPicking: 'Picking', psNone: 'No reply', psOut: 'Not eating',
     cntDone: 'Done {n}', cntPicking: 'Picking {n}', cntNone: 'No reply {n}', cntOut: 'Not eating {n}',
     votingTitle: 'Where do we order from today?', votesCount: '{n} of {m} voted',
+    grRestTitle: "The group order's restaurant", grRestNone: 'No fixed restaurant', grRestHint: 'Every order in this group order opens from this restaurant, by hand or by the daily schedule.', grRestNoneHint: "Pick a fixed restaurant so orders open from it without choosing each time.",
+    grRestSaved: "The group order's restaurant is now {r}", grRestIs: 'We order from {r}', schGroupRest: "The group order's restaurant ({r})",
+    qsGroupRest: 'No open order in "{g}" right now', qsOpenToday: "Open today's order from {r}", qsHintFixed: 'The order closes after {n} minutes (you can change it inside). Change the restaurant from the Group order screen.',
     restFixed: "A group order's restaurant is fixed; nobody can change it.", billedLocked: 'This order was placed and billed — view only, nobody can change it.', closedAt: 'Closed at {t}', closesAt: 'Closes {t}', closesIn: 'Closes in {t}',
 
     pickRest: 'Where are you ordering from?', pickRestHint: 'Pick one restaurant so people can start ordering right away, or 2 to 4 so the group votes.',

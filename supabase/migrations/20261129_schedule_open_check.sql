@@ -1,0 +1,4 @@
+-- Tarweeqa — daily order fixes (migration schedule_open_check, 2026-11-29)
+-- * The daily order is skipped only while another group order is still open (an earlier, closed test order the same day no longer blocks it).
+-- * schedule.restaurant = 'group' uses the group order's own restaurant (data.restaurantId), set on the Group order screen.
+-- (function body as applied: see tq_schedule_run in the database; same as 20261128_group_schedule.sql with those two changes)

@@ -513,6 +513,12 @@
 
   /* admin: the group is fixed, so starting today's order is just "which restaurant?" */
   function quickStart() {
+    const gr = S.group && S.group.restaurantId && S.restaurants.find(r => r.id === S.group.restaurantId);
+    if (gr) return `<section class="panel quick-start">
+      <p class="label">${esc(t('qsGroupRest', { g: S.group.name }))}</p>
+      <button class="primary block big qs-one" data-act="quickStart" data-id="${esc(gr.id)}">${restLogo(gr, gr.name)} ${esc(t('qsOpenToday', { r: gr.name }))}</button>
+      ${S.group.schedule && S.group.schedule.on ? `<small class="muted">⏰ ${esc(scheduleText(S.group.schedule))}</small>` : `<small class="muted">${esc(t('qsHintFixed', { n: CFG.defaultCartMinutes || 30 }))}</small>`}
+    </section>`;
     const list = S.restaurants.filter(r => reachOf(r).state !== 'far').sort((a, b) => (b.lastOrderedAt || 0) - (a.lastOrderedAt || 0));
     if (!list.length) return `<button class="primary block big" data-act="nav" data-to="newOrder">${plusIcon()} ${esc(t('newOrder'))}</button>`;
     return `<section class="panel quick-start">
@@ -1628,6 +1634,7 @@
         </div>
         <small class="muted">${esc(t('inviteHint'))}</small>
       </section>
+      ${adm ? groupRestView(g) : g.restaurantId ? `<p class="banner soft"><span>🍽 ${esc(t('grRestIs', { r: (S.restaurants.find(x => x.id === g.restaurantId) || {}).name || '' }))}</span></p>` : ''}
       ${adm ? scheduleView(g) : (g.schedule && g.schedule.on ? `<p class="banner soft"><span>⏰ ${esc(scheduleText(g.schedule))}</span></p>` : '')}
       <section>
         <div class="section-head"><h2>${esc(t('membersN', { n: keys.length }))}</h2></div>
@@ -1786,7 +1793,8 @@
   const dayName = d => t('day' + d);
   function scheduleText(s) {
     const days = (s.days || []).slice().sort((a, b) => ((a + 1) % 7) - ((b + 1) % 7));   // week starts Saturday
-    const r = s.restaurant && s.restaurant !== 'last' ? (S.restaurants.find(x => x.id === s.restaurant) || {}).name : t('schLastRest');
+    const rid0 = s.restaurant === 'group' ? S.group && S.group.restaurantId : s.restaurant;
+    const r = rid0 && rid0 !== 'last' ? (S.restaurants.find(x => x.id === rid0) || {}).name : t('schLastRest');
     return t('schSummary', { days: days.length === 7 ? t('schEveryDay') : days.map(dayName).join(comma()), from: hm12(s.from), to: hm12(s.to), r: r || '?' });
   }
   function hm12(hm) {
@@ -1795,7 +1803,7 @@
     return fmtTime(d.getTime());
   }
   function scheduleView(g) {
-    const s = Object.assign({ on: false, days: [0, 1, 2, 3, 4], from: '09:00', to: '10:30', restaurant: 'last' }, g.schedule || {});
+    const s = Object.assign({ on: false, days: [0, 1, 2, 3, 4], from: '09:00', to: '10:30', restaurant: g.restaurantId ? 'group' : 'last' }, g.schedule || {});
     const open = S.schOpen;
     const rests = S.restaurants.slice().sort((a, b) => a.name.localeCompare(b.name));
     return `<section class="panel schedule${s.on ? ' on' : ''}">
@@ -1810,6 +1818,7 @@
           <label class="field"><span>${esc(t('schTo'))}</span><input type="time" name="to" value="${esc(s.to)}" required></label>
         </div>
         <label class="field"><span>${esc(t('schRest'))}</span><select name="restaurant">
+          ${g.restaurantId ? `<option value="group"${s.restaurant === 'group' ? ' selected' : ''}>${esc(t('schGroupRest', { r: (S.restaurants.find(x => x.id === g.restaurantId) || {}).name || '' }))}</option>` : ''}
           <option value="last"${s.restaurant === 'last' ? ' selected' : ''}>${esc(t('schLastRest'))}</option>
           ${rests.map(r => `<option value="${esc(r.id)}"${s.restaurant === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}
         </select></label>
@@ -1817,6 +1826,18 @@
         <p class="err" id="sch-err" hidden></p>
         <div class="btn-row"><button class="primary" type="submit">${esc(t('schSaveBtn'))}</button>${g.schedule ? `<button class="ghost" type="button" data-act="schToggle">${esc(t('cancel'))}</button>` : ''}</div>
       </form>` : `<button class="ghost small" data-act="schToggle">✎ ${esc(t('schEdit'))}</button>`}
+    </section>`;
+  }
+  // the group order's restaurant: every order of this group order opens from it (by hand or by the daily schedule)
+  function groupRestView(g) {
+    const rests = S.restaurants.slice().sort((a, b) => a.name.localeCompare(b.name));
+    return `<section class="panel group-rest">
+      <p class="label">🍽 ${esc(t('grRestTitle'))}</p>
+      <select data-change="groupRest" aria-label="${esc(t('grRestTitle'))}">
+        <option value="">${esc(t('grRestNone'))}</option>
+        ${rests.map(r => `<option value="${esc(r.id)}"${g.restaurantId === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}
+      </select>
+      <p class="muted small-text">${esc(g.restaurantId ? t('grRestHint') : t('grRestNoneHint'))}</p>
     </section>`;
   }
   function todayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -1837,7 +1858,7 @@
     if (cur < mins(s.from) || cur >= mins(s.to)) return;
     const done = () => S.store.patchGroup(S.gid, { 'schedule.lastRun': tk });
     if (S.carts.some(c => !c.solo && c.createdAt >= startOfDay(Date.now()))) return done();
-    let rid0 = s.restaurant !== 'last' ? s.restaurant : null;
+    let rid0 = s.restaurant === 'group' ? S.group.restaurantId : s.restaurant !== 'last' ? s.restaurant : null;
     if (!rid0) { const last = S.carts.filter(c => !c.solo && c.restaurantId).sort((a, b) => b.createdAt - a.createdAt)[0]; rid0 = last && last.restaurantId; }
     const r = S.restaurants.find(x => x.id === rid0); if (!r) return;
     const close = new Date(); const [h, m] = s.to.split(':').map(Number); close.setHours(h, m, 0, 0);
@@ -4624,6 +4645,11 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    groupRest: async el => {
+      const v = el.value || null, p = { restaurantId: v };
+      if (S.group.schedule) p['schedule.restaurant'] = v ? 'group' : 'last';
+      if (await guardOk(S.store.patchGroup(S.gid, p))) toast(v ? t('grRestSaved', { r: (S.restaurants.find(x => x.id === v) || {}).name || '' }) : t('saved'));
+    },
     psCh: el => { S.adm.psCh = el.value; S.adm.psLim = 40; render(true); },
     psRest: el => { S.adm.psRest = el.value; S.adm.psLim = 40; render(true); },
     psQ: el => { S.adm.psQ = el.value; S.adm.psLim = 40; render(true); },
