@@ -748,6 +748,13 @@
           <small class="muted tnum">${esc(t(isOpenStage(st) ? 'closesAt' : 'closedAt', { t: fmtTime(c.closesAt) }))}</small>
         </div>
       </section>
+      ${isHost(c) && (st === 'ordering' || (st === 'closed' && !billed(c))) ? `<div class="time-ctl">
+        <span class="label">⏱ ${esc(st === 'ordering' ? t('timeCtl') : t('timeCtlClosed'))}</span>
+        <button class="secondary small" data-act="extend" data-min="10">+10 ${esc(t('minShort'))}</button>
+        <button class="secondary small" data-act="extend" data-min="30">+30 ${esc(t('minShort'))}</button>
+        <button class="secondary small" data-act="extend" data-min="60">+${esc(t('hourShort'))}</button>
+        ${st === 'ordering' ? `<button class="danger-ghost small" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}
+      </div>` : ''}
       ${isOpenStage(st) && !c.solo ? shareBox(c, st) : ''}
       ${banner}
       ${(st === 'ordered' || st === 'settled') && !c.solo ? (c.arrivedAt
@@ -3244,7 +3251,13 @@
     skipFor: el => { const c = cartById(el.dataset.id); if (!c) return; const m = memberFor(c, me()); m.status = 'out'; m.items = []; m.done = true; saveMember(c, me(), m); },
     undoDone: () => { const c = curCart(), key = actKey(c), m = memberFor(c, key); m.done = false; saveMember(c, key, m); },
 
-    extend: () => { const c = curCart(); patch(c, { closesAt: Math.max(Date.now(), c.closesAt) + 10 * 60000, stage: 'ordering' }); },
+    extend: el => {
+      const c = curCart(); if (!c || billed(c)) return;
+      const min = Number(el && el.dataset.min) || 10;
+      const closesAt = Math.max(Date.now(), c.closesAt) + min * 60000;
+      patch(c, { closesAt, stage: 'ordering' });
+      toast(t('extended', { t: fmtTime(closesAt) }));
+    },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
     reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
