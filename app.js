@@ -91,7 +91,7 @@
   const isOwner = () => !!(S.group && S.group.ownerId === me());
   const ADMIN_ROUTES = ['newOrder', 'restaurants', 'restaurant'];   // members only order: these screens are for admins
   const needsPin = () => !isLocal() && !!person() && (!person().hasPin || person().mustSetPin);
-  const cartById = id => S.carts.find(c => c.id === id) || null;
+  const cartById = id => S.carts.find(c => c.id === id) || moneyCarts().find(c => c.id === id) || null;
   const isTestPhone = p => String(p || '').replace(/\D/g, '') === String(CFG.testPhone || '123456');
   // open orders I should still act on: the group's order(s) and my own solo order, newest first
   const openForMe = () => S.carts.filter(c => stageOf(c) === 'ordering' && (!c.solo || c.ownerId === me()) && people(c)[me()]).sort((a, b) => b.createdAt - a.createdAt);
@@ -161,10 +161,18 @@
   }
 
   /* money between people: pairs[host][person] (see core.js) */
+  // money follows the person across group orders: this group's orders plus placed orders from the others (wallets, unpaid shares)
+  function moneyCarts() {
+    const ext = (S.store && S.store.extCarts && S.gid) ? S.store.extCarts(S.gid) : [];
+    if (!ext.length) return S.carts;
+    const have = new Set(S.carts.map(c => c.id));
+    return S.carts.concat(ext.filter(c => !have.has(c.id)));
+  }
   let _pairs = null, _pairsKey = '';
   function pairs() {
-    const k = S.carts.length + ':' + S.carts.map(c => c.id + (c._v || '')).join(',') + JSON.stringify(S.carts.map(c => [c.stage, c.payments, c.charges, c.roundUp]));
-    if (k !== _pairsKey) { _pairs = C.balances(S.carts); _pairsKey = k; }
+    const all = moneyCarts();
+    const k = all.length + ':' + all.map(c => c.id + (c._v || '')).join(',') + JSON.stringify(all.map(c => [c.stage, c.payments, c.charges, c.roundUp]));
+    if (k !== _pairsKey) { _pairs = C.balances(all); _pairsKey = k; }
     return _pairs;
   }
   // restaurant logo (small picture kept with the restaurant); falls back to the first letter
@@ -176,10 +184,10 @@
     return (r && r.logo) || '';
   }
   const restLogo = (x, name, cls) => { const l = logoOf(x); return `<span class="rlogo${cls ? ' ' + cls : ''}" aria-hidden="true">${l ? `<img src="${esc(l)}" alt="">` : esc(initial(name || ''))}</span>`; };
-  function prevFor(c) { return C.prevFor(S.carts, c); }
+  function prevFor(c) { return C.prevFor(moneyCarts(), c); }
   // the bill of one order, with old debts added and debts already moved to a later bill marked as carried
-  function billFor(c) { return C.computeBill(c, prevFor(c), { carried: C.carriedKeys(S.carts, c) }); }
-  function prevItemsFor(c, key) { const d = C.prevDetail(S.carts, c); return d[key] || []; }
+  function billFor(c) { return C.computeBill(c, prevFor(c), { carried: C.carriedKeys(moneyCarts(), c) }); }
+  function prevItemsFor(c, key) { const d = C.prevDetail(moneyCarts(), c); return d[key] || []; }
   const prevItemTxt = x => (x.rest || t('order')) + ' — ' + fmtDate(x.at);
 
   /* ---------- rendering ---------- */
