@@ -1626,6 +1626,7 @@
     return `<div class="g-title">${renaming
         ? `<form class="inline-form g-rename" data-submit="renameGroup" novalidate><input id="g-rename" name="name" value="${esc(g.name)}" aria-label="${esc(t('groupName'))}"><button class="primary small" type="submit">${esc(t('save'))}</button><button class="ghost small" type="button" data-act="gRename">${esc(t('cancel'))}</button></form>`
         : `<h1>👥 ${esc(g.name)}</h1>${adm ? `<button class="icon-btn" data-act="gRename" aria-label="${esc(t('rename'))}">✎</button>` : ''}`}</div>
+      ${adm ? `<button class="secondary block g-manage-btn" data-act="gManageOpen">⚙️ ${esc(t('gManage'))}</button>` : ''}
       ${groupOrdersView(g)}
       ${adm ? `<details class="panel g-manage" data-set="gmanage"${openSet('gmanage')}><summary>⚙️ ${esc(t('gManage'))}</summary>` : ''}
       <section class="share">
@@ -1663,6 +1664,12 @@
         </form></details>` : ''}
       ${isSiteAdmin() || isLocal() ? deleteGroupPanel(g) : ''}
       ${adm ? `</details>` : ''}`;
+  }
+  // "manage the group order": its page with the management section open, scrolled to it
+  function openManage() {
+    S.openSets = Object.assign({}, S.openSets, { gmanage: true });
+    go('group');
+    setTimeout(() => { const d = document.querySelector('.g-manage'); if (d) { d.open = true; window.scrollTo({ top: d.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' }); } }, 120);
   }
   // the group order's orders: today's (open) on top, then the earlier ones, newest first
   function groupOrdersView(g) {
@@ -3022,7 +3029,8 @@
       toast(t('saved')); loadAdmin();
     },
     admGroup: el => { setGroup(el.dataset.id, true); render(true); },
-    admManageGroup: el => { setGroup(el.dataset.id, true); go('group'); },
+    admManageGroup: el => { if (el.dataset.id !== S.gid) setGroup(el.dataset.id, true); openManage(); },
+    gManageOpen: () => openManage(),
     admNewOrder: () => { S.sel = []; go('newOrder'); },
     admNewRest: () => actions.newRestaurant(),
     nav: el => {
