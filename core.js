@@ -523,11 +523,18 @@
     const food = keys.reduce((s, k) => s + subs[k], 0);
     const sub = subs[key] || 0;
     if (sub <= 0) return { sub: 0, delivery: 0, fees: 0, tax: 0, tq: 0, total: 0, people: keys.length, food };
-    const ratio = food > 0 ? sub / food : 0;
-    const delivery = round2(num(e.delivery) / Math.max(1, keys.length));
-    const fees = round2((num(e.service) + num(e.tip)) * ratio + sub * num(e.servicePct) / 100);
+    // host exempt (same rule as the bill): the host pays only his food, the others share his part of the charges
+    if (cart.hostExempt && key === cart.ownerId) return { sub, delivery: 0, fees: 0, tax: 0, tq: 0, total: round2(sub), people: keys.length, food, exempt: true };
+    const hostOut = !!cart.hostExempt && cart.ownerId !== key && (subs[cart.ownerId] || 0) > 0;
+    const payers = hostOut ? keys.filter(k => k !== cart.ownerId) : keys;
+    const payersFood = hostOut ? round2(food - subs[cart.ownerId]) : food;
+    const ratio = payersFood > 0 ? sub / payersFood : 0;
+    // %-based charges are on the whole order's food, then shared by the payers' food
+    const pctBase = hostOut ? food * ratio : sub;
+    const delivery = round2(num(e.delivery) / Math.max(1, payers.length));
+    const fees = round2((num(e.service) + num(e.tip)) * ratio + pctBase * num(e.servicePct) / 100);
     // service and tax are invoice amounts, shared by what each person ordered (old orders may still carry a %)
-    const tax = round2(num(e.tax) * ratio + sub * num(e.taxPct) / 100);
+    const tax = round2(num(e.tax) * ratio + pctBase * num(e.taxPct) / 100);
     const tqc = cart.tqFee || {}, tqv = num(tqc.value);
     const tq = key === cart.ownerId || tqv <= 0 ? 0 : round2(tqc.mode === 'fixed' ? tqv : sub * tqv / 100);
     return { sub, delivery, fees, tax, tq, total: round2(sub + delivery + fees + tax + tq), people: keys.length, food };
@@ -606,8 +613,26 @@
       r.exact = round2(r.exact + v); tqFees = round2(tqFees + v);
     }
     const payments = cart.payments || {};
+    for (const r of rows) r.total = cart.roundUp ? Math.ceil(r.exact - 0.0001) : r.exact;
+    // someone else pays for this person (cart.payers[A] = { key: B, name, phone }): A's whole share moves onto B's bill
+    // as one line; A gets no bill. The final payer is followed through chains (A→B→C puts A on C).
+    const payFor = cart.payers || {};
+    const finalPayer = k => { const seen = new Set([k]); let p = payFor[k] && payFor[k].key; while (p && payFor[p] && payFor[p].key && !seen.has(p)) { seen.add(p); p = payFor[p].key; } return p && !seen.has(p) ? p : null; };
+    for (const r of rows.slice()) {
+      const pk = finalPayer(r.key); if (!pk || r.total <= 0) continue;
+      let b = rows.find(x => x.key === pk);
+      if (!b) {   // the payer didn't order anything: still gets a bill for what they cover
+        const info = Object.values(payFor).find(x => x && x.key === pk) || {};
+        b = { key: pk, name: info.name || pk, phone: info.phone || '', guest: !!info.guest, items: [], subtotal: 0, lines: [], exact: 0, total: 0, payerOnly: true };
+        rows.push(b);
+      }
+      b.lines.push({ id: 'for_' + r.key, kind: 'payFor', label: String(cart.payForLabel || '{name}').replace('{name}', r.name), value: r.total, forKey: r.key,
+        items: r.items.map(it => ({ name: it.name, qty: num(it.qty), price: num(it.price) })) });
+      b.total = round2(b.total + r.total); b.exact = round2(b.exact + r.total);
+      b.covers = (b.covers || []).concat(r.key);
+      Object.assign(r, { paidBy: pk, paidByName: b.name, share: r.total, total: 0 });
+    }
     for (const r of rows) {
-      r.total = cart.roundUp ? Math.ceil(r.exact - 0.0001) : r.exact;
       if (r.key === cart.ownerId) {           // the host paid the restaurant, so their own share is settled
         Object.assign(r, { isHost: true, prev: 0, net: r.total, payment: null, paid: r.total, reported: 0, remaining: 0, state: 'host' });
         continue;
@@ -620,6 +645,7 @@
       r.reported = p && p.status === 'reported' ? round2(num(p.amount)) : 0;
       r.remaining = round2(Math.max(0, r.net - r.paid));
       r.state = !p ? 'unpaid' : p.status === 'reported' ? 'reported' : (r.paid + 0.001 >= r.net ? 'paid' : 'partial');
+      if (r.paidBy && r.net <= 0.009) { r.state = 'paidBy'; r.remaining = 0; continue; }   // someone else pays this one
       if (r.net <= 0.009 && r.state !== 'reported' && !r.paid) { r.state = 'paid'; r.byWallet = true; }   // the wallet covers this whole bill
       // still owed here, but a later order's bill already carries it: collect it there, not here
       if (carried && carried.has(r.key) && (r.state === 'unpaid' || r.state === 'partial') && r.remaining > 0.009) {
