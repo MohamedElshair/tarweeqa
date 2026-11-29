@@ -1,6 +1,8 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    payerLabel: 'حسابه على', payerSelf: 'هو نفسه', payerHost: '{name} (أنا — عزومة)', payerAlways: 'كل مرة', payerChip: 'حسابه على {name}', payerChipMe: 'حسابك على {name}',
+    payerSet: 'حساب {a} هيتضاف على فاتورة {b}', payerCleared: '{a} هيدفع حسابه بنفسه', payForLabel: 'طلب {name}',
     basketEmpty: 'سلتك فاضية', basketEmptyHint: 'اختار من المنيو تحت', basketDone: 'طلبك اتأكد',
     hostExemptEst: 'المصاريف (إنت صاحب الطلب — معفي)',
     basketTitle: 'سلتي', basketOf: 'سلة {name}', basketCount: '{n} صنف', basketView: 'السلة', basketAsk: 'راجع طلبك كويس قبل ما تأكد — ده اللي هيتطلب ليك بالظبط:', basketAskOther: 'راجع طلب {name} قبل التأكيد:',
@@ -356,6 +358,8 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    payerLabel: 'Bill goes to', payerSelf: 'Themselves', payerHost: '{name} (me — my treat)', payerAlways: 'Every time', payerChip: 'paid by {name}', payerChipMe: '{name} pays your share',
+    payerSet: "{a}'s share goes on {b}'s bill", payerCleared: '{a} pays for themselves', payForLabel: "{name}'s order",
     basketEmpty: 'Your basket is empty', basketEmptyHint: 'Pick from the menu below', basketDone: 'Order confirmed',
     hostExemptEst: 'Charges (you host — exempt)',
     basketTitle: 'My basket', basketOf: "{name}'s basket", basketCount: '{n} items', basketView: 'Basket', basketAsk: 'Check your order before confirming — this is exactly what will be ordered for you:', basketAskOther: "Check {name}'s order before confirming:",

@@ -613,8 +613,26 @@
       r.exact = round2(r.exact + v); tqFees = round2(tqFees + v);
     }
     const payments = cart.payments || {};
+    for (const r of rows) r.total = cart.roundUp ? Math.ceil(r.exact - 0.0001) : r.exact;
+    // someone else pays for this person (cart.payers[A] = { key: B, name, phone }): A's whole share moves onto B's bill
+    // as one line; A gets no bill. The final payer is followed through chains (A→B→C puts A on C).
+    const payFor = cart.payers || {};
+    const finalPayer = k => { const seen = new Set([k]); let p = payFor[k] && payFor[k].key; while (p && payFor[p] && payFor[p].key && !seen.has(p)) { seen.add(p); p = payFor[p].key; } return p && !seen.has(p) ? p : null; };
+    for (const r of rows.slice()) {
+      const pk = finalPayer(r.key); if (!pk || r.total <= 0) continue;
+      let b = rows.find(x => x.key === pk);
+      if (!b) {   // the payer didn't order anything: still gets a bill for what they cover
+        const info = Object.values(payFor).find(x => x && x.key === pk) || {};
+        b = { key: pk, name: info.name || pk, phone: info.phone || '', guest: !!info.guest, items: [], subtotal: 0, lines: [], exact: 0, total: 0, payerOnly: true };
+        rows.push(b);
+      }
+      b.lines.push({ id: 'for_' + r.key, kind: 'payFor', label: String(cart.payForLabel || '{name}').replace('{name}', r.name), value: r.total, forKey: r.key,
+        items: r.items.map(it => ({ name: it.name, qty: num(it.qty), price: num(it.price) })) });
+      b.total = round2(b.total + r.total); b.exact = round2(b.exact + r.total);
+      b.covers = (b.covers || []).concat(r.key);
+      Object.assign(r, { paidBy: pk, paidByName: b.name, share: r.total, total: 0 });
+    }
     for (const r of rows) {
-      r.total = cart.roundUp ? Math.ceil(r.exact - 0.0001) : r.exact;
       if (r.key === cart.ownerId) {           // the host paid the restaurant, so their own share is settled
         Object.assign(r, { isHost: true, prev: 0, net: r.total, payment: null, paid: r.total, reported: 0, remaining: 0, state: 'host' });
         continue;
@@ -627,6 +645,7 @@
       r.reported = p && p.status === 'reported' ? round2(num(p.amount)) : 0;
       r.remaining = round2(Math.max(0, r.net - r.paid));
       r.state = !p ? 'unpaid' : p.status === 'reported' ? 'reported' : (r.paid + 0.001 >= r.net ? 'paid' : 'partial');
+      if (r.paidBy && r.net <= 0.009) { r.state = 'paidBy'; r.remaining = 0; continue; }   // someone else pays this one
       if (r.net <= 0.009 && r.state !== 'reported' && !r.paid) { r.state = 'paid'; r.byWallet = true; }   // the wallet covers this whole bill
       // still owed here, but a later order's bill already carries it: collect it there, not here
       if (carried && carried.has(r.key) && (r.state === 'unpaid' || r.state === 'partial') && r.remaining > 0.009) {
