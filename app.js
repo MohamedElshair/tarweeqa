@@ -232,7 +232,14 @@
     document.documentElement.lang = S.lang;
     document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
     document.title = t('appName');
+    // keep open sections open: a redraw (new data, a tap) must not fold what the person just opened
+    const openKeys = new Set(), seen = {};
+    const dkey = d => { if (d.dataset.set) return 's:' + d.dataset.set; const sm = d.querySelector(':scope > summary'); const k = (sm ? sm.textContent.trim() : '') + '|' + (d.className || ''); seen[k] = (seen[k] || 0) + 1; return 'a:' + k + '#' + seen[k]; };
+    const sameRoute = S.lastRouteKey === JSON.stringify(S.route);
+    if (sameRoute) app.querySelectorAll('details').forEach(d => { const k = dkey(d); if (d.open) openKeys.add(k); });
+    S.lastRouteKey = JSON.stringify(S.route);
     app.innerHTML = view();
+    if (openKeys.size) { for (const k in seen) delete seen[k]; app.querySelectorAll('details').forEach(d => { if (!d.open && openKeys.has(dkey(d))) d.open = true; }); }
     tick();
     { const on = document.querySelector('.tabs .tab.on'), bar = on && on.parentElement;   // keep the open tab visible in the tab bar
       if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.clientWidth) / 2; }
@@ -1026,6 +1033,7 @@
         ${est.fees ? `<div><dt>${esc(t('rowFees'))}</dt><dd>${esc(C.fmtMoney(est.fees))}</dd></div>` : ''}
         ${est.tax ? `<div><dt>${esc(t('tax'))}</dt><dd>${esc(C.fmtMoney(est.tax))}</dd></div>` : ''}
         ${est.tq ? `<div><dt>${esc(c.tqFeeLabel || t('tqFeeLabel'))}</dt><dd>${esc(C.fmtMoney(est.tq))}</dd></div>` : ''}
+        ${est.exempt ? `<div class="ok"><dt>${esc(t('hostExemptEst'))}</dt><dd>0</dd></div>` : ''}
         ${prev > 0.009 ? `<div class="ok"><dt>${esc(t('prevCredit'))}</dt><dd>−${esc(C.fmtMoney(prev))}</dd></div>` : ''}
         ${prev < -0.009 ? `<div class="warn"><dt>${esc(t('prevDebt'))}</dt><dd>+${esc(C.fmtMoney(-prev))}</dd></div>` : ''}
       </dl>
@@ -2674,7 +2682,7 @@
             ${p.locked ? `<span class="chip chip-warn">🔒 ${esc(t('admLocked'))}</span>` : ''}
             ${p.resetPending ? `<span class="chip chip-picking">${esc(t('admCodeOut'))}</span>` : ''}
           </span>
-          <details class="adm-actions"><summary>${esc(t('admManage'))}</summary>
+          <details class="adm-actions" data-set="adm-${esc(p.uid)}"${openSet('adm-' + p.uid)}><summary>${esc(t('admManage'))}</summary>
             <div class="btn-row">
               <button class="secondary small" data-act="admResetPin" data-uid="${esc(p.uid)}">🔑 ${esc(t('admGiveCode'))}</button>
               ${p.uid !== me() ? `<button class="ghost small" data-act="admSignout" data-uid="${esc(p.uid)}">${esc(S.confirmKey === ck ? t('confirmAgain') : t('admSignoutAll'))}</button>` : ''}
@@ -4431,6 +4439,7 @@
         ${est.fees ? `<div><dt>${esc(t('rowFees'))}</dt><dd>${esc(C.fmtMoney(est.fees))}</dd></div>` : ''}
         ${est.tax ? `<div><dt>${esc(t('tax'))}</dt><dd>${esc(C.fmtMoney(est.tax))}</dd></div>` : ''}
         ${est.tq ? `<div><dt>${esc(c.tqFeeLabel || t('tqFeeLabel'))}</dt><dd>${esc(C.fmtMoney(est.tq))}</dd></div>` : ''}
+        ${est.exempt ? `<div class="ok"><dt>${esc(t('hostExemptEst'))}</dt><dd>0</dd></div>` : ''}
         ${prev > 0.009 ? `<div class="ok"><dt>${esc(t('prevCredit'))}</dt><dd>−${esc(C.fmtMoney(prev))}</dd></div>` : ''}
         ${prev < -0.009 ? `<div class="warn"><dt>${esc(t('prevDebt'))}</dt><dd>+${esc(C.fmtMoney(-prev))}</dd></div>` : ''}
         <div class="grand"><dt>${esc(t('basketEstTotal'))}</dt><dd>≈ ${esc(money(total))}</dd></div>
