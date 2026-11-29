@@ -1,0 +1,5 @@
+-- Tarweeqa — wallets and unpaid shares follow the person across group orders (migration bundle_wallet_across_groups_full, 2026-11-29)
+-- tq_bundle now also returns 'ext': placed orders (ordered/settled) from other group orders, deleted ones included,
+-- that hold money for this group's people (admins: everyone in the roster; members: orders they were in).
+-- Sent without menus and receipts. The app adds them when it works out wallets, unpaid shares and bills.
+-- (Applied to the database as the full function; see tq_bundle there.)

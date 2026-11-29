@@ -109,6 +109,7 @@
     async deleteRestaurant(gid, id) { delete this.data.restaurants[id]; this.persist(); }
 
     onGroupCarts(gid, cb) { return this.sub(() => cb(Object.values(this.data.carts).filter(c => c.groupId === gid && c.stage !== 'cancelled').map(clone))); }
+    extCarts(gid) { return Object.values(this.data.carts).filter(c => c.groupId !== gid && (c.stage === 'ordered' || c.stage === 'settled')).map(c => Object.assign(clone(c), { ext: true })); }
     onCart(gid, id, cb) { return this.sub(() => cb(this.data.carts[id] ? clone(this.data.carts[id]) : null)); }
     async createCart(gid, c) { const id = rid(); this.data.carts[id] = Object.assign(clone(c), { id, groupId: gid }); this.persist(); return id; }
     async setMember(gid, cartId, key, m) { setPath(this.data.carts[cartId], 'members.' + key, m); this.persist(); }
@@ -342,6 +343,7 @@
         if (b.member) {
           for (const r of b.restaurants || []) c.rest.set(r.id, spell(r));
           for (const x of b.carts || []) c.carts.set(x.id, spell(x));
+          c.ext = b.ext || [];   // placed orders from other group orders, for wallets and unpaid shares
           const rIds = new Set(b.restaurantIds || []), cIds = new Set(b.cartIds || []);
           for (const id of Array.from(c.rest.keys())) if (!rIds.has(id)) c.rest.delete(id);
           for (const id of Array.from(c.carts.keys())) if (!cIds.has(id)) c.carts.delete(id);
@@ -362,6 +364,7 @@
     onGroup(gid, cb, err) { return this.sub(gid, (c, e) => { if (e) { if (c.group === undefined && err) err(e); return; } cb(c.group ? clone(c.group) : null); }); }
     onRestaurants(gid, cb) { return this.sub(gid, (c, e) => { if (!e) cb(Array.from(c.rest.values()).map(clone)); }); }
     onGroupCarts(gid, cb) { return this.sub(gid, (c, e) => { if (!e) cb(Array.from(c.carts.values()).map(clone)); }); }
+    extCarts(gid) { const c = this.g.get(gid); return (c && c.ext) || []; }
     onCart(gid, id, cb) { return this.sub(gid, (c, e) => { if (!e) cb(c.carts.has(id) ? clone(c.carts.get(id)) : null); }); }
     async after(gid, p) { const r = await p; this.poll(gid); return r; }
 
