@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    ownGroupTitle: 'اعمل طلب جماعي بتاعك', ownGroupHint: 'اطلب إنت لزمايلك: ضيف مطاعمك وأسعارها، وادعي الناس، وترويقة تقسم الحساب وتبعت الفواتير. مطاعمك وأسعارك ليك لوحدك، ومفيش عمولة ترويقة — وتقدر تعفي نفسك من المصاريف.',
     payerLabel: 'حسابه على', payerSelf: 'هو نفسه', payerHost: '{name} (أنا — عزومة)', payerAlways: 'كل مرة', payerChip: 'حسابه على {name}', payerChipMe: 'حسابك على {name}',
     payerSet: 'حساب {a} هيتضاف على فاتورة {b}', payerCleared: '{a} هيدفع حسابه بنفسه', payForLabel: 'طلب {name}',
     basketEmpty: 'سلتك فاضية', basketEmptyHint: 'اختار من المنيو تحت', basketDone: 'طلبك اتأكد',
@@ -358,6 +359,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    ownGroupTitle: 'Start your own group order', ownGroupHint: "Order for your colleagues: add your restaurants and prices, invite people, and Tarweeqa splits the bill and sends the invoices. Your restaurants and prices are yours only, there's no Tarweeqa commission, and you can exempt yourself from the charges.",
     payerLabel: 'Bill goes to', payerSelf: 'Themselves', payerHost: '{name} (me — my treat)', payerAlways: 'Every time', payerChip: 'paid by {name}', payerChipMe: '{name} pays your share',
     payerSet: "{a}'s share goes on {b}'s bill", payerCleared: '{a} pays for themselves', payForLabel: "{name}'s order",
     basketEmpty: 'Your basket is empty', basketEmptyHint: 'Pick from the menu below', basketDone: 'Order confirmed',
