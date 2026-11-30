@@ -314,7 +314,7 @@ details[open] > summary::before { content: "− "; }
 /* bottom navigation */
 .bottom-nav {
   position: fixed; inset-inline: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(3, 1fr);
   max-width: 640px; margin: 0 auto;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   background: color-mix(in srgb, var(--surface) 94%, transparent);
@@ -1158,3 +1158,80 @@ a.link { color: var(--accent); text-decoration: none; }
 .wait-panel ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .wait-panel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .wait-panel li small { display: block; }
+
+/* ===== redesign: the app says the next step ===== */
+.avatar.on { box-shadow: 0 0 0 3px var(--accent-soft); }
+/* avatar menu */
+.menu-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(26, 18, 13, .35); }
+.menu-sheet { position: fixed; z-index: 41; inset-inline: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -8px 30px rgba(0,0,0,.15); animation: sheetUp .18s ease-out; }
+@keyframes sheetUp { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.menu-who { display: flex; align-items: center; gap: 12px; padding: 4px 4px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu-who > span:last-child { display: flex; flex-direction: column; }
+.menu-row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: start; background: none; border: 0; border-radius: var(--r-sm); padding: 12px 8px; }
+.menu-row:hover, .menu-row:active { background: var(--surface-2); }
+.menu-row .ico { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.menu-row > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.menu-row small { font-size: .78rem; }
+.menu-foot { display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line); }
+/* one-time tip */
+.hint { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--sun-soft); color: var(--sun-ink); border-radius: var(--r); padding: 10px 12px; font-size: .86rem; margin-bottom: 14px; }
+/* first-run cards */
+.intro { background: var(--surface); border: 1.5px solid var(--accent); border-radius: 20px; padding: 22px 18px 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 18px; box-shadow: var(--shadow); }
+.intro-ico { font-size: 2.4rem; line-height: 1; }
+.intro p { color: var(--muted); max-width: 34ch; }
+.intro-dots { display: flex; gap: 6px; margin: 4px 0 6px; }
+.intro-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.intro-dots i.on { background: var(--accent); width: 20px; border-radius: 99px; }
+.intro .btn-row { justify-content: center; }
+/* steps: members (read-only line) and the host (tappable stages) */
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0 6px; padding: 0; list-style: none; }
+.steps li, .steps button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .8rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 6px 2px; border-radius: 12px; text-align: center; }
+.steps i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); font-size: .85rem; border: 2px solid transparent; }
+.steps .done i { background: var(--ok-soft); color: var(--ok); }
+.steps .done { color: var(--ok); }
+.steps .now i { background: var(--accent); color: var(--accent-ink); }
+.steps .now { color: var(--accent); }
+.steps.host { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 57px); z-index: 10; background: var(--bg); margin-inline: -4px; padding: 6px 4px; }
+.steps.host button { cursor: pointer; }
+.steps.host button.sel { background: var(--surface); box-shadow: var(--shadow); }
+.steps.host button.sel i { border-color: var(--accent); }
+.steps small { font-weight: 500; color: var(--muted); }
+.next-line { background: var(--surface); border-inline-start: 4px solid var(--accent); border-radius: 0; padding: 10px 12px; font-weight: 600; margin: 6px 0 14px; }
+.step-seg { margin-bottom: 14px; }
+/* "More": the occasional extras, folded */
+.more-box { margin: 0 0 14px; border: 1px dashed var(--line); border-radius: var(--r); background: var(--surface); }
+.more-box > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; list-style: none; }
+.more-box > summary::-webkit-details-marker { display: none; }
+.more-box[open] > summary { border-bottom: 1px dashed var(--line); }
+.more-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.more-body .time-ctl, .more-body .share { margin: 0; }
+.mine-fold { margin-top: 20px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.mine-fold > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; }
+.mine-fold > section, .mine-fold > div { padding: 0 12px 12px; }
+/* my money: three numbers on top */
+.money-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; margin: 12px 0 18px; }
+.money-tiles div { border-radius: var(--r); padding: 12px; background: var(--surface-2); display: flex; flex-direction: column; }
+.money-tiles span { font-size: .8rem; font-weight: 600; }
+.money-tiles b { font-size: 1.35rem; font-family: var(--f-display); }
+.money-tiles .warn { background: var(--accent-soft); color: var(--accent); }
+.money-tiles .ok { background: var(--ok-soft); color: var(--ok); }
+.money-tiles .sun { background: var(--sun-soft); color: var(--sun-ink); }
+/* the live countdown stays big, in one row so the next step is visible without scrolling */
+.big-clock { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "lbl time" "sub time"; align-items: center; text-align: start; padding: 10px 16px; }
+.big-clock span { grid-area: lbl; }
+.big-clock small { grid-area: sub; }
+.big-clock b { grid-area: time; font-size: 2.3rem; }
+.page > .steps, .page > .big-clock, .page > .more-box, .page > .hint, .page > .intro { margin: 0; }
+.page > .next-line { margin: -14px 0 0; }
+.page > .steps.host { margin-inline: -4px; }
+/* today */
+.today-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow); }
+.today-card.urgent { border: 1.5px solid var(--accent); }
+.tc-top { display: flex; align-items: center; gap: 10px; }
+.tc-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.tc-main strong { font-family: var(--f-display); font-size: 1.15rem; }
+.tc-clock { font-weight: 700; color: var(--accent); direction: ltr; }
+.tc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.tc-steps i { height: 6px; border-radius: 99px; background: var(--surface-2); }
+.tc-steps i.done { background: var(--ok); }
+.tc-steps i.now { background: var(--accent); }

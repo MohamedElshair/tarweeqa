@@ -9,6 +9,7 @@
 
   const S = {
     lang: LS.get('tarweeqa.lang') || 'ar',
+    intro: LS.get('tarweeqa.introSeen') ? null : 0,   // first run: three short cards on the home screen (null = not shown)
     aggNames: LS.get('tarweeqa.aggNames') === '1',   // names under each line of the order list (off: the list reads clean)
     theme: LS.get('tarweeqa.theme') || 'auto',
     store: null, profile: null,
@@ -272,6 +273,7 @@
     S.askScroll = name === 'cart';
     S.route = Object.assign({ name }, extra || {});
     S.confirmKey = null;
+    S.menuOpen = false;
     if (name !== 'cart') S.actFor = null;
     if (!isLocal()) {
       try {
@@ -341,25 +343,59 @@
         <select id="acting" data-change="acting">${Object.keys(ppl).map(uid => `<option value="${esc(uid)}"${uid === me() ? ' selected' : ''}>${esc(ppl[uid].name)}</option>`).join('')}</select></label>`;
     }
     const r = S.route.name;
-    const tab = (k, icon, label, extra) => `<button class="nav-btn${(r === k || (k === 'home' && ['cart', 'newOrder'].includes(r)) || (k === 'restaurants' && r === 'restaurant')) ? ' on' : ''}" data-act="nav" data-to="${k}">${icon}<span>${esc(label)}</span>${extra || ''}</button>`;
+    // the same three places for everyone: today's order, the group orders, my money. Everything else is in the avatar menu.
+    const tab = (k, icon, label, extra) => `<button class="nav-btn${(r === k || (k === 'home' && ['cart', 'newOrder'].includes(r))) ? ' on' : ''}" data-act="nav" data-to="${k}">${icon}<span>${esc(label)}</span>${extra || ''}</button>`;
     const pend = pendingForMe().length;
+    const owes = myDebts().owe.length;
     return `
       <header class="top">
         <button class="brand" data-act="nav" data-to="home">${logoSvg()}<span class="brand-txt"><b>${esc(t('appName'))}</b><small>${esc(S.group.name)}</small></span></button>
         <div class="top-actions">
           ${demo ? `<span class="chip chip-demo">${esc(t('demoChip'))}</span>` : ''}
-          <button class="ghost small" data-act="lang">${esc(t('langSwitch'))}</button>
-          <button class="avatar${S.profile.photo ? ' has-photo' : ''}" data-act="nav" data-to="profile" aria-label="${esc(t('profile'))}">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</button>
+          <button class="avatar${S.profile.photo ? ' has-photo' : ''}${['profile', 'admin', 'restaurants', 'restaurant'].includes(r) ? ' on' : ''}" data-act="menuOpen" aria-label="${esc(t('appMenuTitle'))}" aria-expanded="${!!S.menuOpen}">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</button>
         </div>
       </header>
       ${demo ? `<div class="demo-bar">${acting}<p>${esc(t('demoNote'))}</p></div>` : ''}
-      ${(() => { const bar = nagBar(); return `<main class="page${bar ? ' has-nag' : ''}">${body}</main>${bar}`; })()}
+      ${(() => { const bar = nagBar(); const intro = r === 'home' && S.intro != null; return `<main class="page${bar ? ' has-nag' : ''}">${intro ? introCards() : r === 'home' ? hintBox('nav', t('hintNav')) : ''}${body}</main>${bar}`; })()}
       <nav class="bottom-nav">
-        ${tab('home', icoHome(), t('navHome'))}
-        ${isSiteAdmin() ? tab('admin', icoShield(), t('navAdmin')) : isAdmin() ? tab('restaurants', icoMenu(), t('navRestaurants')) : ''}
-        ${tab('money', icoCoins(), t('navMoney'), pend ? `<i class="badge tnum">${pend}</i>` : '')}
-        ${tab('group', icoPeople(), t('navGroup'))}
-      </nav>`;
+        ${tab('home', icoSun(), t('navToday'))}
+        ${tab('group', icoPeople(), t('navGroups'))}
+        ${tab('money', icoCoins(), t('navMyMoney'), pend || owes ? `<i class="badge tnum">${pend || '!'}</i>` : '')}
+      </nav>
+      ${S.menuOpen ? avatarMenu() : ''}`;
+  }
+
+  /* the avatar menu: my details, and — for the people who run things — restaurants and the admin page */
+  function avatarMenu() {
+    const row = (act, to, icon, label, sub) => `<button class="menu-row" data-act="${act}"${to ? ` data-to="${to}"` : ''}>${icon}<span><strong>${esc(label)}</strong>${sub ? `<small class="muted">${esc(sub)}</small>` : ''}</span><span class="chev" aria-hidden="true">›</span></button>`;
+    return `<div class="menu-scrim" data-act="menuClose"></div>
+      <aside class="menu-sheet" role="dialog" aria-label="${esc(t('appMenuTitle'))}">
+        <div class="menu-who"><span class="avatar">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</span><span><strong>${esc(S.profile.name)}</strong><small class="muted">${esc(S.group ? S.group.name : '')}</small></span></div>
+        ${row('menuGo', 'profile', icoUser(), t('menuProfile'), t('menuProfileSub'))}
+        ${isAdmin() ? row('menuGo', 'restaurants', icoMenu(), t('navRestaurants'), t('menuRestsSub')) : ''}
+        ${isSiteAdmin() ? row('menuGo', 'admin', icoShield(), t('navAdmin'), t('adminEntryHint')) : ''}
+        ${row('menuHelp', '', icoHelp(), t('menuHelp'), '')}
+        <div class="menu-foot"><button class="ghost small" data-act="lang">${esc(t('langSwitch'))}</button><button class="ghost small" data-act="menuClose">${esc(t('menuClose'))}</button></div>
+      </aside>`;
+  }
+
+  /* first run: what Tarweeqa is, in three cards (can be opened again from the avatar menu) */
+  function introCards() {
+    const i = S.intro || 0;
+    const cards = [['🍽️', t('intro1T'), t('intro1B')], ['✅', t('intro2T'), t('intro2B')], ['💸', t('intro3T'), t('intro3B')]];
+    const [ico, ti, body] = cards[i];
+    return `<section class="intro" aria-live="polite">
+      <div class="intro-ico" aria-hidden="true">${ico}</div>
+      <h2>${esc(ti)}</h2><p>${esc(body)}</p>
+      <div class="intro-dots" aria-hidden="true">${cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="btn-row"><button class="primary" data-act="introNext">${esc(i >= 2 ? t('introGo') : t('introNext'))}</button>${i < 2 ? `<button class="ghost small" data-act="introSkip">${esc(t('introSkip'))}</button>` : ''}</div>
+    </section>`;
+  }
+
+  /* one-time tips: shown once, gone after "Got it" */
+  function hintBox(key, text) {
+    if (LS.get('tarweeqa.hint.' + key)) return '';
+    return `<aside class="hint" role="note"><span>💡 ${esc(text)}</span><button class="ghost small" data-act="hintOk" data-k="${esc(key)}">${esc(t('hintGot'))}</button></aside>`;
   }
 
   /* the sticky reminder: stays on every screen until I press "I'm done" (or say I'm not eating) */
@@ -417,6 +453,9 @@
   const icoMenu = () => svg('M5 4h14v16H5zM8 8h8M8 12h8M8 16h5');
   const icoCoins = () => svg('M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6');
   const icoShield = () => svg('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4');
+  const icoSun = () => svg('M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z');
+  const icoUser = () => svg('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-8 8-8s8 3.6 8 8');
+  const icoHelp = () => svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01');
   const icoPeople = () =>svg('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 3.5a4 4 0 0 1 0 7.5M18.5 14.5c2.1.9 3.5 3.3 3.5 6.5');
   function plusIcon() { return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`; }
   function waIcon() { return `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.7a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 19.9Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.7 4.2 3.7 1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.4Z"/></svg>`; }
@@ -565,13 +604,41 @@
     return `
       <section class="hello">
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
-        <p class="muted">${esc(t('tagline'))}</p>
       </section>
+      ${todayCards()}
       ${groupFolders()}
       ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
       ${collectNag()}
       ${isSiteAdmin() ? `<button class="row-link admin-entry" data-act="nav" data-to="admin">${icoShield()}<span><strong>${esc(t('adminTitle'))}</strong><small class="muted">${esc(t('adminEntryHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
       ${moneySummary()}`;
+  }
+
+  /* "Today": every open order I'm part of, with where it stands and the one button for the next step */
+  function todayCards() {
+    const list = S.carts.filter(c => isActive(c) && stageOf(c) !== 'voting' && (!c.solo || c.ownerId === me()) && (isHost(c) || people(c)[me()]))
+      .sort((a, b) => a.closesAt - b.closesAt);
+    if (!list.length) return '';
+    return `<section class="stack today">${list.map(c => {
+      const st = stageOf(c);
+      let step, total, names, btn, tab;
+      if (isHost(c)) {
+        const keys = Object.keys(people(c)), waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
+        step = hostLife(c, st, waiting); names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
+        btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, 3)][0];
+      } else {
+        step = memberStep(c, st); names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
+        btn = t(step < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(step, 3)); tab = '';
+      }
+      total = names.length;
+      const now = step >= 0 && step < total ? names[step] : '';
+      return `<article class="today-card${step === 0 ? ' urgent' : ''}">
+        <div class="tc-top">${restLogo(c, c.restaurant.name, 'sm')}<span class="tc-main"><strong>${esc(c.restaurant.name)}</strong><small class="muted">${esc(c.solo ? t('soloChip') : (S.group ? S.group.name : ''))} · ${esc(fmtDay(c.createdAt))}</small></span>
+          ${st === 'ordering' ? `<span class="tnum tc-clock" data-countdown="${c.closesAt}"></span>` : statusChip(st)}</div>
+        <div class="tc-steps" aria-hidden="true">${names.map((_, i) => `<i class="${i < step ? 'done' : i === step ? 'now' : ''}"></i>`).join('')}</div>
+        ${now ? `<small class="muted">${esc(t('tdNow', { s: now, i: step + 1, n: total }))}</small>` : ''}
+        <button class="primary block" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${esc(btn)}</button>
+      </article>`;
+    }).join('')}</section>`;
   }
 
   /* admin: the group is fixed, so starting today's order is just "which restaurant?" */
@@ -598,7 +665,8 @@
     const groupCarts = S.carts.filter(c => !c.solo && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const mySolo = S.carts.filter(c => c.solo && c.ownerId === me() && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const inGroup = groupCarts.filter(c => personStatus(c, me()) !== 'out');
-    const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`;
+    const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`
+      + todayCards();
     if (inGroup.length) {
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
@@ -778,7 +846,7 @@
     if (!c || isOpenStage(stageOf(c)) || stageOf(c) === 'voting') return 'mine';
     const m = (c.members || {})[me()];
     const ate = m && m.status !== 'out' && (m.items || []).length;
-    if (isHost(c)) return 'order';
+    if (isHost(c)) { const k = Object.keys(people(c)); return HOST_STEPS[Math.min(3, hostLife(c, stageOf(c), k.filter(x => ['none', 'picking'].includes(personStatus(c, x)))))][0]; }
     return ate ? 'mine' : 'bill';
   }
   function viewCart() {
@@ -811,48 +879,94 @@
         <div class="ch-title">
           <p class="eyebrow ch-group">${!c.solo && S.group ? `👥 ${esc(S.group.name)}${c.title ? ' · ' + esc(c.title) : ''}` : esc(c.title || fmtDate(c.createdAt))}</p>
           <h1 class="ch-name">${st !== 'voting' ? restLogo(c, c.restaurant.name) : ''}${esc(st === 'voting' ? t('votingTitle') : c.restaurant.name)}</h1>
-          <p class="ch-date tnum">📅 ${esc(fmtDay(c.createdAt))}</p>
-          <p class="muted">${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}</p>
+          <p class="ch-date tnum">📅 ${esc(fmtDay(c.createdAt))} · <span class="muted">${esc(t('host'))}: ${esc(c.ownerId === me() ? t('you') : c.ownerName)}</span></p>
         </div>
         <div class="ch-status">
           ${statusChip(st)}
-          ${isOpenStage(st) ? `<span class="clock tnum" data-countdown="${c.closesAt}"></span>` : ''}
-          <small class="muted tnum">${esc(t(isOpenStage(st) ? 'closesAt' : 'closedAt', { t: fmtTime(c.closesAt) }))}</small>
+          ${isOpenStage(st) && (c.solo || st === 'voting') ? `<span class="clock tnum" data-countdown="${c.closesAt}"></span>` : ''}
+          ${st === 'ordering' && !c.solo ? '' : `<small class="muted tnum">${esc(t(isOpenStage(st) ? 'closesAt' : 'closedAt', { t: fmtTime(c.closesAt) }))}</small>`}
         </div>
       </section>
       ${st === 'ordering' && !c.solo ? `<div class="big-clock"><span>${esc(t('bigClockLbl'))}</span><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><small class="muted tnum">${esc(t('closesAt', { t: fmtTime(c.closesAt) }))}</small></div>` : ''}
+`;
+    const alerts = `
       ${!host && inGrace(c, me()) ? `<div class="banner warn"><span>⏳ ${esc(t('graceMember'))}</span></div>` : ''}
-      ${isHost(c) && (st === 'ordering' || (st === 'closed' && !billed(c))) ? `<div class="time-ctl">
-        <span class="label">⏱ ${esc(st === 'ordering' ? t('timeCtl') : t('timeCtlClosed'))}</span>
-        <button class="secondary small" data-act="extend" data-min="10">+10 ${esc(t('minShort'))}</button>
-        <button class="secondary small" data-act="extend" data-min="30">+30 ${esc(t('minShort'))}</button>
-        <button class="secondary small" data-act="extend" data-min="60">+${esc(t('hourShort'))}</button>
-        ${st === 'ordering' ? `<button class="danger-ghost small" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}
-      </div>` : ''}
-      ${isOpenStage(st) && !c.solo ? shareBox(c, st) : ''}
       ${banner}
       ${(st === 'ordered' || st === 'settled') && !c.solo ? (c.arrivedAt
         ? `<p class="banner ok"><span>${esc(t('foodArrivedAt', { t: fmtTime(c.arrivedAt) }))}</span></p>`
         : host ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : '') : ''}
       ${c.solo ? `<p class="banner soft"><span>${esc(t('soloOrderedNote'))}</span></p>` : ''}
       ${''/* the restaurant of a group order is fixed once it opens: nobody changes it (a wrong pick: close it and open a new one) */}
-      ${st !== 'voting' ? sourceBar(c, st, host) : ''}
-      ${!host && !c.solo && st === 'ordering' && personStatus(c, me()) !== 'out' && S.restaurants.length > 1
-        ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>` : ''}`;
-    if (st === 'voting') return head + votingView(c);
-    if (tab === 'bill' && c.restaurant && !S.history[c.restaurant.name]) { S.history[c.restaurant.name] = []; loadHistory(c.restaurant.name, true); }
-    const tabs = host ? [['mine', ppl[me()] ? t('tabMine') : t('tabForOthers')], ['people', t('tabPeople') + ` <span class="tab-count tnum">${keys.length - waiting.length}/${keys.length}</span>`], ['order', t('tabOrder')], ['receipt', t('tabReceipt')], ['bill', t('tabBill')], ['sheet', t('tabSheet')]]
-      : [['mine', t('tabMine')], ['bill', t('tabMyBill')]];   // the others' orders are the host's business
-    if (tab === 'collect' && host) { S.route.tab = 'sheet'; return viewCart(); }
-    if (!tabs.some(([k]) => k === tab)) { S.route.tab = 'mine'; return viewCart(); }
-    return `${head}
-      <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="tab${k === tab ? ' on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
-      <div class="tab-body">
-        ${tab === 'mine' ? tabMine(c, st, host) : ''}
-        ${tab === 'people' ? tabPeople(c, st, host) : ''}
-        ${tab === 'order' ? tabOrder(c, st, host) : ''}
-        ${['bill', 'receipt', 'sheet', 'collect'].includes(tab) ? tabBill(c, st, host) : ''}
-      </div>`;
+      ${st !== 'voting' && !host ? sourceBar(c, st, host) : ''}`;
+    if (st === 'voting') return head + alerts + moreBox(c, st, host) + votingView(c);
+    if (c.restaurant && !S.history[c.restaurant.name] && !isOpenStage(st)) { S.history[c.restaurant.name] = []; loadHistory(c.restaurant.name, true); }
+    return host ? head + hostFlow(c, st, tab, keys, waiting, alerts) : head + memberFlow(c, st, alerts);
+  }
+
+  /* the extras that are needed now and then: time, sharing the link, ordering alone — folded under "More" */
+  function moreBox(c, st, host) {
+    const parts = [];
+    if (host && (st === 'ordering' || (st === 'closed' && !billed(c)))) parts.push(`<div class="time-ctl">
+        <span class="label">⏱ ${esc(st === 'ordering' ? t('timeCtl') : t('timeCtlClosed'))}</span>
+        <button class="secondary small" data-act="extend" data-min="10">+10 ${esc(t('minShort'))}</button>
+        <button class="secondary small" data-act="extend" data-min="30">+30 ${esc(t('minShort'))}</button>
+        <button class="secondary small" data-act="extend" data-min="60">+${esc(t('hourShort'))}</button>
+        ${st === 'ordering' ? `<button class="danger-ghost small" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}
+      </div>`);
+    if (!host && isOpenStage(st) && !c.solo) parts.push(shareBox(c, st));
+    if (!host && !c.solo && st === 'ordering' && personStatus(c, me()) !== 'out' && S.restaurants.length > 1)
+      parts.push(`<button class="ghost small" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>`);
+    if (!parts.length) return '';
+    return `<details class="more-box"><summary>⋯ ${esc(t('moreLbl'))} <small class="muted">${esc(host ? t('moreHintHost') : t('moreHint'))}</small></summary><div class="more-body">${parts.join('')}</div></details>`;
+  }
+
+  /* members: no tabs — one line of steps (pick → done → food arrived → pay) and the one thing to do now */
+  function memberStep(c, st) {
+    const ps = personStatus(c, me());
+    if (ps === 'out' && !(st === 'ordered' || st === 'settled')) return -1;
+    if (st === 'ordering' || inGrace(c, me())) return ps === 'done' ? 1 : 0;
+    if (st === 'closed') return 1;
+    const row = billFor(c).rows.find(r => r.key === me());
+    if (!row) return -1;
+    if (row.isHost || ['paid', 'paidBy'].includes(row.state) || (pairs()[c.ownerId] && pairs()[c.ownerId][me()] && pairs()[c.ownerId][me()].balance >= -0.009)) return 4;
+    return c.arrivedAt || billed(c) ? 3 : 2;
+  }
+  function memberFlow(c, st, alerts) {
+    const step = memberStep(c, st);
+    const names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
+    const strip = step < 0 || c.solo ? '' : `<ol class="steps member">${names.map((n, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(n)}</span></li>`).join('')}</ol>`;
+    const next = `<p class="next-line">${esc(step < 0 ? t('mNextOut') : t('mNext' + step))}</p>`;
+    const more = moreBox(c, st, false);
+    if (step <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${tabMine(c, st, false)}</div>`;
+    // after the order is placed: the bill first, my items folded under it
+    return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${tabBill(c, st, false)}
+      <details class="mine-fold"><summary>🧾 ${esc(t('myItemsTitle'))}</summary>${tabMine(c, st, false)}</details></div>`;
+  }
+
+  /* the host: one bar of stages instead of six tabs — collect → order → receipt → collect the money */
+  function hostLife(c, st, waiting) {
+    if (st === 'settled') return 4;
+    if (st === 'ordered') return c.receiptAt ? 3 : 2;
+    if (st === 'closed' || (st === 'ordering' && !waiting.length)) return 1;
+    return 0;
+  }
+  const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['sheet', 'bill', 'collect']];
+  function hostFlow(c, st, tab, keys, waiting, alerts) {
+    const life = hostLife(c, st, waiting);
+    const sel = Math.max(0, HOST_STEPS.findIndex(x => x.includes(tab)));
+    const names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
+    const strip = `<nav class="steps host" role="tablist">${names.map((n, i) => `<button role="tab" aria-selected="${i === sel}" class="${i < life ? 'done' : i === life ? 'now' : ''}${i === sel ? ' sel' : ''}" data-act="hostStep" data-tab="${HOST_STEPS[i][0]}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}${i === 0 ? ` <small class="tnum">${keys.length - waiting.length}/${keys.length}</small>` : ''}</span></button>`).join('')}</nav>`;
+    const next = `<p class="next-line">${esc(t('hNext' + Math.min(life, 4)))}</p>`;
+    const seg = (pairs2) => `<div class="seg small step-seg">${pairs2.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>`;
+    const ppl = people(c);
+    let body = '';
+    if (sel === 0) body = `${seg([['people', esc(t('hSegPeople'))], ['mine', esc(ppl[me()] ? t('hSegMine') : t('tabForOthers'))]])}
+      ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) : ''}
+      ${tab === 'mine' ? tabMine(c, st, true) : tabPeople(c, st, true)}`;
+    else if (sel === 1) body = tabOrder(c, st, true);
+    else if (sel === 2) body = tabBill(c, st, true);
+    else body = `${seg([['sheet', esc(t('hSegSheet'))], ['bill', esc(t('hSegBill'))]])}${tabBill(c, st, true)}`;
+    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${next}${alerts || ''}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
   }
 
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
@@ -1653,7 +1767,35 @@
     const pend = pendingForMe();
     const tot = list => C.round2(list.reduce((s, p) => s + Math.abs(p.balance), 0));
     const myPI = { instapay: S.profile.instapay, wallet: S.profile.wallet };
-    return `<h1>${esc(t('navMoney'))}</h1>
+    // three numbers first, then what needs me: what I owe, payments to confirm, what people owe me
+    const wal = C.round2(credit.reduce((x, p) => x + p.balance, 0));
+    const tiles = `<div class="money-tiles tnum">
+        <div class="${owe.length ? 'warn' : 'ok'}"><span>${esc(t('moneyOweT'))}</span><b>${esc(money(tot(owe)))}</b></div>
+        <div class="ok"><span>${esc(t('moneyWalletT'))}</span><b>${esc(money(wal))}</b></div>
+        ${toMe.length || isAdmin() ? `<div class="sun"><span>${esc(t('moneyToMeT'))}</span><b>${esc(money(tot(toMe)))}</b></div>` : ''}
+      </div>`;
+    const oweSec = `<section class="stack">
+        <div class="section-head"><h2>${esc(t('youOwe'))}</h2><b class="tnum">${esc(money(tot(owe)))}</b></div>
+        ${owe.length ? owe.map(p => {
+          const last = cartById(p.carts[p.carts.length - 1].id);
+          const pi = (last && last.payInfo) || {};
+          const method = S.payMethod['o_' + p.host] || 'instapay';
+          const reported = last && last.payments && last.payments[me()] && last.payments[me()].status === 'reported';
+          return `<div class="panel owe">
+            <div class="bc-head"><strong>${esc(p.hostName)}</strong><b class="tnum bc-total">${esc(money(-p.balance))}</b></div>
+            <small class="muted">${esc(p.carts.filter(x => x.state !== 'paid').map(x => x.rest + ' (' + fmtAgo(x.at) + ')').join(comma()))}</small>
+            ${reported ? '' : payButtons(pi, -p.balance)}
+            ${reported ? `<p class="muted small-text">${esc(t('waitingConfirm', { host: p.hostName, m: '' }))}</p>` : `<div class="pay-row">
+              <div class="seg small">${METHODS.map(mt => `<button class="${method === mt ? 'on' : ''}" data-act="payMethod" data-key="o_${esc(p.host)}" data-m="${mt}">${esc(t('method_' + mt))}</button>`).join('')}</div>
+              <button class="primary small" data-act="reportDebt" data-host="${esc(p.host)}">${esc(t('iPaidAll', { a: C.fmtMoney(-p.balance) }))}</button>
+            </div>`}
+          </div>`;
+        }).join('') : `<p class="empty small">${esc(t('youOweNothing'))}</p>`}
+        ${credit.length ? `<p class="muted small-text">${esc(t('yourCredit'))}: ${esc(credit.map(p => p.hostName + ' ' + C.fmtMoney(p.balance)).join(comma()))}</p>` : ''}
+</section>`;
+    return `<h1>${esc(t('navMyMoney'))}</h1>
+      ${tiles}
+      ${owe.length ? oweSec : ''}
 
       ${pend.length ? `<section class="stack">
         <div class="section-head"><h2>${esc(t('toConfirm'))}</h2><span class="chip chip-picking tnum">${pend.length}</span></div>
@@ -1682,25 +1824,8 @@
         ${credits.length ? `<p class="muted small-text">${esc(t('creditsHeld'))}: ${esc(credits.map(p => p.name + ' ' + C.fmtMoney(p.balance)).join(comma()))}</p>` : ''}
       </section>`}
 
-      <section class="stack">
-        <div class="section-head"><h2>${esc(t('youOwe'))}</h2><b class="tnum">${esc(money(tot(owe)))}</b></div>
-        ${owe.length ? owe.map(p => {
-          const last = cartById(p.carts[p.carts.length - 1].id);
-          const pi = (last && last.payInfo) || {};
-          const method = S.payMethod['o_' + p.host] || 'instapay';
-          const reported = last && last.payments && last.payments[me()] && last.payments[me()].status === 'reported';
-          return `<div class="panel owe">
-            <div class="bc-head"><strong>${esc(p.hostName)}</strong><b class="tnum bc-total">${esc(money(-p.balance))}</b></div>
-            <small class="muted">${esc(p.carts.filter(x => x.state !== 'paid').map(x => x.rest + ' (' + fmtAgo(x.at) + ')').join(comma()))}</small>
-            ${reported ? '' : payButtons(pi, -p.balance)}
-            ${reported ? `<p class="muted small-text">${esc(t('waitingConfirm', { host: p.hostName, m: '' }))}</p>` : `<div class="pay-row">
-              <div class="seg small">${METHODS.map(mt => `<button class="${method === mt ? 'on' : ''}" data-act="payMethod" data-key="o_${esc(p.host)}" data-m="${mt}">${esc(t('method_' + mt))}</button>`).join('')}</div>
-              <button class="primary small" data-act="reportDebt" data-host="${esc(p.host)}">${esc(t('iPaidAll', { a: C.fmtMoney(-p.balance) }))}</button>
-            </div>`}
-          </div>`;
-        }).join('') : `<p class="empty small">${esc(t('youOweNothing'))}</p>`}
-        ${credit.length ? `<p class="muted small-text">${esc(t('yourCredit'))}: ${esc(credit.map(p => p.hostName + ' ' + C.fmtMoney(p.balance)).join(comma()))}</p>` : ''}
-      </section>`;
+      ${owe.length ? '' : `<p class="banner ok"><span>${esc(t('moneyAllClear'))}</span></p>`}
+      <button class="row-link" data-act="nav" data-to="profile"><span><strong>🧾 ${esc(t('moneyHistory'))}</strong></span><span class="chev" aria-hidden="true">›</span></button>`;
   }
   /* InstaPay: accept the handle, the ipn.eg link, or the whole "send money to me" message pasted as is */
   function splitInsta(text) {
@@ -3243,6 +3368,14 @@
       if (to === 'newOrder') S.sel = [];
       go(to);
     },
+    menuOpen: () => { S.menuOpen = !S.menuOpen; render(true); },
+    menuClose: () => { S.menuOpen = false; render(true); },
+    menuGo: el => { S.menuOpen = false; go(el.dataset.to); },
+    menuHelp: () => { S.menuOpen = false; S.intro = 0; render(true); window.scrollTo(0, 0); },
+    hintOk: el => { LS.set('tarweeqa.hint.' + el.dataset.k, 1); render(true); },
+    introNext: () => { if (S.intro >= 2) { S.intro = null; LS.set('tarweeqa.introSeen', 1); } else S.intro += 1; render(true); },
+    introSkip: () => { S.intro = null; LS.set('tarweeqa.introSeen', 1); render(true); },
+    hostStep: el => { S.route.tab = el.dataset.tab; S.confirmKey = null; render(true); window.scrollTo(0, 0); },
     lang: () => setLang(S.lang === 'ar' ? 'en' : 'ar'),
     setLang: el => setLang(el.dataset.lang),
     setTheme: el => setTheme(el.dataset.theme),
