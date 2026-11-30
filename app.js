@@ -9,6 +9,7 @@
 
   const S = {
     lang: LS.get('tarweeqa.lang') || 'ar',
+    aggNames: LS.get('tarweeqa.aggNames') === '1',   // names under each line of the order list (off: the list reads clean)
     theme: LS.get('tarweeqa.theme') || 'auto',
     store: null, profile: null,
     gid: null, group: null, groups: [], restaurants: [], carts: [],
@@ -361,6 +362,8 @@
     if (ADMIN_ROUTES.includes(S.route.name) || S.route.name === 'admin') { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
     // on an open order's own page: the quiet basket bar, always there (empty, picking, or confirmed)
     const rc = S.route.name === 'cart' ? cartById(S.route.id) : null;
+    // the host's work tabs (the order list, receipt, bill) stay clear: no bar covering the list
+    if (rc && ['order', 'receipt', 'bill'].includes(S.route.tab)) { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
     if (rc && stageOf(rc) === 'ordering' && people(rc)[me()] && personStatus(rc, me()) !== 'out'
         && (rc.closesAt - Date.now() > 10 * 60000 || personStatus(rc, me()) === 'done')) {
       document.title = (nagCart() ? '(!) ' : '') + t('appName');
@@ -1340,10 +1343,11 @@
       <div class="ticket">
         <div class="ticket-head"><strong>${esc(r.name)}${srcInfo(c).list.length > 1 ? ` <small class="muted">· ${esc(srcName(srcInfo(c).list.find(y => y.id === srcInfo(c).cur)))}</small>` : ''}</strong><span class="muted tnum">${esc(fmtTime(Date.now()))}</span></div>
         ${checkProgress(c, agg)}
-        <ul class="agg">${agg.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id]; return `<li class="${on ? 'done' : ''}">
+        <div class="agg-tools"><label class="switch-lbl"><input type="checkbox" data-change="aggNames" ${S.aggNames ? 'checked' : ''}> 👥 ${esc(t('aggShowNames'))}</label></div>
+        <ul class="agg${S.aggNames ? '' : ' no-names'}">${agg.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id]; return `<li class="${on ? 'done' : ''}">
           <label class="chk"><input type="checkbox" data-change="checkLine" data-id="${id}" ${on ? 'checked' : ''} ${host ? '' : 'disabled'} aria-label="${esc(t('markOrdered1'))}"></label>
           <span class="q tnum">${l.qty}×</span>
-          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}<small class="muted">${esc(t('forWho'))}: ${canFix ? l.who.map(w => whoChip(c, w)).join(' ') : l.who.map(w => esc(w.name) + (w.qty > 1 ? ' ×' + w.qty : '')).join(comma())}</small></span>
+          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}${S.aggNames ? `<small class="muted">${esc(t('forWho'))}: ${canFix ? l.who.map(w => whoChip(c, w)).join(' ') : l.who.map(w => esc(w.name) + (w.qty > 1 ? ' ×' + w.qty : '')).join(comma())}</small>` : ''}</span>
           <span class="p tnum">${l.price ? esc(C.fmtMoney(l.total)) : '?'}</span>
         </li>`; }).join('')}</ul>
         ${agg.lines.some(l => l.custom) ? `<p class="muted small-text">${esc(t('customOrderHint'))}</p>` : ''}
@@ -4976,6 +4980,8 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    // the order list reads clean (items only); names under each line only when asked for
+    aggNames: el => { S.aggNames = el.checked; LS.set('tarweeqa.aggNames', el.checked ? '1' : ''); render(true); },
     // this person's bill goes to someone else (or back to himself)
     setPayer: async el => {
       const c = curCart(), k = el.dataset.key, to = el.value; if (!c || !isHost(c)) return;
