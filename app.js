@@ -412,6 +412,13 @@
   function plusIcon() { return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`; }
   function waIcon() { return `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.7a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 19.9Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.7 4.2 3.7 1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.4Z"/></svg>`; }
   const wa = (href, label, cls) => `<a class="wa ${cls || 'small'}" href="${esc(href)}" target="_blank" rel="noopener">${waIcon()} ${esc(label)}</a>`;
+  // "remind" on an order: opens WhatsApp and counts the reminder; how many times so far shows next to the button
+  const remindN = (c, key) => C.num(((c && c.remindN) || {})[key]);
+  const waRemind = (c, key, href, label) => {
+    const n = remindN(c, key);
+    const txt = S.lang === 'en' ? t('remindedN', { n }) : (n === 1 ? t('remindedOnce') : n === 2 ? t('remindedTwice') : t('remindedN', { n: n <= 10 ? n + '' : n, w: n <= 10 ? 'مرات' : 'مرة' }));
+    return `<span class="remind-wrap"><a class="wa small" href="${esc(href)}" target="_blank" rel="noopener" data-act="countRemind" data-keep="1" data-id="${esc(c.id)}" data-key="${esc(key)}">${waIcon()} ${esc(label)}</a>${n ? `<span class="remind-n tnum" title="${esc(txt)}">🔔 ${esc(txt)}${c.reminded && c.reminded[key] ? ` · ${esc(t('remindLastAt', { t: fmtTime(c.reminded[key]) }))}` : ''}</span>` : ''}</span>`;
+  };
   // Restaurant links: accept "facebook.com/x" or a full link; only http(s) is ever opened.
   const cleanUrl = v => { v = String(v || '').trim(); if (!v) return ''; if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v.replace(/^\/+/, ''); return /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v) ? v : ''; };
   const linkField = (id, key, label, val, ph, hint) => { const u = cleanUrl(val); return `<label class="field"><span>${esc(label)}</span><div class="link-row"><input id="${id}" data-draft="${key}" type="url" inputmode="url" dir="ltr" value="${esc(val || '')}" placeholder="${esc(ph)}">${u ? `<a class="secondary small" href="${esc(u)}" target="_blank" rel="noopener">${esc(t('openLink'))} ↗</a>` : ''}</div>${hint ? `<small>${esc(hint)}</small>` : ''}</label>`; };
@@ -1247,7 +1254,7 @@
       const cnt = m ? (m.items || []).reduce((a, it) => a + C.num(it.qty), 0) : 0;
       let actions = '';
       if (host && open && k !== me() && (s === 'none' || s === 'picking') && p.phone) {
-        actions += wa(waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), link: cartLink(c) })), t('remind'));
+        actions += waRemind(c, k, waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), link: cartLink(c) })), t('remind'));
       }
       if (host && (open || st === 'closed') && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(t('orderForBtn'))}</button>`;
       if (host && (open || st === 'closed') && !billed(c) && k !== me() && k !== c.ownerId) {
@@ -3511,7 +3518,7 @@
     sendNext: el => {
       const q = S.sendQ; if (!q) return;
       const c = cartById(q.cartId);
-      if (c && el.dataset.key) patch(c, q.mode === 'remind' ? { ['reminded.' + el.dataset.key]: Date.now() } : { ['invoices.' + el.dataset.key + '.sentAt']: Date.now() });
+      if (c && el.dataset.key) patch(c, q.mode === 'remind' ? { ['reminded.' + el.dataset.key]: Date.now(), ['remindN.' + el.dataset.key]: remindN(c, el.dataset.key) + 1 } : { ['invoices.' + el.dataset.key + '.sentAt']: Date.now() });
       q.i++; if (q.i >= q.keys.length) { toast(t('allSent')); S.sendQ = null; }
       render(true);
     },
@@ -5438,6 +5445,12 @@
     finally { starting = false; }
   }
   Object.assign(actions, {
+    countRemind: el => {
+      const c = cartById(el.dataset.id), k = el.dataset.key; if (!c || !k || !isHost(c)) return;
+      c.remindN = Object.assign({}, c.remindN, { [k]: remindN(c, k) + 1 }); c.reminded = Object.assign({}, c.reminded, { [k]: Date.now() });   // show it right away
+      render(true);
+      S.store.patchCart(S.gid, c.id, { ['remindN.' + k]: c.remindN[k], ['reminded.' + k]: c.reminded[k] }).catch(e => console.warn(e));
+    },
     ledgerToggle: el => { S.ledgerOpen = S.ledgerOpen === el.dataset.key ? null : el.dataset.key; render(true); },
     ledgerRefresh: () => loadLedger(),
     ledgerGroup: el => { setGroup(el.dataset.id, true); go('money'); },
