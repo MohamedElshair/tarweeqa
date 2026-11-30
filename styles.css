@@ -1142,3 +1142,19 @@ a.link { color: var(--accent); text-decoration: none; }
 .switch-lbl input { width: 18px; height: 18px; accent-color: var(--accent); }
 .agg.no-names li { padding-block: 10px; }
 .agg.no-names .n { align-self: center; }
+
+/* big countdown while the order is open */
+.big-clock { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px; margin: 10px 0; border-radius: var(--r, 16px); background: var(--card, #fff); border: 1px solid var(--line); }
+.big-clock span { font-size: .86rem; color: var(--muted); font-weight: 600; }
+.big-clock b { font-size: 2.6rem; line-height: 1.1; font-weight: 800; letter-spacing: .02em; direction: ltr; }
+.big-clock b.soon { color: var(--danger, #C0392B); }
+/* time's up: ready (big green) / waiting for someone */
+.ready-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin: 10px 0; border-radius: var(--r, 16px); background: color-mix(in srgb, #1E8E4E 10%, var(--bg)); border: 1.5px solid #1E8E4E; }
+.ready-panel p { margin: 0; font-weight: 600; }
+.go-green { width: 100%; padding: 18px 16px; border: 0; border-radius: 14px; background: #1E8E4E; color: #fff; font: inherit; font-size: 1.25rem; font-weight: 800; box-shadow: 0 6px 18px rgba(30,142,78,.35); cursor: pointer; }
+.go-green:active { transform: scale(.98); }
+.wait-panel { display: flex; flex-direction: column; gap: 8px; padding: 14px; margin: 10px 0; border-radius: var(--r, 16px); background: var(--sun-soft, #FFF4D6); border: 1.5px solid var(--sun, #F2B632); }
+.wait-panel .wp-title { margin: 0; font-weight: 800; }
+.wait-panel ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wait-panel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.wait-panel li small { display: block; }

@@ -1,6 +1,10 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    bigClockLbl: 'باقي على قفل الطلب', readyBtn: 'الطلب جاهز — يلا نطلب', timeUpReady: 'الوقت خلص وكل اللي طلبوا خلصوا.',
+    waitTitle: 'الطلب ما قفلش — مستني {n}:', waitItems: '{n} صنف ولسه ما ضغطش انتهيت', goWithout: 'اقفل من غيرهم',
+    graceMember: 'الوقت خلص والكل مستنيك — راجع طلبك واضغط «أنا انتهيت».',
+    msgRemindLate: 'يا {name}، طلب {rest} مستنيك 🙏 الوقت خلص — كمّل واضغط «أنا انتهيت»: {link}',
     aggShowNames: 'اعرض أسماء الناس تحت كل صنف',
     remindedN: 'اتفكّر {n} {w}', remindedOnce: 'اتفكّر مرة', remindedTwice: 'اتفكّر مرتين', remindLastAt: 'آخر مرة {t}',
     ownGroupTitle: 'اعمل طلب جماعي بتاعك', ownGroupHint: 'اطلب إنت لزمايلك: ضيف مطاعمك وأسعارها، وادعي الناس، وترويقة تقسم الحساب وتبعت الفواتير. مطاعمك وأسعارك ليك لوحدك، ومفيش عمولة ترويقة — وتقدر تعفي نفسك من المصاريف.',
@@ -361,6 +365,10 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    bigClockLbl: 'Time left to order', readyBtn: 'Order is ready — place it', timeUpReady: "Time's up and everyone who ordered is done.",
+    waitTitle: 'Not closed yet — waiting for {n}:', waitItems: "{n} items, hasn't pressed done", goWithout: 'Close without them',
+    graceMember: "Time's up and everyone is waiting for you — check your order and press \"I'm done\".",
+    msgRemindLate: "{name}, the {rest} order is waiting for you 🙏 time's up — finish and press \"I'm done\": {link}",
     aggShowNames: 'Show who ordered each item',
     remindedN: 'reminded {n}×', remindedOnce: 'reminded once', remindedTwice: 'reminded twice', remindLastAt: 'last {t}',
     ownGroupTitle: 'Start your own group order', ownGroupHint: "Order for your colleagues: add your restaurants and prices, invite people, and Tarweeqa splits the bill and sends the invoices. Your restaurants and prices are yours only, there's no Tarweeqa commission, and you can exempt yourself from the charges.",

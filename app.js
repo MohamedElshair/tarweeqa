@@ -77,6 +77,12 @@
   }
 
   /* stage of an order as people see it */
+  /* time's up but the order waits for whoever already has items and hasn't pressed "I'm done" (until the host closes it) */
+  function stillPicking(c) {
+    if (!c || c.stage !== 'ordering' || c.lockedAt) return [];
+    return Object.keys(c.members || {}).filter(k => { const m = c.members[k] || {}; return k !== c.ownerId && (m.items || []).length && !m.done && m.status !== 'out'; });   // the host can always edit his own
+  }
+  const inGrace = (c, k) => !!c && c.stage === 'ordering' && !c.lockedAt && Date.now() >= c.closesAt && stillPicking(c).includes(k);
   function stageOf(c) {
     if (!c) return 'closed';
     if (c.stage === 'ordering' && Date.now() >= c.closesAt) return 'closed';
@@ -95,7 +101,7 @@
   const cartById = id => S.carts.find(c => c.id === id) || moneyCarts().find(c => c.id === id) || null;
   const isTestPhone = p => String(p || '').replace(/\D/g, '') === String(CFG.testPhone || '123456');
   // open orders I should still act on: the group's order(s) and my own solo order, newest first
-  const openForMe = () => S.carts.filter(c => stageOf(c) === 'ordering' && (!c.solo || c.ownerId === me()) && people(c)[me()]).sort((a, b) => b.createdAt - a.createdAt);
+  const openForMe = () => S.carts.filter(c => (stageOf(c) === 'ordering' || inGrace(c, me())) && (!c.solo || c.ownerId === me()) && people(c)[me()]).sort((a, b) => b.createdAt - a.createdAt);
   // the one order the sticky reminder is about: picked nothing yet, or picked but never pressed "I'm done"
   function nagCart() {
     return openForMe().find(c => ['none', 'picking'].includes(personStatus(c, me()))) || null;
@@ -364,7 +370,7 @@
     const rc = S.route.name === 'cart' ? cartById(S.route.id) : null;
     // the host's work tabs (the order list, receipt, bill) stay clear: no bar covering the list
     if (rc && ['order', 'receipt', 'bill'].includes(S.route.tab)) { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
-    if (rc && stageOf(rc) === 'ordering' && people(rc)[me()] && personStatus(rc, me()) !== 'out'
+    if (rc && (stageOf(rc) === 'ordering' || inGrace(rc, me())) && people(rc)[me()] && personStatus(rc, me()) !== 'out'
         && (rc.closesAt - Date.now() > 10 * 60000 || personStatus(rc, me()) === 'done')) {
       document.title = (nagCart() ? '(!) ' : '') + t('appName');
       return basketBar(rc);
@@ -789,7 +795,10 @@
     if (host && st === 'ordering' && waiting.length && left <= (CFG.reminderMinutesBeforeClose || 15) * 60000) {
       banner = `<div class="banner warn"><span>${esc(t('reminderBanner', { t: fmtLeft(left), n: waiting.length }))}</span><button class="small primary" data-act="tab" data-tab="people">${esc(t('goRemind'))}</button></div>`;
     } else if (host && st === 'ordering' && !waiting.length) {
-      banner = `<div class="banner ok"><span>${esc(t('allDone'))}</span><button class="small primary" data-act="closeCart">${esc(t('closeNow'))}</button></div>`;
+      banner = readyPanel(c, t('allDone'));
+    } else if (host && st === 'closed' && c.stage === 'ordering' && !c.lockedAt && !billed(c)) {
+      const pick = stillPicking(c);
+      banner = pick.length ? waitPanel(c, pick) : readyPanel(c, t('timeUpReady'));
     } else if (host && st === 'closed') {
       banner = `<div class="banner ok"><span>${esc(t('closedPlace'))}</span><span class="btn-row tight"><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button><button class="small primary" data-act="tab" data-tab="order">${esc(t('tabOrder'))}</button></span></div>`;
     } else if (billed(c)) {
@@ -811,6 +820,8 @@
           <small class="muted tnum">${esc(t(isOpenStage(st) ? 'closesAt' : 'closedAt', { t: fmtTime(c.closesAt) }))}</small>
         </div>
       </section>
+      ${st === 'ordering' && !c.solo ? `<div class="big-clock"><span>${esc(t('bigClockLbl'))}</span><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><small class="muted tnum">${esc(t('closesAt', { t: fmtTime(c.closesAt) }))}</small></div>` : ''}
+      ${!host && inGrace(c, me()) ? `<div class="banner warn"><span>⏳ ${esc(t('graceMember'))}</span></div>` : ''}
       ${isHost(c) && (st === 'ordering' || (st === 'closed' && !billed(c))) ? `<div class="time-ctl">
         <span class="label">⏱ ${esc(st === 'ordering' ? t('timeCtl') : t('timeCtlClosed'))}</span>
         <button class="secondary small" data-act="extend" data-min="10">+10 ${esc(t('minShort'))}</button>
@@ -907,6 +918,23 @@
       ${warnFor ? `<p class="form-error">${esc(t('changeRestWarn', { n: ordered }))}</p>` : ''}
       <div class="quick-rests">${list.map(r => `<button class="quick-rest${warnFor === r.id ? ' on' : ''}" data-act="changeRest" data-id="${esc(r.id)}">${restLogo(r, r.name)}<span>${esc(r.name)}</span></button>`).join('')}</div>
     </section>`;
+  }
+
+  const clockTxt = ms => { const sec = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s2).padStart(2, '0'); };
+  function readyPanel(c, msg) {
+    return `<div class="ready-panel"><p>${esc(msg)}</p><button class="go-green" data-act="readyOrder">✅ ${esc(t('readyBtn'))}</button></div>`;
+  }
+  function waitPanel(c, pick) {
+    const ppl = people(c);
+    return `<div class="wait-panel">
+      <p class="wp-title">⏳ ${esc(t('waitTitle', { n: pick.length }))}</p>
+      <ul>${pick.map(k => { const p = ppl[k] || (c.members || {})[k] || {}, m = (c.members || {})[k] || {};
+        const n = (m.items || []).reduce((a, i) => a + C.num(i.qty), 0);
+        return `<li><span><b>${esc(p.name || m.name || '')}</b> <small class="muted">${esc(t('waitItems', { n }))}</small></span>
+          ${p.phone ? waRemind(c, k, waLink(p.phone, t('msgRemindLate', { name: p.name, rest: c.restaurant.name, link: cartLink(c) })), t('remind')) : ''}</li>`; }).join('')}</ul>
+      <button class="danger-ghost small" data-act="readyOrder" data-force="1">${esc(t('goWithout'))}</button>
+    </div>`;
   }
 
   function inviteText(c, st) {
@@ -1012,7 +1040,7 @@
     if (!ppl[key] && host) { key = Object.keys(ppl).find(k => k !== me()) || me(); S.actFor = key; }
     if (!ppl[key] && !host) return `<p class="empty">${esc(t('notOrderingNote'))}</p>`;
     const m = (c.members || {})[key] || { items: [], status: null, done: false };
-    const open = st === 'ordering';
+    const open = st === 'ordering' || inGrace(c, key);
     const canEdit = !billed(c) && (open || (host && st === 'closed'));
     const items = m.items || [];
     const forOther = key !== me();
@@ -2968,6 +2996,11 @@
     document.querySelectorAll('[data-countdown]').forEach(el => {
       el.textContent = t('closesIn', { t: fmtLeft(+el.dataset.countdown - Date.now()) });
     });
+    document.querySelectorAll('[data-bigclock]').forEach(el => {
+      const left = +el.dataset.bigclock - Date.now();
+      el.textContent = clockTxt(left);
+      el.classList.toggle('soon', left < 5 * 60000);
+    });
     const states = S.carts.map(stageOf).join(',');
     if (lastStates && states !== lastStates) scheduleRender();
     lastStates = states;
@@ -3435,11 +3468,17 @@
       const c = curCart(); if (!c || billed(c)) return;
       const min = Number(el && el.dataset.min) || 10;
       const closesAt = Math.max(Date.now(), c.closesAt) + min * 60000;
-      patch(c, { closesAt, stage: 'ordering' });
+      patch(c, { closesAt, stage: 'ordering', lockedAt: undefined });
       toast(t('extended', { t: fmtTime(closesAt) }));
     },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
-    reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
+    // the order is ready to place: nobody waited for anymore, straight to the list
+    readyOrder: async () => {
+      const c = curCart(); if (!c) return;
+      await patch(c, { closesAt: Math.min(c.closesAt, Date.now()), lockedAt: Date.now() });
+      S.route.tab = 'order'; render(true); window.scrollTo(0, 0);
+    },
+    reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', lockedAt: undefined, closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
     foodArrived: async () => {
       const c = curCart(); if (!c || c.arrivedAt) return;
