@@ -1984,7 +1984,8 @@
           <label class="field"><span>${esc(t('personName'))}</span><input id="cp-name" name="name" autocomplete="off" value="${esc(S.addPick ? S.addPick.name : '')}"></label>
           <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="cp-phone" name="phone" type="tel" dir="ltr" autocomplete="off" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
         </div>
-        <button class="primary block" type="submit">${esc(t('addPersonBtn'))}</button>
+        <button class="primary block" type="submit">${plusIcon()} ${esc(t('addPersonBtn'))}</button>
+        <button class="ghost small block" type="button" data-act="cartPersonOrder">${esc(t('addPersonOrderBtn'))}</button>
       </form>` : ''}
       ${mode === 'phone' ? (hasContacts() ? `<p class="muted small-text">${esc(t('oaPhoneHint'))}</p>
         <button class="primary block" data-act="pickContacts" data-to="order">📇 ${esc(t('addPickContacts'))}</button>`
@@ -5316,9 +5317,10 @@
       if (!name) return toast(t('errName'), 'warn');
       if (phone && !C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
       const k = addToOrder(c, name, phone);
+      const thenOrder = form.dataset.then === 'order'; delete form.dataset.then;
       form.reset(); S.addPick = null;
-      S.actFor = k; S.route.tab = 'mine'; render(true); window.scrollTo(0, 0);
-      toast(t('personAdded', { name }));
+      if (thenOrder) { S.actFor = k; S.route.tab = 'mine'; render(true); window.scrollTo(0, 0); toast(t('personAdded', { name })); }
+      else { render(true); toast(t('personAddedOnly', { name })); }   // just added to the list: stay here
     },
     addGuest: form => {
       const name = form.name.value.trim(), phone = form.phone.value.trim();
@@ -5445,6 +5447,7 @@
     finally { starting = false; }
   }
   Object.assign(actions, {
+    cartPersonOrder: el => { const f = el.closest('form'); if (!f) return; f.dataset.then = 'order'; f.requestSubmit(); },
     countRemind: el => {
       const c = cartById(el.dataset.id), k = el.dataset.key; if (!c || !k || !isHost(c)) return;
       c.remindN = Object.assign({}, c.remindN, { [k]: remindN(c, k) + 1 }); c.reminded = Object.assign({}, c.reminded, { [k]: Date.now() });   // show it right away
