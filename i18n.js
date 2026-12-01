@@ -426,7 +426,7 @@ window.TARWEEQA_I18N = {
     egTitle: 'Add your e-mail to order', egWhy: "We need it once: it's where your sign-in code goes if you forget your PIN, plus your bill and order reminders.", egBtn: 'Save and continue', egSaved: 'E-mail saved — go ahead and order',
     resetSendBtn: 'E-mail me a code', resetAgain: "Didn't get it? Send another code", resetToast: 'Code sent',
     resetSent: 'We sent a 6-digit code to your WhatsApp. Type it in place of your PIN (valid 15 minutes), then choose a new PIN.',
-    resetSentMail: 'We e-mailed a 6-digit code to the address saved on your account (check Spam if you can't find it). Type it in place of your PIN — valid 15 minutes — then choose a new PIN.', resetNoMail: "There's no e-mail saved for this number, so we couldn't send a code.",
+    resetSentMail: 'We e-mailed a 6-digit code to the address saved on your account (check Spam if you can’t find it). Type it in place of your PIN — valid 15 minutes — then choose a new PIN.', resetNoMail: "There's no e-mail saved for this number, so we couldn't send a code.",
     resetWait: 'Wait {s} seconds and try again.', resetTooMany: 'Too many codes today. Try tomorrow.', resetFail: "Couldn't send the code right now. Try again in a bit.",
     leftMin: '{m} min left', leftH: '{h} h left', leftHM: '{h} h {m} min left', leftNone: "time's up",
     pplFilter: 'Show only', pplAll: 'All ({n})',
