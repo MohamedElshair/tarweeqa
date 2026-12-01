@@ -131,6 +131,8 @@
     if (!m) return 'none';
     if (m.status === 'out') return 'out';
     if (m.done) return 'done';
+    // added by the host (or a guest who hasn't signed in): "hasn't answered" until they pick something or open it themselves
+    if ((m.added || m.guest) && !C.memberSubtotal(m) && !(m.items || []).length) return 'none';
     return (m.status === 'in' || C.memberSubtotal(m) > 0) ? 'picking' : 'none';
   }
 
@@ -2175,7 +2177,7 @@
     const ex = (key && all[key] ? key : null) || byPhone || Object.keys(ppl).find(k => C.normName(ppl[k].name) === C.normName(name));
     const k = ex || 'g_' + rid(8);
     const m = (c.members || {})[k];
-    if (!m || m.status === 'out') patch(c, { ['members.' + k]: Object.assign({ items: [] }, m || {}, { name: (all[k] || {}).name || name, phone: phone ? localPhone(phone) : (all[k] || {}).phone || '', status: 'in', guest: ex ? !!(all[k] || {}).guest : true, at: Date.now() }) });
+    if (!m || m.status === 'out') patch(c, { ['members.' + k]: Object.assign({ items: [] }, m || {}, { name: (all[k] || {}).name || name, phone: phone ? localPhone(phone) : (all[k] || {}).phone || '', status: 'in', added: true, guest: ex ? !!(all[k] || {}).guest : true, at: Date.now() }) });
     if (!ex) S.store.patchGroup(S.gid, { ['roster.' + k]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }).catch(() => { });   // remembered for next time
     return k;
   }
@@ -3163,7 +3165,7 @@
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
   async function saveMember(c, key, m) {
     if (billed(c)) { toast(t('billedLocked'), 'warn'); return render(true); }
-    if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; }
+    if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; delete m.added; }
     m.at = Date.now();
     await guard(S.store.setMember(S.gid, c.id, key, m));
   }
