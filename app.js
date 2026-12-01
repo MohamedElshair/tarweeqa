@@ -544,7 +544,7 @@
         <label class="field"><span>${esc(t('pinLabel'))}</span>${pinInput('l-pin', 'pin', 'current-password')}</label>
         ${err}
         <button class="primary block" type="submit">${esc(t('authLoginBtn'))}</button>
-        ${S.resetSent ? `<p class="banner ok"><span>💬 ${esc(t(S.resetSent.mail ? 'resetSentMail' : 'resetSent'))}</span></p>` : ''}
+        ${S.resetSent ? (S.resetSent.mail ? `<p class="banner ok"><span>📧 ${esc(t('resetSentMail'))}</span></p>` : `<p class="banner warn"><span>${esc(t('resetNoMail'))}</span></p>`) : ''}
         <button type="button" class="ghost small forgot-btn" data-act="forgotSend">${esc(S.resetSent ? t('resetAgain') : t('forgotPin') + ' ' + t('resetSendBtn'))}</button>
       </form>`;
     else if (step === 'new') form = `<form class="panel form" data-submit="signup" novalidate>
@@ -3612,7 +3612,7 @@
       if (r && r.error === 'wait') S.authMsg = t('resetWait', { s: r.secs });
       else if (r && r.error === 'too_many') S.authMsg = t('resetTooMany');
       else if (r && r.error) S.authMsg = t('resetFail');
-      else { S.resetSent = { at: Date.now(), mail: !!(r && r.mail) }; toast(t('resetToast')); }
+      else { S.resetSent = { at: Date.now(), mail: !!(r && r.mail) }; if (r && r.mail) toast(t('resetToast')); }
       render(true);
       setTimeout(() => { const f = document.getElementById('l-pin'); if (f) f.focus(); }, 100);
     },
