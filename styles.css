@@ -1163,7 +1163,8 @@ a.link { color: var(--accent); text-decoration: none; }
 .avatar.on { box-shadow: 0 0 0 3px var(--accent-soft); }
 /* avatar menu */
 .menu-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(26, 18, 13, .35); }
-.menu-sheet { position: fixed; z-index: 41; inset-inline: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -8px 30px rgba(0,0,0,.15); animation: sheetUp .18s ease-out; }
+.menu-sheet { position: fixed; z-index: 41; inset-inline: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -8px 30px rgba(0,0,0,.15); }
+.menu-sheet.anim { animation: sheetUp .18s ease-out; }
 @keyframes sheetUp { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 .menu-who { display: flex; align-items: center; gap: 12px; padding: 4px 4px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .menu-who > span:last-child { display: flex; flex-direction: column; }
