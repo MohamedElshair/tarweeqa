@@ -1757,22 +1757,21 @@
     catch (e) { console.warn(e); S.ledger = { error: true }; }
     scheduleRender();
   }
+  /* everyone's money with me across ALL groups at once: one balance per person (a wallet left in one group
+     pays a debt in another, exactly like the invoices do), plus which groups it comes from */
+  function ledgerAll() {
+    const carts = [], gOf = {};
+    for (const g of (S.ledger && S.ledger.groups) || []) for (const c of g.carts || []) { carts.push(c); gOf[c.id] = g; }
+    return { P: C.balances(carts)[me()] || {}, gOf, carts };
+  }
   function ledgerPeople() {
-    const out = {};
-    for (const g of (S.ledger && S.ledger.groups) || []) {
-      const P = C.balances(g.carts || []);
-      for (const host of Object.keys(P)) for (const k of Object.keys(P[host])) {
-        if (host !== me()) continue;   // money owed to me, and wallets I hold
-        const p = P[host][k];
-        const o = out[k] = out[k] || { key: k, name: p.name, phone: p.phone, owe: 0, credit: 0, groups: [], lines: [] };
-        o.phone = o.phone || p.phone;
-        if (p.balance < -0.009) o.owe = C.round2(o.owe - p.balance); else if (p.balance > 0.009) o.credit = C.round2(o.credit + p.balance);
-        if (!o.groups.some(x => x.gid === g.gid)) o.groups.push({ gid: g.gid, name: g.name, bal: 0 });
-        const gx = o.groups.find(x => x.gid === g.gid); gx.bal = C.round2(gx.bal + p.balance);
-        for (const x of p.carts) o.lines.push(Object.assign({ group: g.name, gid: g.gid }, x));
-      }
-    }
-    return Object.values(out).sort((a, b) => (b.owe - a.owe) || (b.credit - a.credit) || String(a.name).localeCompare(String(b.name)));
+    const { P, gOf } = ledgerAll();
+    return Object.keys(P).map(k => {
+      const p = P[k], groups = [];
+      for (const x of p.carts) { const g = gOf[x.id]; if (g && !groups.some(y => y.gid === g.gid)) groups.push({ gid: g.gid, name: g.name }); }
+      return { key: k, name: p.name, phone: p.phone, owe: p.balance < -0.009 ? C.round2(-p.balance) : 0, credit: p.balance > 0.009 ? C.round2(p.balance) : 0,
+               groups, lines: p.carts.map(x => Object.assign({ group: (gOf[x.id] || {}).name, gid: (gOf[x.id] || {}).gid }, x)) };
+    }).sort((a, b) => (b.owe - a.owe) || (b.credit - a.credit) || String(a.name).localeCompare(String(b.name)));
   }
   function ledgerPanel() {
     const L = S.ledger;
@@ -1808,7 +1807,7 @@
             ${p.owe > 0.009 ? `<div class="debt-actions">
               ${p.phone ? wa(waLink(p.phone, msg), t('remind')) : ''}
               <div class="seg small">${['cash', 'instapay'].map(mt => `<button class="${(S.payMethod['l_' + p.key] || 'cash') === mt ? 'on' : ''}" data-act="payMethod" data-key="l_${esc(p.key)}" data-m="${mt}">${esc(t('method_' + mt))}</button>`).join('')}</div>
-              ${p.groups.filter(g => g.bal < -0.009).map(g => `<button class="secondary small" data-act="ledgerRecord" data-id="${esc(g.gid)}" data-key="${esc(p.key)}">${esc(t('gotIt', { a: C.fmtMoney(-g.bal) }))}${p.groups.length > 1 ? ' · ' + esc(g.name) : ''}</button>`).join('')}
+              <button class="secondary small" data-act="ledgerRecord" data-key="${esc(p.key)}">${esc(t('gotIt', { a: C.fmtMoney(p.owe) }))}</button>
             </div>` : ''}
           </div>` : ''}
         </li>`;
@@ -5786,12 +5785,13 @@
     ledgerToggle: el => { S.ledgerOpen = S.ledgerOpen === el.dataset.key ? null : el.dataset.key; render(true); },
     ledgerRefresh: () => loadLedger(),
     ledgerGroup: el => { setGroup(el.dataset.id, true); go('money'); },
-    // someone paid everything they owe me in one group: record it on their latest order there (same as the group screen)
+    // someone paid everything they owe me (all groups together): record it on their latest order (same as the group screen)
     ledgerRecord: async el => {
-      const gid = el.dataset.id, key = el.dataset.key;
-      const g = ((S.ledger && S.ledger.groups) || []).find(x => x.gid === gid); if (!g) return;
-      const p = (C.balances(g.carts || [])[me()] || {})[key]; if (!p || p.balance > -0.009) return;
-      const c = (g.carts || []).find(x => x.id === p.carts[p.carts.length - 1].id); if (!c) return;
+      const key = el.dataset.key;
+      const { P, gOf, carts } = ledgerAll();
+      const p = P[key]; if (!p || p.balance > -0.009) return;
+      const last = p.carts.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+      const c = carts.find(x => x.id === (last || {}).id), gid = c && (gOf[c.id] || {}).gid; if (!c || !gid) return;
       const prev = (c.payments || {})[key];
       const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
       const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + key]: { amount: C.round2(before - p.balance), method: S.payMethod['l_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } }));
