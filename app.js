@@ -1065,10 +1065,22 @@
     const strip = step < 0 || c.solo ? '' : `<ol class="steps member">${names.map((n, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(n)}</span></li>`).join('')}</ol>`;
     const next = `<p class="next-line">${esc(step < 0 ? t('mNextOut') : t('mNext' + step))}</p>`;
     const more = moreBox(c, st, false);
-    if (step <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${tabMine(c, st, false)}</div>`;
+    if (step <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${needEmail() && step === 0 ? emailGate() : tabMine(c, st, false)}</div>`;
     // after the order is placed: the bill first, my items folded under it
     return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${tabBill(c, st, false)}
       <details class="mine-fold"><summary>🧾 ${esc(t('myItemsTitle'))}</summary>${tabMine(c, st, false)}</details></div>`;
+  }
+
+  /* ordering needs an e-mail on the account (that's where a forgotten PIN's code goes) — asked once, right here */
+  const needEmail = () => !isLocal() && !String((S.profile || {}).email || '').trim();
+  function emailGate() {
+    return `<form class="panel form email-gate" data-submit="emailGate" novalidate>
+      <h3>📧 ${esc(t('egTitle'))}</h3>
+      <p class="muted">${esc(t('egWhy'))}</p>
+      <label class="field"><span>${esc(t('emailLbl'))}</span><input id="eg-email" name="email" type="email" dir="ltr" autocomplete="email" inputmode="email" placeholder="name@example.com" required></label>
+      <p class="form-error" id="eg-err"${S.egErr ? '' : ' hidden'}>${esc(S.egErr || '')}</p>
+      <button class="primary block" type="submit">${esc(t('egBtn'))}</button>
+    </form>`;
   }
 
   /* the host: one bar of stages instead of six tabs — collect → order → receipt → collect the money */
@@ -1096,7 +1108,7 @@
     let body = '';
     if (sel === 0) body = `${seg([['people', esc(t('hSegPeople'))], ['mine', esc(ppl[me()] ? t('hSegMine') : t('tabForOthers'))]])}
       ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) : ''}
-      ${tab === 'mine' ? tabMine(c, st, true) : tabPeople(c, st, true)}`;
+      ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
     else if (sel === 2) body = tabBill(c, st, true);
     else body = `${seg([['sheet', esc(t('hSegSheet'))], ['bill', esc(t('hSegBill'))]])}${tabBill(c, st, true)}`;
@@ -5624,6 +5636,15 @@
   const pinOk = v => /^\d{4,6}$/.test(v);
 
   const submits = {
+    emailGate: async form => {
+      const v = form.email.value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { S.egErr = t('errEmail'); return render(true); }
+      S.egErr = '';
+      S.profile = Object.assign({}, S.profile, { email: v });
+      LS.set('tarweeqa.profile', S.profile);
+      if (S.store.saveProfileRemote) await guard(S.store.saveProfileRemote(S.profile.name, { email: v }));
+      toast(t('egSaved')); render(true);
+    },
     placeSearch: form => {
       const q = form.q.value.trim(); if (!q) return;
       if (form.dataset.for === 'rest') syncDraft(); else S.dpLabel = (($('#dp-label') || {}).value || '').trim();
