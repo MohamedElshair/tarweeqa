@@ -792,7 +792,7 @@
 
   /* ---------- start a new order ---------- */
   function viewNewOrder() {
-    const def = new Date(Date.now() + (CFG.defaultCartMinutes || 30) * 60000);
+    const def = new Date(groupClose());
     const hh = String(def.getHours()).padStart(2, '0'), mm = String(Math.ceil(def.getMinutes() / 5) * 5 % 60).padStart(2, '0');
     const q = S.restQuery.trim().toLowerCase();
     const all = S.restaurants.slice().sort((a, b) => (b.lastOrderedAt || 0) - (a.lastOrderedAt || 0));
@@ -5618,6 +5618,15 @@
     };
   }
   const defaultClose = () => Date.now() + (CFG.defaultCartMinutes || 30) * 60000;
+  // a group order opened by hand on a day the daily schedule runs closes at the schedule's time (not 30 minutes later)
+  function groupClose() {
+    const sch = S.group && S.group.schedule;
+    if (sch && sch.on && sch.to && (sch.days || []).includes(new Date().getDay())) {
+      const [h, m] = String(sch.to).split(':').map(Number), d = new Date(); d.setHours(h || 0, m || 0, 0, 0);
+      if (d.getTime() - Date.now() > 5 * 60000) return d.getTime();
+    }
+    return defaultClose();
+  }
   let starting = false;
   async function startCart(cart) {
     if (starting) return; starting = true;
@@ -5649,7 +5658,7 @@
     // admin: one tap = the fixed group's order from this restaurant
     quickStart: el => {
       const r = S.restaurants.find(x => x.id === el.dataset.id); if (!r || !isAdmin()) return;
-      startCart(Object.assign(newCartBase(defaultClose(), ''), snapshotOf(r), { stage: 'ordering' }));
+      startCart(Object.assign(newCartBase(groupClose(), ''), snapshotOf(r), { stage: 'ordering' }));
     },
     // member: leave the group's order (tap twice), then pick a restaurant to order alone
     goSolo: el => {
