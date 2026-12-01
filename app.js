@@ -389,15 +389,16 @@
         <button class="brand" data-act="nav" data-to="home">${logoSvg()}<span class="brand-txt"><b>${esc(t('appName'))}</b><small>${esc(S.group.name)}</small></span></button>
         <div class="top-actions">
           ${demo ? `<span class="chip chip-demo">${esc(t('demoChip'))}</span>` : ''}
-          <button class="avatar${S.profile.photo ? ' has-photo' : ''}${['profile', 'admin', 'restaurants', 'restaurant'].includes(r) ? ' on' : ''}" data-act="menuOpen" aria-label="${esc(t('appMenuTitle'))}" aria-expanded="${!!S.menuOpen}">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</button>
+          <button class="avatar${S.profile.photo ? ' has-photo' : ''}${['profile', 'restaurants', 'restaurant'].includes(r) ? ' on' : ''}" data-act="menuOpen" aria-label="${esc(t('appMenuTitle'))}" aria-expanded="${!!S.menuOpen}">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</button>
         </div>
       </header>
       ${demo ? `<div class="demo-bar">${acting}<p>${esc(t('demoNote'))}</p></div>` : ''}
       ${(() => { const bar = nagBar(); const intro = r === 'home' && S.intro != null; return `<main class="page${bar ? ' has-nag' : ''}">${intro ? introCards() : r === 'home' ? hintBox('nav', t('hintNav')) : ''}${body}</main>${bar}`; })()}
-      <nav class="bottom-nav">
+      <nav class="bottom-nav${isSiteAdmin() ? ' four' : ''}">
         ${tab('home', icoSun(), t('navToday'))}
         ${tab('group', icoPeople(), t('navGroups'))}
         ${tab('money', icoCoins(), t('navMyMoney'), pend || owes ? `<i class="badge tnum">${pend || '!'}</i>` : '')}
+        ${isSiteAdmin() ? tab('admin', icoShield(), t('navAdmin')) : ''}
       </nav>
       ${S.menuOpen ? avatarMenu() : ''}`;
   }
@@ -410,7 +411,6 @@
         <div class="menu-who"><span class="avatar">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</span><span><strong>${esc(S.profile.name)}</strong><small class="muted">${esc(S.group ? S.group.name : '')}</small></span></div>
         ${row('menuGo', 'profile', icoUser(), t('menuProfile'), t('menuProfileSub'))}
         ${isAdmin() ? row('menuGo', 'restaurants', icoMenu(), t('navRestaurants'), t('menuRestsSub')) : ''}
-        ${isSiteAdmin() ? row('menuGo', 'admin', icoShield(), t('navAdmin'), t('adminEntryHint')) : ''}
         ${row('menuHelp', '', icoHelp(), t('menuHelp'), '')}
         <div class="menu-foot"><button class="ghost small" data-act="lang">${esc(t('langSwitch'))}</button><button class="ghost small" data-act="menuClose">${esc(t('menuClose'))}</button></div>
       </aside>`;
@@ -656,7 +656,7 @@
       ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
       ${staleSection()}
       ${moneyLine()}
-      ${isSiteAdmin() ? `<button class="row-link admin-entry" data-act="nav" data-to="admin">${icoShield()}<span><strong>${esc(t('adminTitle'))}</strong><small class="muted">${esc(t('adminEntryHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}`;
+`;
   }
 
   /* ---- the "today" home: the group as a small heading, today's order in one focused card, old unfinished orders
