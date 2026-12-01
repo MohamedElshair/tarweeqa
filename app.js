@@ -1391,7 +1391,8 @@
     const by = s => keys.filter(k => personStatus(c, k) === s);
     const open = st === 'ordering';
     const exp = C.withShared(c).members || {};
-    const rows = keys.map(k => {
+    const flt = S.peopleFilter && by(S.peopleFilter).length ? S.peopleFilter : null;   // tap a count to see only those people
+    const rows = keys.filter(k => !flt || personStatus(c, k) === flt).map(k => {
       const p = ppl[k], s = personStatus(c, k), m = (c.members || {})[k];
       const its = (exp[k] && exp[k].items) || [];
       const cnt = m ? (m.items || []).reduce((a, it) => a + C.num(it.qty), 0) : 0;
@@ -1426,11 +1427,9 @@
 
     const late = [...by('none'), ...by('picking')].filter(k => k !== me());
     return `<section>
-      <div class="counts tnum">
-        <span class="chip chip-done">${esc(t('cntDone', { n: by('done').length }))}</span>
-        <span class="chip chip-picking">${esc(t('cntPicking', { n: by('picking').length }))}</span>
-        <span class="chip chip-none">${esc(t('cntNone', { n: by('none').length }))}</span>
-        <span class="chip chip-out">${esc(t('cntOut', { n: by('out').length }))}</span>
+      <div class="counts tnum" role="group" aria-label="${esc(t('pplFilter'))}">
+        ${flt ? `<button class="chip chip-all" data-act="peopleFilter" data-s="">${esc(t('pplAll', { n: keys.length }))}</button>` : ''}
+        ${[['done', 'cntDone'], ['picking', 'cntPicking'], ['none', 'cntNone'], ['out', 'cntOut']].map(([st2, key]) => `<button class="chip chip-${st2}${flt === st2 ? ' on' : ''}" data-act="peopleFilter" data-s="${st2}" aria-pressed="${flt === st2}"${by(st2).length ? '' : ' disabled'}>${esc(t(key, { n: by(st2).length }))}</button>`).join('')}
       </div>
       <ul class="people">${rows}</ul>
       ${host && open && late.length ? wa(waLink('', t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) })), t('remindGroup'), 'block') : ''}
@@ -3373,6 +3372,7 @@
     hintOk: el => { LS.set('tarweeqa.hint.' + el.dataset.k, 1); render(true); },
     introNext: () => { if (S.intro >= 2) { S.intro = null; LS.set('tarweeqa.introSeen', 1); } else S.intro += 1; render(true); },
     introSkip: () => { S.intro = null; LS.set('tarweeqa.introSeen', 1); render(true); },
+    peopleFilter: el => { const v = el.dataset.s || null; S.peopleFilter = S.peopleFilter === v ? null : v; render(true); },
     hostStep: el => { S.route.tab = el.dataset.tab; S.confirmKey = null; render(true); window.scrollTo(0, 0); },
     lang: () => setLang(S.lang === 'ar' ? 'en' : 'ar'),
     setLang: el => setLang(el.dataset.lang),
