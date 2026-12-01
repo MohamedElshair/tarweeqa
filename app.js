@@ -242,6 +242,19 @@
   let pressing = false, pressT = 0;   // set by the pointer listeners below
   // someone is in the phone's gallery/camera choosing a file: don't redraw (that would drop the upload button and the picture)
   let picking = 0;
+  // the intro cards turn with a swipe (right-to-left page in Arabic: the next card comes from the left)
+  { let sx = null, sy = 0;
+    document.addEventListener('touchstart', e => { const el = e.target.closest && e.target.closest('.intro'); sx = el ? e.touches[0].clientX : null; sy = el ? e.touches[0].clientY : 0; }, { passive: true });
+    document.addEventListener('touchend', e => {
+      if (sx == null || S.intro == null) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+      const fwd = (document.documentElement.dir === 'rtl') ? dx > 0 : dx < 0;
+      const n = S.intro + (fwd ? 1 : -1);
+      if (n < 0 || n > 2) return;
+      S.intro = n; render(true);
+    }, { passive: true });
+  }
   document.addEventListener('click', e => {
     const inp = e.target && e.target.closest && e.target.closest('input[type=file]'); if (!inp) return;
     picking = Date.now();
@@ -425,7 +438,7 @@
     return `<section class="intro" aria-live="polite">
       <div class="intro-ico" aria-hidden="true">${ico}</div>
       <h2>${esc(ti)}</h2><p>${esc(body)}</p>
-      <div class="intro-dots" aria-hidden="true">${cards.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="intro-dots">${cards.map((_, k) => `<button type="button" class="${k === i ? 'on' : ''}" data-act="introGo" data-i="${k}" aria-label="${k + 1}"></button>`).join('')}</div>
       <div class="btn-row"><button class="primary" data-act="introNext">${esc(i >= 2 ? t('introGo') : t('introNext'))}</button>${i < 2 ? `<button class="ghost small" data-act="introSkip">${esc(t('introSkip'))}</button>` : ''}</div>
     </section>`;
   }
@@ -3634,6 +3647,7 @@
     menuHelp: () => { S.intro = 0; go('home'); window.scrollTo(0, 0); },
     hintOk: el => { LS.set('tarweeqa.hint.' + el.dataset.k, 1); render(true); },
     introNext: () => { if (S.intro >= 2) { S.intro = null; LS.set('tarweeqa.introSeen', 1); } else S.intro += 1; render(true); },
+    introGo: el => { S.intro = Math.max(0, Math.min(2, +el.dataset.i || 0)); render(true); },
     introSkip: () => { S.intro = null; LS.set('tarweeqa.introSeen', 1); render(true); },
     peopleFilter: el => { const v = el.dataset.s || null; S.peopleFilter = S.peopleFilter === v ? null : v; render(true); },
     hostStep: el => { S.route.tab = el.dataset.tab; S.confirmKey = null; render(true); window.scrollTo(0, 0); },

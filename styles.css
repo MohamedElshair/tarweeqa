@@ -1322,3 +1322,7 @@ a.link { color: var(--accent); text-decoration: none; }
 .adv-fees > .panel { border: 0; padding: 0; background: none; box-shadow: none; }
 /* site admin: a fourth tab for the admin page */
 .bottom-nav.four { grid-template-columns: repeat(4, 1fr); }
+/* intro dots are buttons too (tap or swipe the card) */
+.intro { touch-action: pan-y; user-select: none; }
+.intro-dots button { width: 9px; height: 9px; border-radius: 50%; background: var(--line); border: 0; padding: 0; cursor: pointer; }
+.intro-dots button.on { background: var(--accent); width: 22px; border-radius: 99px; }
