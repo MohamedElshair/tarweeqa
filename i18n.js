@@ -1,6 +1,11 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    todayTitle: 'طلب النهارده', noTodayHost: 'مفيش طلب النهارده لسه — ابدأه بضغطة:', noTodayMember: 'مفيش طلب جماعي النهارده لسه.',
+    fcDoneOf: '{d} من {n} خلصوا طلبهم', fcWaiting: 'الوقت خلص — مستني {n} يخلصوا', fcNeedReceipt: 'اتطلب — فاضل ترفع الإيصال', fcUnpaid: '{n} لسه ما دفعوش',
+    staleTitle: '{n} طلبات قديمة محتاجة تتقفل', staleHint: 'طلبات قفل وقتها ومحدش كمّلها. لو اتطلبت فعلاً اضغط «اتطلبت» عشان تكمّل الحساب، ولو ما اتطلبتش اضغط «إلغاء».',
+    staleN: '{n} طلبوا', staleOrdered: 'اتطلبت', staleCancel: 'إلغاء', staleCancelSure: 'متأكد؟ إلغاء', staleOrderedDone: 'طلب {r} اتسجّل إنه اتطلب — ارفع الإيصال', staleCancelled: 'طلب {r} اتلغى',
+    mlOwed: 'ليك عند الناس {a}', mlWaiting: '{n} مستنيين يدفعوا', mlYouOwe: 'عليك {a}', mlCredit: 'في محفظتك {a}', mlConfirm: '{n} مستني تأكيدك',
     moveItem: 'انقل الصنف لحد تاني', moveItemTo: 'نقل «{item}» إلى:', moveQty: 'كام واحد', moveItemBtn: 'انقل', moveItemDone: '«{item}» اتنقل من {a} لـ {b} — الحساب اتظبط',
     moveItemInvNote: 'الفواتير هتتعدّل لوحدها. لو كنت بعتها، ابعتها تاني للاتنين من «الحساب».',
     waitInviteOrOwn: 'لسه مش في أي طلب جماعي. افتح رابط الدعوة لو حد بعتهولك — أو ابدأ طلبك الجماعي إنت واطلب لزمايلك:',
@@ -388,6 +393,11 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    todayTitle: "Today's order", noTodayHost: 'No order today yet — start it in one tap:', noTodayMember: 'No group order today yet.',
+    fcDoneOf: '{d} of {n} done', fcWaiting: "Time's up — waiting for {n}", fcNeedReceipt: 'Ordered — add the receipt', fcUnpaid: "{n} haven't paid yet",
+    staleTitle: '{n} old orders need closing', staleHint: 'Orders whose time ran out and nobody finished. If one was really placed, tap "Ordered" to carry on with the bill; if not, tap "Cancel".',
+    staleN: '{n} ordered', staleOrdered: 'Ordered', staleCancel: 'Cancel', staleCancelSure: 'Sure? Cancel', staleOrderedDone: '{r} marked as ordered — add the receipt', staleCancelled: '{r} order cancelled',
+    mlOwed: 'Owed to you {a}', mlWaiting: '{n} yet to pay', mlYouOwe: 'You owe {a}', mlCredit: 'Your wallet {a}', mlConfirm: '{n} to confirm',
     moveItem: 'Move this item to someone else', moveItemTo: 'Move "{item}" to:', moveQty: 'How many', moveItemBtn: 'Move', moveItemDone: '"{item}" moved from {a} to {b} — bills updated',
     moveItemInvNote: 'Invoices update by themselves. If you already sent them, send them again to both from "Bill".',
     waitInviteOrOwn: "You're not in a group order yet. Open the invite link if someone sent you one — or start your own group order and order for your colleagues:",

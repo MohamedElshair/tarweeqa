@@ -1262,3 +1262,50 @@ a.link { color: var(--accent); text-decoration: none; }
 .mv-row select { flex: 1; min-width: 140px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font: inherit; }
 .mv-qty { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; }
 .mv-qty input { width: 4em; padding: 6px; border-radius: 8px; border: 1px solid var(--line); }
+
+/* ===== today home ===== */
+/* the group as a small heading (other groups as chips) */
+.g-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; margin: -4px 0 10px; scrollbar-width: none; }
+.g-strip::-webkit-scrollbar { display: none; }
+.g-strip button { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card, #fff); color: var(--fg); font: inherit; font-size: .92rem; cursor: pointer; white-space: nowrap; }
+.g-strip .g-cur { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.g-strip .g-other { color: var(--muted); }
+/* today's order: one focused card */
+.focus-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 20px; background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(60, 30, 10, .06); }
+.focus-card.live { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.fc-head { display: flex; align-items: center; gap: 12px; }
+.fc-head .rlogo { width: 48px; height: 48px; }
+.fc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fc-main strong { font-size: 1.3rem; line-height: 1.2; }
+.fc-clock { display: flex; flex-direction: column; align-items: center; padding: 6px 0 2px; }
+.fc-clock b { font-size: 2.4rem; font-weight: 800; line-height: 1.05; direction: ltr; }
+.fc-clock b.soon { color: var(--danger, #C0392B); }
+.fc-clock span { color: var(--muted); font-size: .84rem; }
+.fc-status { margin: 0; text-align: center; font-weight: 700; }
+.fc-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; counter-reset: s; }
+.fc-steps li { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .76rem; color: var(--muted); text-align: center; position: relative; }
+.fc-steps li i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: .82rem; background: var(--surface-2, #f1e9df); color: var(--muted); }
+.fc-steps li.done i { background: #1E8E4E; color: #fff; }
+.fc-steps li.now i { background: var(--accent); color: var(--accent-ink, #fff); box-shadow: 0 0 0 4px var(--accent-soft); }
+.fc-steps li.now span { color: var(--fg); font-weight: 700; }
+.fc-steps li:not(:last-child)::after { content: ''; position: absolute; top: 13px; inset-inline-start: calc(50% + 16px); width: calc(100% - 32px + 6px); height: 2px; background: var(--line); }
+.fc-steps li.done:not(:last-child)::after { background: #1E8E4E; }
+.focus-card .primary.block, .focus-card .go-green { padding: 15px; font-size: 1.05rem; }
+.focus-card .go-green { font-size: 1.1rem; }
+/* no order today */
+.no-today { display: flex; flex-direction: column; gap: 6px; }
+.empty-today { text-align: center; color: var(--muted); padding: 18px 10px; border: 1px dashed var(--line); border-radius: 16px; }
+/* old unfinished orders, folded */
+.stale-box { margin: 14px 0; padding: 10px 14px; border-radius: 14px; background: var(--sun-soft, #FFF4D6); border: 1px solid color-mix(in srgb, var(--sun, #F2B632) 60%, transparent); }
+.stale-box summary { cursor: pointer; font-weight: 700; font-size: .92rem; }
+.stale-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.stale-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--card, #fff); }
+.stale-open { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.stale-open span { display: flex; flex-direction: column; }
+/* the money in one line */
+.money-line { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 14px 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card, #fff); color: var(--fg); font: inherit; font-size: .92rem; font-weight: 600; text-align: start; cursor: pointer; }
+.money-line i { font-style: normal; color: var(--muted); }
+.money-line .chev { margin-inline-start: auto; }
+.money-line .warn-txt { color: var(--danger, #C0392B); }
+.money-line .ok-txt { color: #1E8E4E; }
+.money-line .sun-txt { color: #B45309; }
