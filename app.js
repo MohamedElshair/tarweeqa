@@ -602,7 +602,16 @@
     if (!isLocal() && !isSiteAdmin()) return `<main class="page welcome">
       <div class="welcome-mark">${logoSvg()}</div>
       <h1>${esc(t('hello'))} ${esc(S.profile.name)}</h1>
-      <p class="lead">${esc(t('waitInvite'))}</p>
+      <p class="lead">${esc(t('waitInviteOrOwn'))}</p>
+      <section class="panel own-group">
+        <p class="label">➕ ${esc(t('ownGroupTitle'))}</p>
+        <p class="muted small-text">${esc(t('ownGroupHint'))}</p>
+        <form class="form" data-submit="createGroup" novalidate>
+          <label class="field"><span>${esc(t('groupName'))}</span><input id="g-own0" name="name" placeholder="${esc(t('groupNamePh'))}"></label>
+          <label class="check"><input type="checkbox" name="iorder" checked> ${esc(t('iOrderLbl'))}</label>
+          <button class="primary block" type="submit">${plusIcon()} ${esc(t('createGroup'))}</button>
+        </form>
+      </section>
       ${S.groups.length ? `<section class="panel"><p class="label">${esc(t('myGroups'))}</p>${S.groups.map(g => `<button class="row-link" data-act="switchGroup" data-id="${esc(g.id)}"><span><strong>${esc(g.name)}</strong></span><span class="chev">›</span></button>`).join('')}</section>` : ''}
       <div class="btn-row center"><button class="secondary small" data-act="openHistory">${esc(t('myOrders'))}</button><button class="ghost small" data-act="logout">${esc(t('logout'))}</button></div>
     </main>`;
@@ -2373,6 +2382,27 @@
   if (PL) PL.onAuthFail = () => { S.pl = null; toast(t('mapsErr'), 'warn'); render(true); };
 
   /* ---------- restaurants ---------- */
+  /* restaurants already on Tarweeqa: copy one into this group (its menu and prices; what you change stays yours) */
+  async function loadCatalog() {
+    if (!S.store.catalogList || (S.cat && (S.cat.busy || Date.now() - (S.cat.at || 0) < 60000))) return;
+    S.cat = Object.assign({}, S.cat, { busy: true });
+    try { S.cat = { list: (await S.store.catalogList()) || [], at: Date.now() }; } catch (e) { console.warn(e); S.cat = { list: [], at: Date.now() }; }
+    scheduleRender();
+  }
+  function catalogPanel(mine) {
+    if (!S.store.catalogList) return '';
+    loadCatalog();
+    const have = new Set(mine.map(r => C.nameKey ? C.nameKey(r.name) : r.name.replace(/\s+/g, '')));
+    const list = ((S.cat && S.cat.list) || []).filter(x => !have.has(x.key));
+    if (!list.length) return '';
+    return `<details class="panel cat-pick set-det" data-set="catpick"${mine.length ? '' : ' open'}>
+      <summary>🍽️ ${esc(t('catPickTitle', { n: list.length }))}</summary>
+      <p class="muted small-text">${esc(t('catPickHint'))}</p>
+      <ul class="cat-list">${list.map(x => `<li><span><strong>${esc(x.name)}</strong><small class="muted">${esc(t('itemsCount', { n: x.items }))}</small></span>
+        <button class="secondary small" data-act="addFromCatalog" data-key="${esc(x.key)}">${plusIcon()} ${esc(t('catPickAdd'))}</button></li>`).join('')}</ul>
+    </details>`;
+  }
+
   function viewRestaurants() {
     const q = S.restQuery.trim().toLowerCase();
     const list = S.restaurants.slice().sort((a, b) => (b.lastOrderedAt || 0) - (a.lastOrderedAt || 0) || a.name.localeCompare(b.name));
@@ -2380,6 +2410,7 @@
       <p class="muted small-text">${esc(t('restLibHint'))}</p>
       ${deliveryPanel()}
       ${list.length > 5 ? `<input type="search" id="rest-search2" data-input="restSearch" placeholder="${esc(t('searchRest'))}" value="${esc(S.restQuery)}">` : ''}
+      ${catalogPanel(list)}
       ${list.length ? `<ul class="rest-list">${list.map(r => `<li class="pick-wrap" data-name="${esc(r.name.toLowerCase())}"${q && !r.name.toLowerCase().includes(q) ? ' hidden' : ''}><button class="row-link" data-act="editRestaurant" data-id="${esc(r.id)}">
         ${restLogo(r, r.name)}<span class="rl-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))} · ${esc(t('lastOrdered'))}: ${esc(fmtAgo(r.lastOrderedAt))}</small></span><span class="rl-side">${distChip(r)}<span class="chev" aria-hidden="true">›</span></span></button></li>`).join('')}</ul>`
         : `<p class="empty">${esc(t('noRestaurants'))}</p>`}`;
@@ -5701,6 +5732,13 @@
     finally { starting = false; }
   }
   Object.assign(actions, {
+    addFromCatalog: async el => {
+      const key = el.dataset.key; if (!key || !S.store.addFromCatalog) return;
+      el.disabled = true;
+      const id = await guard(S.store.addFromCatalog(S.gid, key));
+      if (id) { const x = ((S.cat && S.cat.list) || []).find(y => y.key === key); toast(t('catPickDone', { r: x ? x.name : '' })); }
+      el.disabled = false;
+    },
     cartPersonOrder: el => { const f = el.closest('form'); if (!f) return; f.dataset.then = 'order'; f.requestSubmit(); },
     countRemind: el => {
       const c = cartById(el.dataset.id), k = el.dataset.key; if (!c || !k || !isHost(c)) return;

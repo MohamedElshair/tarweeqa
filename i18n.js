@@ -1,6 +1,8 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    waitInviteOrOwn: 'لسه مش في أي طلب جماعي. افتح رابط الدعوة لو حد بعتهولك — أو ابدأ طلبك الجماعي إنت واطلب لزمايلك:',
+    catPickTitle: 'مطاعم موجودة على ترويقة ({n})', catPickHint: 'ضيف مطعم بمنيوه وأسعاره بضغطة. اللي تغيّره فيه بيفضل عندك إنت بس.', catPickAdd: 'ضيفه', catPickDone: 'اتضاف {r} لمطاعمك',
     navToday: 'النهارده', navGroups: 'الطلب الجماعي', navMyMoney: 'فلوسي',
     appMenuTitle: 'القائمة', menuProfile: 'بياناتي', menuProfileSub: 'الصورة، طرق الدفع، المظهر، طلباتي وفواتيري', menuRestsSub: 'المنيو والأسعار ونقطة التوصيل', menuHelp: 'إزاي ترويقة بتشتغل؟', menuClose: 'اقفل',
     hintGot: 'تمام', hintNav: 'تحت: «النهارده» فيها طلب النهارده، «الطلب الجماعي» فيها ناسك وطلباتكم، و«فلوسي» فيها حسابك. صورتك فوق فيها باقي الحاجات.',
@@ -384,6 +386,8 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    waitInviteOrOwn: "You're not in a group order yet. Open the invite link if someone sent you one — or start your own group order and order for your colleagues:",
+    catPickTitle: 'Restaurants already on Tarweeqa ({n})', catPickHint: 'Add a restaurant with its menu and prices in one tap. What you change stays yours only.', catPickAdd: 'Add', catPickDone: '{r} added to your restaurants',
     navToday: 'Today', navGroups: 'Group order', navMyMoney: 'My money',
     appMenuTitle: 'Menu', menuProfile: 'My details', menuProfileSub: 'Photo, payment details, appearance, my orders & invoices', menuRestsSub: 'Menus, prices and delivery point', menuHelp: 'How Tarweeqa works', menuClose: 'Close',
     hintGot: 'Got it', hintNav: "Below: 'Today' has today's order, 'Group order' your people and orders, 'My money' your balance. Your photo at the top has everything else.",
