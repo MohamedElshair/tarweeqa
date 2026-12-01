@@ -1092,6 +1092,20 @@
     </div>`;
   }
 
+  /* an item went to the wrong person: move it (with its price and choices) to whoever it really belongs to */
+  function moveItemPicker(c, k, idx) {
+    const ppl = people(c), it = (((c.members || {})[k] || {}).items || [])[idx]; if (!it) return '';
+    const others = Object.keys(ppl).filter(x => x !== k && ((c.members || {})[x] || {}).status !== 'out');
+    return `<li class="mv-pick"><span class="label">⇄ ${esc(t('moveItemTo', { item: it.name }))}</span>
+      <div class="mv-row">
+        <select id="mv-to">${others.map(x => `<option value="${esc(x)}">${esc(ppl[x].name)}</option>`).join('')}</select>
+        ${C.num(it.qty) > 1 ? `<label class="mv-qty">${esc(t('moveQty'))} <input id="mv-n" class="tnum" type="number" min="1" max="${C.num(it.qty)}" value="1" inputmode="numeric"></label>` : ''}
+      </div>
+      <div class="btn-row tight"><button class="primary small" data-act="moveItemGo">${esc(t('moveItemBtn'))}</button><button class="ghost small" data-act="moveItemCancel">${esc(t('cancel'))}</button></div>
+      ${Object.keys(c.invoices || {}).length ? `<small class="muted">${esc(t('moveItemInvNote'))}</small>` : ''}
+    </li>`;
+  }
+
   function inviteText(c, st) {
     if (st === 'voting') {
       const names = (c.candidates || []).map(id => (c.candidateInfo[id] || {}).name).join(comma());
@@ -1465,7 +1479,8 @@
 </span>
         <span class="p-side">${personChip(s)}${actions}</span>
           ${payerUi}
-          ${its.length ? `<ul class="p-items">${its.map((it, idx) => `<li><span>${host && !billed(c) && !it.shared && m && (m.items || [])[idx] ? (() => { const ck = 'rmi_' + k + '_' + idx; return `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name: p.name }))}">${S.confirmKey === ck ? esc(t('rmItemSure')) : '✕'}</button> `; })() : ''}${it.shared ? '🤝 ' : ''}${C.num(it.qty) > 1 || !it.shared ? `<b class="tnum">${esc(String(it.qty))}×</b> ` : ''}${esc(it.name)}${C.itemNote(it) ? ` <em>(${esc(C.itemNote(it))})</em>` : ''}${it.shared ? ` <small class="muted">÷${it.sharedN}</small>` : ''}</span><span class="tnum">${it.price ? esc(C.fmtMoney(C.round2(C.num(it.price) * C.num(it.qty)))) : '?'}</span></li>`).join('')}</ul>` : ''}
+          ${its.length ? `<ul class="p-items">${its.map((it, idx) => `<li><span>${host && !billed(c) && !it.shared && m && (m.items || [])[idx] ? (() => { const ck = 'rmi_' + k + '_' + idx; return `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name: p.name }))}">${S.confirmKey === ck ? esc(t('rmItemSure')) : '✕'}</button> `; })() : ''}${it.shared ? '🤝 ' : ''}${C.num(it.qty) > 1 || !it.shared ? `<b class="tnum">${esc(String(it.qty))}×</b> ` : ''}${esc(it.name)}${C.itemNote(it) ? ` <em>(${esc(C.itemNote(it))})</em>` : ''}${it.shared ? ` <small class="muted">÷${it.sharedN}</small>` : ''}</span><span class="p-item-side"><span class="tnum">${it.price ? esc(C.fmtMoney(C.round2(C.num(it.price) * C.num(it.qty)))) : '?'}</span>${host && st !== 'settled' && !it.shared && m && (m.items || [])[idx] ? `<button class="mv-btn" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${idx}" title="${esc(t('moveItem'))}" aria-label="${esc(t('moveItem'))}">⇄</button>` : ''}</span></li>
+            ${S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === idx ? moveItemPicker(c, k, idx) : ''}`).join('')}</ul>` : ''}
       </li>`;
     }).join('');
 
@@ -3892,6 +3907,26 @@
       const c = curCart(); if (!c || !isHost(c)) return;
       if (await undoReceipt(c, true)) { toast(t('rcEditing')); setTimeout(() => { const el = document.querySelector('.panel.receipt'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 150); }
     },
+    moveItemOpen: el => { const c = curCart(); if (!c || !isHost(c)) return; S.moveItem = { cid: c.id, k: el.dataset.key, idx: Number(el.dataset.idx) }; render(true); },
+    moveItemCancel: () => { S.moveItem = null; render(true); },
+    moveItemGo: async () => {
+      const c = curCart(), M = S.moveItem; if (!c || !M || !isHost(c) || stageOf(c) === 'settled') return;
+      const to = (document.getElementById('mv-to') || {}).value; if (!to || to === M.k) return;
+      const from = JSON.parse(JSON.stringify((c.members || {})[M.k] || {}));
+      const it = (from.items || [])[M.idx]; if (!it) { S.moveItem = null; return render(true); }
+      const n = Math.max(1, Math.min(C.num(it.qty), Number((document.getElementById('mv-n') || {}).value) || C.num(it.qty)));
+      const ppl = people(c);
+      const dest = JSON.parse(JSON.stringify((c.members || {})[to] || { name: (ppl[to] || {}).name || '', phone: (ppl[to] || {}).phone || '', guest: !!(ppl[to] || {}).guest, status: 'in', items: [], done: true }));
+      const moved = Object.assign({}, it, { id: rid(8), qty: n, movedFrom: M.k, movedAt: Date.now() });
+      if (n >= C.num(it.qty)) from.items.splice(M.idx, 1); else from.items[M.idx] = Object.assign({}, it, { qty: C.num(it.qty) - n });
+      dest.items = (dest.items || []).concat(moved); dest.status = 'in'; if (dest.done === undefined) dest.done = true;
+      from.at = dest.at = Date.now();
+      S.moveItem = null;
+      // one change for both people, so the bill never shows the item twice or nowhere; works after the order is placed too
+      if (await guardOk(S.store.patchCart(S.gid, c.id, { ['members.' + M.k]: from, ['members.' + to]: dest }))) {
+        toast(t('moveItemDone', { item: it.name, a: from.name || (ppl[M.k] || {}).name || '', b: dest.name || (ppl[to] || {}).name || '' }));
+      }
+    },
     rmItem: el => {
       const c = curCart(); if (!c || billed(c) || !isHost(c)) return;
       const k = el.dataset.key, idx = Number(el.dataset.idx), ck = 'rmi_' + k + '_' + idx;
@@ -4957,7 +4992,8 @@
       const pay = (c.payments || {})[r.key];
       if (pay && pay.status === 'confirmed') return false;   // money already received on it: leave the record as it was
       const net = r.isHost ? r.total : Math.max(0, r.net);
-      return Math.abs(C.num(one.net) - net) > 0.009 || Math.abs(C.num(one.prev) - (r.isHost ? 0 : r.prev)) > 0.009;
+      const itemsSig = x => (x || []).map(i => (i.name || '') + '|' + C.num(i.qty) + '|' + C.num(i.unit !== undefined ? i.unit : i.price)).sort().join(';');
+      return Math.abs(C.num(one.net) - net) > 0.009 || Math.abs(C.num(one.prev) - (r.isHost ? 0 : r.prev)) > 0.009 || itemsSig(one.items) !== itemsSig(r.items);
     });
     const sig = c.id + ':' + stale.map(r => r.key + '=' + r.net).join(',');
     if (!stale.length || sig === _invFix) return;
@@ -4971,6 +5007,7 @@
       p['invoices.' + r.key + '.exact'] = r.exact;
       p['invoices.' + r.key + '.lines'] = r.lines.map(l => Object.assign({ label: l.label, value: l.value, kind: l.kind }, l.items ? { items: l.items } : {}));
       p['invoices.' + r.key + '.prevItems'] = !r.isHost && Math.abs(r.prev) > 0.009 ? prevItemsFor(c, r.key) : [];
+      p['invoices.' + r.key + '.items'] = r.items.map(it => ({ name: it.name, qty: C.num(it.qty), unit: C.num(it.price), total: C.round2(C.num(it.price) * C.num(it.qty)), note: C.itemNote(it), askedFor: it.askedFor || '' }));
       p['invoices.' + r.key + '.updatedAt'] = Date.now();
       if (!one.no) delete p['invoices.' + r.key + '.prev'];
     }
