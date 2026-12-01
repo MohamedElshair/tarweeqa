@@ -1239,3 +1239,8 @@ a.link { color: var(--accent); text-decoration: none; }
 .person > .p-main { flex: 1 1 0; }
 .person > .p-main strong { overflow-wrap: anywhere; }
 .person > .p-side { flex: 1 1 100%; justify-content: flex-start; padding-inline-start: 46px; }
+/* the people counts are filters: tap one to see only those people */
+.counts button.chip { cursor: pointer; border: 1.5px solid transparent; font: inherit; font-size: .82rem; font-weight: 700; }
+.counts button.chip:disabled { opacity: .45; cursor: default; }
+.counts button.chip.on { border-color: currentColor; box-shadow: 0 0 0 2px var(--surface) inset; }
+.counts .chip-all { background: var(--fg); color: var(--bg); }
