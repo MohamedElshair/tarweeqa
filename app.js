@@ -267,6 +267,10 @@
       if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.clientWidth) / 2; }
     // a question waiting for the person (same order as last time? / old balance): bring it into view on opening the order
     if (S.route.name === 'cart') { const rc = cartById(S.route.id); if (rc && !rc.ext && isHost(rc)) setTimeout(() => refreshStaleInvoices(cartById(S.route.id)), 400); }
+    // the order follows the restaurant's current charges until it's billed (an order opened before a change catches up here)
+    if (S.route.name === 'cart') { const rc = cartById(S.route.id), rr = rc && S.restaurants.find(x => x.id === rc.restaurantId);
+      if (rc && rr && isHost(rc) && !billed(rc) && stageOf(rc) !== 'settled') { const ne = snapshotOf(rr, rc.source).estimate, sk = rc.id + JSON.stringify(ne);
+        if (!sameFees(ne, rc.estimate) && S.feeSync !== sk) { S.feeSync = sk; applyRestFees(rc, rr); } } }
     if (S.route.name === 'cart' && S.askScroll && document.querySelector('.repeat-ask, .debt-ask')) {
       S.askScroll = false;
       setTimeout(() => { const a = document.querySelector('.repeat-ask, .debt-ask'); if (a) a.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
@@ -3216,6 +3220,31 @@
     if (s.kind === 'direct') return s.name || t('srcDirect');
     return s.name || t('srcOther');
   }
+  const sameFees = (a, b) => { a = a || {}; b = b || {}; return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => Math.abs(C.num(a[k]) - C.num(b[k])) < 0.0001); };
+  // new charges on the restaurant → the order's estimate, and its bill lines that still hold the old estimate's amount
+  // (a line the host typed from the receipt keeps the receipt's amount)
+  function applyRestFees(c, r) {
+    const snap = snapshotOf(r, c.source);
+    const was = chargesFromEstimate(c), now = chargesFromEstimate(Object.assign({}, c, { estimate: snap.estimate }));
+    const p = { estimate: snap.estimate, srcList: snap.srcList };
+    if (snap.tqFee) p.tqFee = snap.tqFee;
+    if ((c.charges || []).length || !isOpenStage(stageOf(c))) {
+      const amt = (list, kind) => { const x = list.find(y => y.kind === kind); return x ? x.amount : 0; };
+      let list = clone(c.charges || []), changed = false;
+      for (const kind of ['delivery', 'service', 'tax', 'tip']) {
+        const i = list.findIndex(x => x.kind === kind), cur = i >= 0 ? C.num(list[i].amount) : 0;
+        if (Math.abs(cur - amt(was, kind)) > 0.009 || Math.abs(cur - amt(now, kind)) < 0.009) continue;   // typed by hand, or already right
+        changed = true;
+        const nv = amt(now, kind);
+        if (i >= 0 && nv > 0) list[i] = Object.assign({}, list[i], { amount: nv });
+        else if (i >= 0) list.splice(i, 1);
+        else list.push(now.find(x => x.kind === kind));
+      }
+      if (changed) p.charges = list;
+    }
+    if (sameFees(p.estimate, c.estimate) && !p.charges) return;
+    guard(S.store.patchCart(S.gid, c.id, p));
+  }
   function chargesFromEstimate(c) {
     const e = c.estimate || {};
     const food = C.aggregate(c).total;
@@ -3518,6 +3547,8 @@
       const saved = Object.assign({}, out, { id });
       const open = S.carts.filter(c => c.restaurantId === id && isOpenStage(stageOf(c)) && isHost(c));
       for (const c of open) { const snap = snapshotOf(saved, c.source); guard(S.store.patchCart(S.gid, c.id, { menu: snap.menu, menuAll: snap.menuAll, srcList: snap.srcList, srcDef: snap.srcDef, source: snap.source, optGroups: snap.optGroups })); }
+      // the restaurant's charges (delivery, service, tax…) reach every order of it that isn't billed yet
+      for (const c of S.carts.filter(x => x.restaurantId === id && isHost(x) && !billed(x) && stageOf(x) !== 'settled')) applyRestFees(c, saved);
       if (S.route.from === 'newOrder') { toast(open.length ? t('savedOpenToo') : t('saved')); if (!S.sel.includes(id)) S.sel.push(id); return go('newOrder'); }
       if (open.length) toast(t('savedOpenToo'));
       // stay on the restaurant: there is usually more to edit. The button says "Saved", then goes away until the next change.
@@ -4438,6 +4469,8 @@
       }
       p.sources = srcs; p.defaultSource = rdef;
       await guard(S.store.patchRestaurant(S.gid, r.id, p));
+      { const r2 = Object.assign({}, r, p); for (const oc of S.carts.filter(x => x.restaurantId === r.id && x.id !== c.id && isHost(x) && !billed(x) && stageOf(x) !== 'settled')) applyRestFees(oc, r2);
+        const cs = snapshotOf(r2, c.source); guard(S.store.patchCart(S.gid, c.id, { estimate: cs.estimate, srcList: cs.srcList })); }
       loadHistory(r.name, true); loadReceipts(r.name);
       if (res.older) toast(t('rcOlderN', { n: res.older }));
       if (res.unknown) toast(t('rcUnknownN', { n: res.unknown }));
