@@ -411,8 +411,8 @@
       <aside class="menu-sheet${S.menuAnim ? ' anim' : ''}" role="dialog" aria-label="${esc(t('appMenuTitle'))}">
         <div class="menu-who"><span class="avatar">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</span><span><strong>${esc(S.profile.name)}</strong><small class="muted">${esc(S.group ? S.group.name : '')}</small></span></div>
         ${row('menuGo', 'profile', icoUser(), t('menuProfile'), t('menuProfileSub'))}
-        ${isAdmin() ? row('menuGo', 'restaurants', icoMenu(), t('navRestaurants'), t('menuRestsSub')) : ''}
-        ${row('menuHelp', '', icoHelp(), t('menuHelp'), '')}
+        ${isAdmin() && !isSiteAdmin() ? row('menuGo', 'restaurants', icoMenu(), t('navRestaurants'), t('menuRestsSub')) : ''}
+        ${row('menuHelp', '', icoHelp(), t('menuHelp'), t('menuHelpSub'))}
         <div class="menu-foot"><button class="ghost small" data-act="lang">${esc(t('langSwitch'))}</button><button class="ghost small" data-act="menuClose">${esc(t('menuClose'))}</button></div>
       </aside>`;
   }
@@ -3631,7 +3631,7 @@
     menuOpen: () => { S.menuOpen = !S.menuOpen; S.menuAnim = S.menuOpen; render(true); },
     menuClose: () => { S.menuOpen = false; render(true); },
     menuGo: el => { S.menuOpen = false; go(el.dataset.to); },
-    menuHelp: () => { S.menuOpen = false; S.intro = 0; render(true); window.scrollTo(0, 0); },
+    menuHelp: () => { S.intro = 0; go('home'); window.scrollTo(0, 0); },
     hintOk: el => { LS.set('tarweeqa.hint.' + el.dataset.k, 1); render(true); },
     introNext: () => { if (S.intro >= 2) { S.intro = null; LS.set('tarweeqa.introSeen', 1); } else S.intro += 1; render(true); },
     introSkip: () => { S.intro = null; LS.set('tarweeqa.introSeen', 1); render(true); },
