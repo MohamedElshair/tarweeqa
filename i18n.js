@@ -1,6 +1,8 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    moveItem: 'انقل الصنف لحد تاني', moveItemTo: 'نقل «{item}» إلى:', moveQty: 'كام واحد', moveItemBtn: 'انقل', moveItemDone: '«{item}» اتنقل من {a} لـ {b} — الحساب اتظبط',
+    moveItemInvNote: 'الفواتير هتتعدّل لوحدها. لو كنت بعتها، ابعتها تاني للاتنين من «الحساب».',
     waitInviteOrOwn: 'لسه مش في أي طلب جماعي. افتح رابط الدعوة لو حد بعتهولك — أو ابدأ طلبك الجماعي إنت واطلب لزمايلك:',
     catPickTitle: 'مطاعم موجودة على ترويقة ({n})', catPickHint: 'ضيف مطعم بمنيوه وأسعاره بضغطة. اللي تغيّره فيه بيفضل عندك إنت بس.', catPickAdd: 'ضيفه', catPickDone: 'اتضاف {r} لمطاعمك',
     navToday: 'النهارده', navGroups: 'الطلب الجماعي', navMyMoney: 'فلوسي',
@@ -386,6 +388,8 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    moveItem: 'Move this item to someone else', moveItemTo: 'Move "{item}" to:', moveQty: 'How many', moveItemBtn: 'Move', moveItemDone: '"{item}" moved from {a} to {b} — bills updated',
+    moveItemInvNote: 'Invoices update by themselves. If you already sent them, send them again to both from "Bill".',
     waitInviteOrOwn: "You're not in a group order yet. Open the invite link if someone sent you one — or start your own group order and order for your colleagues:",
     catPickTitle: 'Restaurants already on Tarweeqa ({n})', catPickHint: 'Add a restaurant with its menu and prices in one tap. What you change stays yours only.', catPickAdd: 'Add', catPickDone: '{r} added to your restaurants',
     navToday: 'Today', navGroups: 'Group order', navMyMoney: 'My money',
