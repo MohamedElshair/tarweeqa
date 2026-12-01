@@ -269,7 +269,7 @@
     if (S.route.name === 'cart') { const rc = cartById(S.route.id); if (rc && !rc.ext && isHost(rc)) setTimeout(() => refreshStaleInvoices(cartById(S.route.id)), 400); }
     // the order follows the restaurant's current charges until it's billed (an order opened before a change catches up here)
     if (S.route.name === 'cart') { const rc = cartById(S.route.id), rr = rc && S.restaurants.find(x => x.id === rc.restaurantId);
-      if (rc && rr && isHost(rc) && !billed(rc) && stageOf(rc) !== 'settled') { const ne = snapshotOf(rr, rc.source).estimate, sk = rc.id + JSON.stringify(ne);
+      if (rc && rr && isHost(rc) && feesOpen(rc)) { const ne = snapshotOf(rr, rc.source).estimate, sk = rc.id + JSON.stringify(ne);
         if (!sameFees(ne, rc.estimate) && S.feeSync !== sk) { S.feeSync = sk; applyRestFees(rc, rr); } } }
     if (S.route.name === 'cart' && S.askScroll && document.querySelector('.repeat-ask, .debt-ask')) {
       S.askScroll = false;
@@ -1002,6 +1002,8 @@
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
   // an order that has been billed (invoices out, a receipt saved, or money paid) is a record now: view only, no reopening
   const billed = c => !!c && (stageOf(c) === 'settled' || (stageOf(c) === 'ordered' && (srcLocked(c) || Object.keys(c.invoices || {}).length > 0)));
+  // charges can still follow the restaurant: nobody got an invoice or paid yet (a saved receipt alone doesn't stop it)
+  const feesOpen = c => !!c && stageOf(c) !== 'settled' && !Object.keys(c.invoices || {}).length && !Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
   const srcLocked = c => !!c.receiptAt || Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
   function sourceBar(c, st, host) {
     const I = srcInfo(c);
@@ -3554,7 +3556,7 @@
       const open = S.carts.filter(c => c.restaurantId === id && isOpenStage(stageOf(c)) && isHost(c));
       for (const c of open) { const snap = snapshotOf(saved, c.source); guard(S.store.patchCart(S.gid, c.id, { menu: snap.menu, menuAll: snap.menuAll, srcList: snap.srcList, srcDef: snap.srcDef, source: snap.source, optGroups: snap.optGroups })); }
       // the restaurant's charges (delivery, service, tax…) reach every order of it that isn't billed yet
-      for (const c of S.carts.filter(x => x.restaurantId === id && isHost(x) && !billed(x) && stageOf(x) !== 'settled')) applyRestFees(c, saved);
+      for (const c of S.carts.filter(x => x.restaurantId === id && isHost(x) && feesOpen(x))) applyRestFees(c, saved);
       if (S.route.from === 'newOrder') { toast(open.length ? t('savedOpenToo') : t('saved')); if (!S.sel.includes(id)) S.sel.push(id); return go('newOrder'); }
       if (open.length) toast(t('savedOpenToo'));
       // stay on the restaurant: there is usually more to edit. The button says "Saved", then goes away until the next change.
@@ -4475,7 +4477,7 @@
       }
       p.sources = srcs; p.defaultSource = rdef;
       await guard(S.store.patchRestaurant(S.gid, r.id, p));
-      { const r2 = Object.assign({}, r, p); for (const oc of S.carts.filter(x => x.restaurantId === r.id && x.id !== c.id && isHost(x) && !billed(x) && stageOf(x) !== 'settled')) applyRestFees(oc, r2);
+      { const r2 = Object.assign({}, r, p); for (const oc of S.carts.filter(x => x.restaurantId === r.id && x.id !== c.id && isHost(x) && feesOpen(x))) applyRestFees(oc, r2);
         const cs = snapshotOf(r2, c.source); guard(S.store.patchCart(S.gid, c.id, { estimate: cs.estimate, srcList: cs.srcList })); }
       loadHistory(r.name, true); loadReceipts(r.name);
       if (res.older) toast(t('rcOlderN', { n: res.older }));
