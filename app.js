@@ -605,8 +605,8 @@
       <section class="hello">
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
       </section>
-      ${todayCards()}
       ${groupFolders()}
+      ${todayCards()}
       ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
       ${collectNag()}
       ${isSiteAdmin() ? `<button class="row-link admin-entry" data-act="nav" data-to="admin">${icoShield()}<span><strong>${esc(t('adminTitle'))}</strong><small class="muted">${esc(t('adminEntryHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
@@ -618,7 +618,7 @@
     const list = S.carts.filter(c => isActive(c) && stageOf(c) !== 'voting' && (!c.solo || c.ownerId === me()) && (isHost(c) || people(c)[me()]))
       .sort((a, b) => a.closesAt - b.closesAt);
     if (!list.length) return '';
-    return `<section class="stack today">${list.map(c => {
+    return `<p class="label">${esc(t('gOrdersNow'))}</p><section class="stack today">${list.map(c => {
       const st = stageOf(c);
       let step, total, names, btn, tab;
       if (isHost(c)) {
@@ -666,18 +666,16 @@
     const mySolo = S.carts.filter(c => c.solo && c.ownerId === me() && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const inGroup = groupCarts.filter(c => personStatus(c, me()) !== 'out');
     const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`
-      + todayCards();
+      + groupFolders() + todayCards();
     if (inGroup.length) {
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
       return `${hello}
-        ${groupFolders()}
         ${open && S.restaurants.length > 1 ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant ? c.restaurant.name : '' }))}</button>` : ''}
         ${moneySummary()}`;
     }
     const back2 = groupCarts.find(c => stageOf(c) === 'ordering');
     return `${hello}
-      ${groupFolders()}
       ${mySolo.length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${mySolo.map(activeCard).join('')}</section>` : ''}
       ${back2 ? `<button class="secondary block" data-act="backToGroup" data-id="${esc(back2.id)}">${esc(t('backToGroup'))} — ${esc(back2.restaurant ? back2.restaurant.name : '')}</button>` : ''}
       ${mySolo.length ? '' : soloList(!back2)}
