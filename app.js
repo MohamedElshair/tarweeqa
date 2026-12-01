@@ -406,8 +406,9 @@
   /* the avatar menu: my details, and — for the people who run things — restaurants and the admin page */
   function avatarMenu() {
     const row = (act, to, icon, label, sub) => `<button class="menu-row" data-act="${act}"${to ? ` data-to="${to}"` : ''}>${icon}<span><strong>${esc(label)}</strong>${sub ? `<small class="muted">${esc(sub)}</small>` : ''}</span><span class="chev" aria-hidden="true">›</span></button>`;
+    if (S.menuAnim) setTimeout(() => { S.menuAnim = false; }, 0);
     return `<div class="menu-scrim" data-act="menuClose"></div>
-      <aside class="menu-sheet" role="dialog" aria-label="${esc(t('appMenuTitle'))}">
+      <aside class="menu-sheet${S.menuAnim ? ' anim' : ''}" role="dialog" aria-label="${esc(t('appMenuTitle'))}">
         <div class="menu-who"><span class="avatar">${S.profile.photo ? `<img src="${esc(S.profile.photo)}" alt="">` : esc(initial(S.profile.name))}</span><span><strong>${esc(S.profile.name)}</strong><small class="muted">${esc(S.group ? S.group.name : '')}</small></span></div>
         ${row('menuGo', 'profile', icoUser(), t('menuProfile'), t('menuProfileSub'))}
         ${isAdmin() ? row('menuGo', 'restaurants', icoMenu(), t('navRestaurants'), t('menuRestsSub')) : ''}
@@ -3601,7 +3602,7 @@
       if (to === 'newOrder') S.sel = [];
       go(to);
     },
-    menuOpen: () => { S.menuOpen = !S.menuOpen; render(true); },
+    menuOpen: () => { S.menuOpen = !S.menuOpen; S.menuAnim = S.menuOpen; render(true); },
     menuClose: () => { S.menuOpen = false; render(true); },
     menuGo: el => { S.menuOpen = false; go(el.dataset.to); },
     menuHelp: () => { S.menuOpen = false; S.intro = 0; render(true); window.scrollTo(0, 0); },
