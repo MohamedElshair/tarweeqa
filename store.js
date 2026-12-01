@@ -282,6 +282,7 @@
     adminOverview() { return this.rpc('tq_admin_overview'); }
     adminLedger() { return this.rpc('tq_admin_ledger'); }
     catalogList() { return this.rpc('tq_catalog_list'); }
+    groupPhotos(gid) { return this.rpc('tq_group_photos', { p_gid: gid }); }
     addFromCatalog(gid, key) { return this.rpc('tq_add_from_catalog', { p_gid: gid, p_key: key }); }
     adminResetPin(uid) { return this.rpc('tq_admin_reset_pin', { p_uid: uid }); }
     adminSignout(uid) { return this.rpc('tq_admin_signout', { p_uid: uid }); }

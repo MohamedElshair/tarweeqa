@@ -240,8 +240,19 @@
   /* ---------- rendering ---------- */
   let renderQueued = false;
   let pressing = false, pressT = 0;   // set by the pointer listeners below
+  // someone is in the phone's gallery/camera choosing a file: don't redraw (that would drop the upload button and the picture)
+  let picking = 0;
+  document.addEventListener('click', e => {
+    const inp = e.target && e.target.closest && e.target.closest('input[type=file]'); if (!inp) return;
+    picking = Date.now();
+    const done = () => { picking = 0; setTimeout(() => { if (S.dirty) render(); }, 50); };
+    // the picture comes straight to this button, even if the page was redrawn meanwhile
+    inp.addEventListener('change', ev => { const fn = changes[inp.dataset.change]; inp._handled = true; done(); if (fn && !document.body.contains(inp)) fn(inp); }, { once: true });
+    inp.addEventListener('cancel', done, { once: true });
+  }, true);
   function render(force) {
     const app = $('#app');
+    if (!force && picking && Date.now() - picking < 180000) { S.dirty = true; return; }
     const ae = document.activeElement;
     if (!force && ae && app.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !['checkbox', 'radio', 'button'].includes(ae.type)) {
       S.dirty = true; return;
@@ -1473,7 +1484,7 @@
           ${payer ? `<label class="chk"><input type="checkbox" data-change="payerAlways" data-key="${esc(k)}"${(((S.group || {}).roster || {})[k] || {}).payer === payer.key ? ' checked' : ''}> ${esc(t('payerAlways'))}</label>` : ''}
         </div>` : (payer ? `<small class="chip chip-out">💳 ${esc(t('payerChip', { name: payer.name }))}</small>` : '');
       return `<li class="person state-${s}">
-        <span class="avatar sm${s === 'none' ? ' ghosted' : ''}">${esc(initial(p.name))}</span>
+        ${av(p.name, k, s === 'none' ? ' ghosted' : '')}
         <span class="p-main"><strong>${esc(p.name)}${k === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}${k === c.ownerId ? ` <small class="muted">· ${esc(t('host'))}</small>` : ''}${p.guest ? ` <small class="muted">· ${esc(t('guest'))}</small>` : ''}</strong>
           <small class="muted tnum">${cnt ? cnt + ' · ' + esc(money(C.memberSubtotal(exp[k] || m))) : '—'}</small>
 </span>
@@ -1795,7 +1806,7 @@
         const msg = t('msgDebt', { name: p.name, total: money(p.owe), n: p.lines.filter(x => x.state !== 'paid').length }) + payLines(myPI);
         return `<li class="${p.owe > 0.009 ? 'owes' : ''}">
           <button class="ledger-row" data-act="ledgerToggle" data-key="${esc(p.key)}" aria-expanded="${open}">
-            <span class="avatar sm">${esc(initial(p.name))}</span>
+            ${av(p.name, p.key)}
             <span class="p-main"><strong>${esc(p.name)}</strong><small class="muted">${esc(p.groups.map(g => g.name).join(comma()))}</small></span>
             <span class="p-side">${side}${wal}${clear}</span>
           </button>
@@ -1867,7 +1878,7 @@
           const msg = t('msgDebt', { name: p.name, total: money(-p.balance), n: p.carts.filter(x => x.state !== 'paid').length }) + payLines(myPI);
           const method = S.payMethod['d_' + p.key] || 'cash';
           return `<li class="person debt">
-            <span class="avatar sm">${esc(initial(p.name))}</span>
+            ${av(p.name, p.key)}
             <span class="p-main"><strong>${esc(p.name)}</strong><small class="muted">${esc(p.carts.filter(x => x.state !== 'paid').map(x => x.rest + ' (' + fmtAgo(x.at) + ')').slice(-3).join(comma()))}</small></span>
             <span class="p-side"><b class="tnum debt-amt">${esc(money(-p.balance))}</b></span>
             <div class="debt-actions">
@@ -1925,7 +1936,7 @@
       const canRemove = adm && k !== g.ownerId && k !== me() && (p.guest || isSiteAdmin() || isLocal());
       const rk = 'gRm_' + k;
       const row = `<li class="person${editing === k ? ' editing' : ''}">
-          <span class="avatar sm${p.guest ? ' ghosted' : ''}">${esc(initial(p.name))}</span>
+          ${av(p.name, k, p.guest ? ' ghosted' : '')}
           <span class="p-main"><strong>${esc(p.name)}${k === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}</strong>${adm ? `<small class="muted tnum" dir="ltr">${esc(localPhone(p.phone || ''))}</small>` : ''}${adm && p.guest ? `<small class="muted">${esc(p.phone ? t('gInvitedNotJoined') : t('gNoApp'))}</small>` : ''}</span>
           <span class="p-side">${k === g.ownerId ? `<span class="chip chip-ordered">${esc(t('roleOwner'))}</span>` : (g.adminIds || []).includes(k) ? `<span class="chip chip-open">${esc(t('roleAdmin'))}</span>` : ''}${p.guest ? `<span class="chip chip-out">${esc(t('guest'))}</span>` : ''}
             ${adm && p.guest && p.phone ? `<a class="icon-btn wa-mini" href="${esc(waLink(p.phone, t('msgGroupInviteTo', { name: p.name, g: g.name, link })))}" target="_blank" rel="noopener" aria-label="${esc(t('shareWa'))}">${waIcon()}</a>` : ''}
@@ -2177,7 +2188,7 @@
     const list = groupRows.concat(others);
     const tabs = [['known', '👥 ' + t('addFromKnown')], ['hand', '✍️ ' + t('addByHand')], ['phone', '📇 ' + t('addFromPhone')]];
     const row = p => `<li class="person" data-name="${esc(C.normName(p.name))}" data-phone="${esc(localPhone(p.phone || ''))}">
-        <span class="avatar sm${p.guest ? ' ghosted' : ''}">${esc(initial(p.name))}</span>
+        ${av(p.name, p.key, p.guest ? ' ghosted' : '')}
         <span class="p-main"><strong>${esc(p.name)}</strong>${p.phone ? `<small class="muted tnum" dir="ltr">${esc(localPhone(p.phone))}</small>` : ''}${p.from ? `<small class="muted">${esc(t('addFromGroup', { g: p.from }))}</small>` : ''}</span>
         <span class="p-side"><button class="primary small" data-act="orderAdd" data-key="${esc(p.key)}" data-name="${esc(p.name)}" data-phone="${esc(p.phone || '')}" data-in="${p.from ? '' : 1}">＋ ${esc(t('addBtn'))}</button></span>
       </li>`;
@@ -2815,6 +2826,21 @@
       <button class="logout-btn block" data-act="logout"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> ${esc(t('logout'))}</button>
       <p class="muted small-text center-txt">${esc(t('logoutHint'))}</p>`}`;
   }
+  /* a person's picture (from their account) or the first letter of their name */
+  function loadPhotos(force) {
+    const gid = S.gid; if (!gid || !S.store.groupPhotos) return;
+    const cur = S.photos || {};
+    if (!force && cur.gid === gid && (cur.busy || Date.now() - (cur.at || 0) < 5 * 60000)) return;
+    S.photos = { gid, map: cur.gid === gid ? cur.map : {}, busy: true, at: cur.at };
+    S.store.groupPhotos(gid).then(m => { if (S.gid === gid) { S.photos = { gid, map: m || {}, at: Date.now() }; scheduleRender(); } })
+      .catch(e => { console.warn(e); S.photos = { gid, map: {}, at: Date.now() }; });
+  }
+  function photoOf(key) {
+    if (key && key === me() && S.profile && S.profile.photo) return S.profile.photo;
+    loadPhotos();
+    return key && S.photos && S.photos.gid === S.gid ? (S.photos.map || {})[key] || '' : '';
+  }
+  const av = (name, key, extra) => { const ph = photoOf(key); return `<span class="avatar sm${extra || ''}${ph ? ' has-pic' : ''}">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : esc(initial(name || ''))}</span>`; };
   // my picture, or the first letter of my name
   function meAvatar(cls) {
     const p = S.profile || {};
@@ -2979,7 +3005,7 @@
       <ul class="people adm-people">${list.map(p => {
         const ck = 'so_' + p.uid;
         return `<li class="person adm-person" data-name="${esc(String(p.name).toLowerCase())}" data-phone="${esc(p.phone)}">
-          <span class="avatar sm">${esc(initial(p.name))}</span>
+          ${av(p.name, p.uid)}
           <span class="p-main"><strong>${esc(p.name)}${p.uid === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}</strong>
             <small class="muted tnum" dir="ltr">${esc(localPhone(p.phone))}</small>
             <small class="muted">${esc(p.lastSeen ? t('admLastSeen', { t: fmtAgo(p.lastSeen) }) : t('admNeverSeen'))} · ${esc(t('admDevices', { n: p.devices }))}${p.groups.length ? ' · ' + esc(p.groups.map(gname).join(comma())) : ''}</small></span>
@@ -5280,7 +5306,7 @@
   function saveMyPhoto(photo) {
     S.profile = Object.assign({}, S.profile, { photo });
     if (isLocal()) S.store.saveProfile(S.profile); else LS.set('tarweeqa.profile', S.profile);
-    if (S.store.saveProfileRemote) guard(S.store.saveProfileRemote(S.profile.name, { photo }));
+    if (S.store.saveProfileRemote) guard(S.store.saveProfileRemote(S.profile.name, { photo })).then(() => loadPhotos(true));
     render(true); toast(t(photo ? 'photoSaved' : 'photoRemoved'));
   }
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
@@ -5877,7 +5903,7 @@
   });
   document.addEventListener('change', e => {
     const el = e.target.closest('[data-change]');
-    if (!el) return;
+    if (!el || (el._handled === true && el.type === 'file' && !document.body.contains(el))) return;
     const fn = changes[el.dataset.change];
     if (fn) fn(el);
     if (S.route.name === 'restaurant' && S.draft && !el.dataset.input) saveBarState();
