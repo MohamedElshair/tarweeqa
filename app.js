@@ -1771,9 +1771,14 @@
   /* everyone's money with me across ALL groups at once: one balance per person (a wallet left in one group
      pays a debt in another, exactly like the invoices do), plus which groups it comes from */
   function ledgerAll() {
+    const groups = (S.ledger && S.ledger.groups) || [];
+    // the same person added as a guest (name + phone) in one group and with an account in another: one person, by phone
+    const acct = {}, al = {};
+    for (const g of groups) for (const [k, v] of Object.entries(g.roster || {})) if (v && !v.guest && v.phone) acct[C.normPhone(v.phone)] = k;
+    for (const g of groups) for (const [k, v] of Object.entries(g.roster || {})) if (v && v.guest && v.phone) { const to = acct[C.normPhone(v.phone)]; if (to && to !== k) al[k] = to; }
     const carts = [], gOf = {};
-    for (const g of (S.ledger && S.ledger.groups) || []) for (const c of g.carts || []) { carts.push(c); gOf[c.id] = g; }
-    return { P: C.balances(carts)[me()] || {}, gOf, carts };
+    for (const g of groups) for (const c0 of g.carts || []) { const c = Object.keys(al).length ? remapKeys(c0, al) : c0; carts.push(c); gOf[c.id] = g; }
+    return { P: C.balances(carts)[me()] || {}, gOf, carts, al };
   }
   function ledgerPeople() {
     const { P, gOf } = ledgerAll();
@@ -5814,13 +5819,15 @@
     // someone paid everything they owe me (all groups together): record it on their latest order (same as the group screen)
     ledgerRecord: async el => {
       const key = el.dataset.key;
-      const { P, gOf, carts } = ledgerAll();
+      const { P, gOf, carts, al } = ledgerAll();
       const p = P[key]; if (!p || p.balance > -0.009) return;
       const last = p.carts.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
       const c = carts.find(x => x.id === (last || {}).id), gid = c && (gOf[c.id] || {}).gid; if (!c || !gid) return;
-      const prev = (c.payments || {})[key];
+      const raw = ((gOf[c.id] || {}).carts || []).find(x => x.id === c.id) || c;
+      const realKey = Object.keys(raw.members || {}).concat(Object.keys(raw.invoices || {})).find(k => k === key || (al || {})[k] === key) || key;
+      const prev = (raw.payments || {})[realKey];
       const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + key]: { amount: C.round2(before - p.balance), method: S.payMethod['l_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } }));
+      const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + realKey]: { amount: C.round2(before - p.balance), method: S.payMethod['l_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } }));
       if (ok) { toast(t('saved')); loadLedger(); }
     },
     // admin: one tap = the fixed group's order from this restaurant
