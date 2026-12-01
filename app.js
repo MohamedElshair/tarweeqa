@@ -2908,7 +2908,7 @@
         <div class="form">
           <p class="muted small-text">${esc(t('hostOptsProfileHint'))}</p>
           <label class="check"><input type="checkbox" id="ph-exempt" data-change="profHostExempt" ${p.hostExempt ? 'checked' : ''}><span>${esc(t('hostExemptLbl'))}</span></label>
-          ${isSiteAdmin() ? `<label class="set-num"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label>` : ''}
+          ${isSiteAdmin() ? `<label class="set-num"><span>${esc(t('hostFeeLbl'))}</span><input id="ph-fee" class="tnum" inputmode="decimal" data-change="profHostFee" value="${C.num(p.hostFee) ? esc(p.hostFee) : ''}" placeholder="0"></label><small class="muted">${esc(t('hostFeeHint'))}</small>` : ''}
         </div>
       </details>
       ${isLocal() ? `<button class="danger-ghost" data-act="resetDemo">${esc(S.confirmKey === 'reset' ? t('confirmAgain') : t('resetDemo'))}</button>` : `
@@ -4733,7 +4733,7 @@
     return `<div class="host-opts">
       <p class="label">👤 ${esc(t('hostOptsTitle'))}</p>
       <label class="check"><input type="checkbox" id="host-exempt" data-change="hostExempt" ${c.hostExempt ? 'checked' : ''}><span>${esc(t('hostExemptLbl'))}</span></label>
-      ${isSiteAdmin() ? `<label class="field inline-field"><span>${esc(t('hostFeeLbl'))}</span><input id="host-fee" class="tnum" inputmode="decimal" data-change="hostFee" value="${C.num(c.hostFee) ? esc(c.hostFee) : ''}" placeholder="0"></label>
+      ${isSiteAdmin() ? `<label class="field inline-field"><span>${esc(t('hostFeeLbl'))}</span><input id="host-fee" class="tnum" inputmode="decimal" data-change="hostFee" value="${C.num(c.hostFee) ? esc(c.hostFee) : ''}" placeholder="0"></label><small class="muted">${esc(t('hostFeeHint'))}</small>
       ${C.num(c.hostFee) > 0 ? `<p class="muted small-text tnum">${esc(t('hostFeeSum', { n: items, a: money(bill.hostFees || 0) }))}</p>` : ''}` : ''}
       <label class="check"><input type="checkbox" id="host-auto" data-change="hostAuto" ${S.profile.hostAuto ? 'checked' : ''}><span>${esc(t('hostAutoLbl'))}</span></label>
       ${isSiteAdmin() ? tqFeeFields((c.tqFee || {}).mode, (c.tqFee || {}).value, 'cartTq') : ''}
