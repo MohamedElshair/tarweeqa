@@ -134,6 +134,16 @@
     return (m.status === 'in' || C.memberSubtotal(m) > 0) ? 'picking' : 'none';
   }
 
+  // "time left" in a WhatsApp message is worked out when the button is tapped (not when the screen was drawn)
+  const leftTok = ms => '[[L:' + ms + ']]';
+  function leftText(ms) {
+    const mins = Math.ceil((ms - Date.now()) / 60000);
+    if (mins <= 0) return t('leftNone');
+    if (mins < 60) return t('leftMin', { m: mins });
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return m ? t('leftHM', { h, m }) : t('leftH', { h });
+  }
+  const fillLeft = str => String(str).replace(/%5B%5BL%3A(\d+)%5D%5D/g, (_, ms) => encodeURIComponent(leftText(+ms))).replace(/\[\[L:(\d+)\]\]/g, (_, ms) => leftText(+ms));
   function waLink(phone, text) {
     const p = (isLocal() || !phone) ? '' : C.waPhone(phone, CFG.defaultCountryCode || '20');
     return 'https://wa.me/' + p + '?text=' + encodeURIComponent(text);
@@ -1398,7 +1408,7 @@
       const cnt = m ? (m.items || []).reduce((a, it) => a + C.num(it.qty), 0) : 0;
       let actions = '';
       if (host && open && k !== me() && (s === 'none' || s === 'picking') && p.phone) {
-        actions += waRemind(c, k, waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), link: cartLink(c) })), t('remind'));
+        actions += waRemind(c, k, waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), link: cartLink(c) })), t('remind'));
       }
       if (host && (open || st === 'closed') && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(t('orderForBtn'))}</button>`;
       if (host && (open || st === 'closed') && !billed(c) && k !== me() && k !== c.ownerId) {
@@ -1432,7 +1442,7 @@
         ${[['done', 'cntDone'], ['picking', 'cntPicking'], ['none', 'cntNone'], ['out', 'cntOut']].map(([st2, key]) => `<button class="chip chip-${st2}${flt === st2 ? ' on' : ''}" data-act="peopleFilter" data-s="${st2}" aria-pressed="${flt === st2}"${by(st2).length ? '' : ' disabled'}>${esc(t(key, { n: by(st2).length }))}</button>`).join('')}
       </div>
       <ul class="people">${rows}</ul>
-      ${host && open && late.length ? wa(waLink('', t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) })), t('remindGroup'), 'block') : ''}
+      ${host && open && late.length ? wa(waLink('', t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) })), t('remindGroup'), 'block') : ''}
       ${isLocal() && host ? `<p class="muted small-text">${esc(t('demoWaNote'))}</p>` : ''}
       ${host && st !== 'settled' && !billed(c) ? orderAddPanel(c) : ''}
       ${host ? `<section class="panel controls">
@@ -5719,6 +5729,10 @@
   });
 
   /* ---------- events ---------- */
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href*="%5B%5BL%3A"]');
+    if (a) a.setAttribute('href', fillLeft(a.getAttribute('href')));
+  }, true);
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el || !$('#app').contains(el) || el.disabled) return;
