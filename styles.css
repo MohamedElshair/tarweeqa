@@ -1235,3 +1235,7 @@ a.link { color: var(--accent); text-decoration: none; }
 .tc-steps i { height: 6px; border-radius: 99px; background: var(--surface-2); }
 .tc-steps i.done { background: var(--ok); }
 .tc-steps i.now { background: var(--accent); }
+/* people cards: the name gets the whole first line; status and buttons go on the line under it */
+.person > .p-main { flex: 1 1 0; }
+.person > .p-main strong { overflow-wrap: anywhere; }
+.person > .p-side { flex: 1 1 100%; justify-content: flex-start; padding-inline-start: 46px; }
