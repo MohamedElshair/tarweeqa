@@ -1441,6 +1441,19 @@
 
   /* ---------- shared items: one plate or bottle split between chosen people ---------- */
   // the safety net: what Talabat actually took vs what the bill adds up to
+  function feesSummary(c, bill, placed) {
+    const list = (c.charges || []).filter(ch => C.num(ch.amount));
+    const actual = C.num(c.receiptTotal), diff = actual > 0 ? C.round2(actual - bill.grand) : 0, ok = actual > 0 && Math.abs(diff) < 0.05;
+    const rest = c.restaurantId && S.restaurants.find(r => r.id === c.restaurantId);
+    return `<section class="fees-sum">
+      <p class="fs-line"><span class="label">🧾 ${esc(t('feesFromRest'))}</span>
+        ${list.length ? `<span class="fs-chips">${list.map(ch => `<span class="chip tnum">${esc(ch.label)} ${ch.kind === 'discount' ? '−' : ''}${esc(C.fmtMoney(Math.abs(C.num(ch.amount))))}</span>`).join('')}</span>` : `<span class="muted small-text">${esc(t('feesNone'))}</span>`}</p>
+      ${placed && actual > 0 ? (ok ? `<p class="small-text pc-ok">✓ ${esc(t('paidActualOk', { a: money(actual) }))}</p>`
+        : `<p class="small-text pc-warn">⚠ ${esc(t('paidActualOff', { b: money(bill.grand), a: money(actual), d: (diff > 0 ? '+' : '−') + C.fmtMoney(Math.abs(diff)) }))}</p>
+           <button class="secondary small" data-act="adjustToPaid">${esc(t('adjustToPaid', { d: (diff > 0 ? '+' : '−') + C.fmtMoney(Math.abs(diff)) }))}</button>`) : ''}
+      ${rest && isAdmin() ? `<button class="ghost small fs-rest" data-act="editRestaurant" data-id="${esc(rest.id)}">${esc(t('feesRestLink', { r: rest.name }))} ›</button>` : ''}
+    </section>`;
+  }
   function paidCheck(c, bill) {
     const actual = C.num(c.receiptTotal);
     const diff = actual > 0 ? C.round2(actual - bill.grand) : 0;
@@ -1800,11 +1813,17 @@
       </section>` : '';
     const before = !placed && !(host && st === 'closed') ? `<p class="banner soft">${esc(host ? t('billBeforeHost') : t('billBefore'))}</p>` : '';
     // the host's money is split in three tabs: the receipt and charges, the bill (who owes what), and collecting it
+    // the receipt step: upload the receipt. The charges follow the restaurant's settings by themselves — shown in one
+    // line; changing them for this order only is folded away (for the rare exception)
     if (host && S.route.tab === 'receipt') return `<section class="stack">
       ${before}
       ${placed || st === 'closed' ? receiptPanel(c) : ''}
-      ${chargesEditor(c)}
-      ${placed || st === 'closed' ? paidCheck(c, bill) : ''}
+      ${feesSummary(c, bill, placed || st === 'closed')}
+      <details class="panel adv-fees set-det" data-set="advfees_${esc(c.id)}"${openSet('advfees_' + c.id)}>
+        <summary>⚙️ ${esc(t('feesEditOnce'))}</summary>
+        ${chargesEditor(c)}
+        ${placed || st === 'closed' ? paidCheck(c, bill) : ''}
+      </details>
     </section>`;
     if (host && (S.route.tab === 'sheet' || S.route.tab === 'collect')) return `<section class="stack">
       ${before}
