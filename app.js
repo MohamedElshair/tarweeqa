@@ -259,6 +259,8 @@
     app.innerHTML = view();
     if (openKeys.size) { for (const k in seen) delete seen[k]; app.querySelectorAll('details').forEach(d => { if (!d.open && openKeys.has(dkey(d))) d.open = true; }); }
     tick();
+    { const sb = document.querySelector('.steps.host'); document.documentElement.style.setProperty('--stick2', sb ? sb.offsetHeight + 'px' : '0px');
+      const oc = document.querySelector('.cat-tabs .chip-btn.on'); if (oc) centerChip(oc); spyCats(); }
     { const on = document.querySelector('.tabs .tab.on'), bar = on && on.parentElement;   // keep the open tab visible in the tab bar
       if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft += on.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - on.clientWidth) / 2; }
     // a question waiting for the person (same order as last time? / old balance): bring it into view on opening the order
@@ -331,17 +333,25 @@
     return shell(body) + receiptModal() + optSheet() + basketSheet();
   }
 
-  // section chips follow the scroll: the section at the top of the screen is the highlighted chip
+  // section chips follow the scroll: the section just under the chips row is the highlighted chip (it stays put across redraws)
+  function centerChip(chip) {
+    const bar = chip.parentElement; if (!bar) return;
+    bar.scrollLeft += chip.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - chip.offsetWidth) / 2;
+  }
+  function spyCats() {
+    const nav = document.querySelector('.cat-tabs'); if (!nav) return;
+    const chips = nav.querySelectorAll('.chip-btn'); if (!chips.length) return;
+    if (Date.now() < (S.catLockUntil || 0)) return;   // a tap on a chip is scrolling there: don't flip through the sections on the way
+    const line = nav.getBoundingClientRect().bottom + 70;   // a section whose heading is just under the chips is the one being read
+    let cur = chips[0];
+    for (const b of chips) { const g = document.getElementById(b.dataset.target); if (g && g.getBoundingClientRect().top <= line) cur = b; }
+    S.catOn = cur.dataset.target;
+    if (!cur.classList.contains('on')) { chips.forEach(b => b.classList.toggle('on', b === cur)); centerChip(cur); }
+  }
   let spyT = 0;
   window.addEventListener('scroll', () => {
     if (spyT) return;
-    spyT = setTimeout(() => {
-      spyT = 0;
-      const chips = document.querySelectorAll('.cat-tabs .chip-btn'); if (!chips.length) return;
-      let cur = chips[0];
-      for (const b of chips) { const g = document.getElementById(b.dataset.target); if (g && g.getBoundingClientRect().top < 200) cur = b; }
-      if (!cur.classList.contains('on')) { chips.forEach(b => b.classList.toggle('on', b === cur)); cur.scrollIntoView({ block: 'nearest', inline: 'center' }); }
-    }, 80);
+    spyT = setTimeout(() => { spyT = 0; spyCats(); }, 80);
   }, { passive: true });
 
   function shell(body) {
@@ -1389,7 +1399,8 @@
   // a row of section chips that jumps to each section
   function catTabs(groups, prefix) {
     if (groups.length < 2) return '';
-    return `<nav class="cat-tabs" aria-label="${esc(t('sections'))}">${groups.map((g, i) => `<button class="chip-btn${i === 0 ? ' on' : ''}" data-act="jumpCat" data-target="${prefix}-${i}"><span aria-hidden="true">${catEmoji(g.name)}</span> ${esc(g.name || t('otherCat'))}</button>`).join('')}</nav>`;
+    const onId = groups.some((_, i) => S.catOn === prefix + '-' + i) ? S.catOn : prefix + '-0';
+    return `<nav class="cat-tabs" aria-label="${esc(t('sections'))}">${groups.map((g, i) => `<button class="chip-btn${onId === prefix + '-' + i ? ' on' : ''}" data-act="jumpCat" data-target="${prefix}-${i}"><span aria-hidden="true">${catEmoji(g.name)}</span> ${esc(g.name || t('otherCat'))}</button>`).join('')}</nav>`;
   }
   const catHead = (g, extra) => `<h3 class="cat"><span class="cat-ico" aria-hidden="true">${catEmoji(g.name)}</span><span class="cat-name">${esc(g.name || t('otherCat'))}</span><small class="cat-n tnum">${esc(t('itemsCount', { n: g.items.length }))}</small>${extra || ''}</h3>`;
 
@@ -3323,7 +3334,12 @@
       S.draft.items = S.draft.items.filter(i => !S.picked.has(i.id));
       S.pickMode = false; S.picked = new Set(); render(true); toast(t('deletedN', { n }));
     },
-    jumpCat: el => { document.querySelectorAll('.cat-tabs .chip-btn').forEach(b => b.classList.toggle('on', b === el)); el.scrollIntoView({ block: 'nearest', inline: 'center' }); const g = document.getElementById(el.dataset.target); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    jumpCat: el => {
+      document.querySelectorAll('.cat-tabs .chip-btn').forEach(b => b.classList.toggle('on', b === el)); centerChip(el);
+      S.catOn = el.dataset.target; S.catLockUntil = Date.now() + 900;
+      const g = document.getElementById(el.dataset.target), nav = el.parentElement;
+      if (g) window.scrollTo({ top: window.scrollY + g.getBoundingClientRect().top - nav.getBoundingClientRect().bottom - 8, behavior: 'smooth' });
+    },
     autoSortMenu: () => {
       if (S.confirmKey !== 'autoSort') { syncDraft(); S.confirmKey = 'autoSort'; return render(true); }
       S.confirmKey = null; syncDraft();

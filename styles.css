@@ -1244,3 +1244,6 @@ a.link { color: var(--accent); text-decoration: none; }
 .counts button.chip:disabled { opacity: .45; cursor: default; }
 .counts button.chip.on { border-color: currentColor; box-shadow: 0 0 0 2px var(--surface) inset; }
 .counts .chip-all { background: var(--fg); color: var(--bg); }
+/* the section chips sit under the host's stage bar (its height is measured after each draw) */
+.cat-tabs { top: calc(env(safe-area-inset-top, 0px) + 56px + var(--stick2, 0px)); }
+.menu .cat-tabs { top: calc(env(safe-area-inset-top, 0px) + 56px + var(--stick2, 0px)); }
