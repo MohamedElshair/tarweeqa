@@ -959,7 +959,6 @@
           <p class="label">${esc(t('payInfo'))}</p>
           <div class="set-col">
             <label class="field"><span>${esc(t('instapayAny'))}</span><input id="nc-insta" name="instapay" dir="ltr" value="${esc(instaValue(S.profile))}" placeholder="name@instapay / https://ipn.eg/…"></label>
-            <label class="field"><span>${esc(t('wallet'))}</span><input id="nc-wallet" name="wallet" type="tel" dir="ltr" value="${esc(S.profile.wallet || '')}"></label>
           </div>
         </section>
         <button class="primary block big" type="submit" ${n ? '' : 'disabled'}>${esc(n > 1 ? t('startVote', { n }) : t('openCart'))}</button>
@@ -1676,7 +1675,7 @@
 
   /* bill & payments */
   const KINDS = ['delivery', 'service', 'tax', 'tip', 'shortage', 'discount', 'other'];
-  const METHODS = ['instapay', 'cash', 'wallet'];
+  const METHODS = ['instapay', 'cash'];   // no mobile wallet in use
 
   function billMessage(c, row) {
     const L = [t('msgBillHi', { name: row.name, rest: c.restaurant.name, date: fmtDate(c.createdAt) }), ''];
@@ -1695,11 +1694,10 @@
     }
     if (Math.abs(row.prev) > 0.009) L.push(t('msgNet', { total: money(Math.max(0, row.net)) }));
     const pi = c.payInfo || {};
-    if (pi.instapay || pi.wallet || pi.instapayLink) {
+    if (pi.instapay || pi.instapayLink) {
       L.push('', t('msgPay'));
       if (pi.instapayLink) L.push(t('msgPayLink', { link: pi.instapayLink }));
       if (pi.instapay) L.push('InstaPay: ' + pi.instapay);
-      if (pi.wallet) L.push(t('walletShort') + ': ' + pi.wallet);
     }
     L.push('', t('msgThanks'));
     return L.join('\n');
@@ -1804,12 +1802,9 @@
       </section>`;
     const visible = host ? bill.rows : bill.rows.filter(r => r.key === me());
     const myRow = bill.rows.find(r => r.key === me());
-    const payBox = (pi.instapay || pi.wallet || pi.instapayLink || host) ? `<section class="panel pay">
+    const payBox = (pi.instapay || pi.instapayLink || host) ? `<section class="panel pay">
         <p class="label">${esc(host ? t('payInfoEdit') : t('payTo', { name: c.ownerName }))}</p>
-        ${host ? `<div class="grid2">
-          <label class="field"><span>${esc(t('instapayAny'))}</span><input id="pi-insta" dir="ltr" data-change="payInfoInsta" value="${esc(instaValue(pi))}" placeholder="name@instapay / https://ipn.eg/…"></label>
-          <label class="field"><span>${esc(t('wallet'))}</span><input id="pi-wallet" dir="ltr" type="tel" data-change="payInfo" data-k="wallet" value="${esc(pi.wallet || '')}"></label>
-        </div>${pi.instapayLink ? `<p class="muted small-text">✓ ${esc(t('instaLinkOk', { h: pi.instapay || '' }))}</p>` : ''}` : payButtons(pi, myRow && placed ? (myRow.remaining || myRow.net || 0) : 0)}
+        ${host ? `<label class="field"><span>${esc(t('instapayAny'))}</span><input id="pi-insta" dir="ltr" data-change="payInfoInsta" value="${esc(instaValue(pi))}" placeholder="name@instapay / https://ipn.eg/…"></label>${pi.instapayLink ? `<p class="muted small-text">✓ ${esc(t('instaLinkOk', { h: pi.instapay || '' }))}</p>` : ''}` : payButtons(pi, myRow && placed ? (myRow.remaining || myRow.net || 0) : 0)}
       </section>` : '';
     const before = !placed && !(host && st === 'closed') ? `<p class="banner soft">${esc(host ? t('billBeforeHost') : t('billBefore'))}</p>` : '';
     // the host's money is split in three tabs: the receipt and charges, the bill (who owes what), and collecting it
@@ -2018,13 +2013,12 @@
     return `${pi.instapayLink ? `<a class="insta-btn" href="${esc(pi.instapayLink)}" target="_blank" rel="noopener" data-act="payGo" data-keep="1" data-text="${esc(amt)}">💸 ${esc(t('payInsta', { a: money(amount || 0) }))}</a>
         <p class="muted small-text insta-note">${esc(t('payInstaNote2', { a: amt }))}</p>` : ''}
       ${pi.instapay ? `<p class="pay-line"><span>InstaPay</span><code dir="ltr">${esc(pi.instapay)}</code><button class="ghost small" data-act="copy" data-text="${esc(pi.instapay)}">${esc(t('copy'))}</button></p>` : ''}
-      ${pi.wallet ? `<p class="pay-line"><span>${esc(t('walletShort'))}</span><code dir="ltr">${esc(pi.wallet)}</code><button class="ghost small" data-act="copy" data-text="${esc(pi.wallet)}">${esc(t('copy'))}</button></p>` : ''}`;
+`;
   }
   function payLines(pi) {
     const L = [];
     if (pi.instapayLink) L.push(t('msgPayLink', { link: pi.instapayLink }));
     if (pi.instapay) L.push('InstaPay: ' + pi.instapay);
-    if (pi.wallet) L.push(t('walletShort') + ': ' + pi.wallet);
     return L.length ? '\n\n' + t('msgPay') + '\n' + L.join('\n') : '';
   }
 
@@ -2900,10 +2894,9 @@
         <form class="form" data-submit="profile" novalidate>
           <label class="field"><span>${esc(t('yourName'))}</span><input id="p-name" name="name" value="${esc(p.name)}"></label>
           <label class="field"><span>${esc(t('yourPhone'))}</span><input id="p-phone" name="phone" type="tel" dir="ltr" value="${esc(ph)}"${cloud ? ` readonly aria-describedby="p-phone-note"` : ''}>${cloud ? `<small id="p-phone-note">${esc(t('phoneIsAccount'))}</small>` : ''}</label>
-          <div class="grid2">
+          <div class="set-col">
             <label class="field"><span>${esc(t('instapayAny'))}</span><input id="p-insta" name="instapay" dir="ltr" value="${esc(instaValue(p))}" placeholder="name@instapay / https://ipn.eg/…"></label>
 <label class="field"><span>${esc(t('emailLbl'))}</span><input id="p-email" name="email" type="email" dir="ltr" autocomplete="email" inputmode="email" value="${esc(p.email || '')}" placeholder="name@example.com" aria-describedby="p-email-note"><small id="p-email-note">${esc(t('emailHint'))}</small></label>
-            <label class="field"><span>${esc(t('wallet'))}</span><input id="p-wallet" name="wallet" type="tel" dir="ltr" value="${esc(p.wallet || '')}" placeholder="01xxxxxxxxx"></label>
           </div>
           <p class="form-error" id="p-err" hidden></p>
           <button class="primary block" type="submit">${esc(t('save'))}</button>
@@ -5354,7 +5347,7 @@
           <div class="grand"><dt>${esc(t('invDue'))}</dt><dd>${esc(money(I.net))}</dd></div>
         </dl>
         <div class="inv-stamp ${state}">${esc(stamp)}${!isHost && state === 'paid' && shownPay && shownPay.method ? ` · ${esc(t('method_' + shownPay.method))}` : (state === 'pending' && P && P.method ? ` · ${esc(t('method_' + P.method))}` : '')}</div>
-        ${(pi.instapay || pi.wallet || pi.instapayLink) && state !== 'paid' ? `<section class="inv-pay">
+        ${(pi.instapay || pi.instapayLink) && state !== 'paid' ? `<section class="inv-pay">
           <p class="label">${esc(t('payTo', { name: D.ownerName || '' }))}</p>
           ${payButtons(pi, C.round2(Math.max(0, I.net - paid)))}
           ${D.ownerPhone ? wa(waLink(D.ownerPhone, t('msgPaidInvoice', { no: I.no, total: money(I.net) })), t('tellPaid'), 'block') : ''}
@@ -5705,7 +5698,7 @@
       render(true);
     },
     profile: form => {
-      const p = Object.assign({ name: form.name.value.trim(), phone: form.phone.value.trim(), wallet: form.wallet.value.trim(), email: form.email ? form.email.value.trim().toLowerCase() : (S.profile.email || '') }, splitInsta(form.instapay.value));
+      const p = Object.assign({ name: form.name.value.trim(), phone: form.phone.value.trim(), wallet: '', email: form.email ? form.email.value.trim().toLowerCase() : (S.profile.email || '') }, splitInsta(form.instapay.value));
       const err = $('#p-err');
       if (!p.name) { err.textContent = t('errName'); err.hidden = false; return; }
       if (p.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) { err.textContent = t('errEmail'); err.hidden = false; return; }
@@ -5837,7 +5830,7 @@
       const [h, mi] = (form.time.value || '').split(':').map(Number);
       const close = new Date(); close.setHours(h || 0, mi || 0, 0, 0);
       if (close.getTime() <= Date.now() + 60000) close.setDate(close.getDate() + 1);
-      const { instapay, instapayLink } = splitInsta(form.instapay.value), wallet = form.wallet.value.trim();
+      const { instapay, instapayLink } = splitInsta(form.instapay.value), wallet = '';
       if (instapay !== (S.profile.instapay || '') || instapayLink !== (S.profile.instapayLink || '') || wallet !== (S.profile.wallet || '')) {
         S.profile = Object.assign({}, S.profile, { instapay, instapayLink, wallet });
         if (isLocal()) S.store.saveProfile(S.profile); else LS.set('tarweeqa.profile', S.profile);
