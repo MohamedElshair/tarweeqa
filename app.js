@@ -544,7 +544,8 @@
         <label class="field"><span>${esc(t('pinLabel'))}</span>${pinInput('l-pin', 'pin', 'current-password')}</label>
         ${err}
         <button class="primary block" type="submit">${esc(t('authLoginBtn'))}</button>
-        <details class="forgot"><summary>${esc(t('forgotPin'))}</summary><p class="muted small-text">${esc(t('forgotPinHint'))}</p></details>
+        ${S.resetSent ? `<p class="banner ok"><span>💬 ${esc(t(S.resetSent.mail ? 'resetSentMail' : 'resetSent'))}</span></p>` : ''}
+        <button type="button" class="ghost small forgot-btn" data-act="forgotSend">${esc(S.resetSent ? t('resetAgain') : t('forgotPin') + ' ' + t('resetSendBtn'))}</button>
       </form>`;
     else if (step === 'new') form = `<form class="panel form" data-submit="signup" novalidate>
         <p class="muted small-text">${esc(t('newHere'))}</p>
@@ -3484,7 +3485,7 @@
       el.setAttribute('aria-pressed', String(show)); el.setAttribute('aria-label', show ? t('pinHide') : t('pinShow'));
       el.textContent = show ? '🙈' : '👁'; f.focus();
     },
-    authBack: () => { S.authStep = 'phone'; S.authMsg = null; render(true); },
+    authBack: () => { S.authStep = 'phone'; S.authMsg = null; S.resetSent = null; render(true); },
     authMode: el => { S.authMode = el.dataset.m; S.authMsg = null; const ph = $('#l-phone') || $('#s-phone'); if (ph) S.authPhone = ph.value.trim(); render(true); },
     logout: async () => {
       await S.store.logout();
@@ -3601,6 +3602,19 @@
       const to = el.dataset.to;
       if (to === 'newOrder') S.sel = [];
       go(to);
+    },
+    // forgot the PIN: the code comes on WhatsApp by itself
+    forgotSend: async () => {
+      if (!S.store.requestReset) return;
+      S.authMsg = '';
+      let r;
+      try { r = await S.store.requestReset(S.authPhone); } catch (e) { S.authMsg = t('resetFail'); return render(true); }
+      if (r && r.error === 'wait') S.authMsg = t('resetWait', { s: r.secs });
+      else if (r && r.error === 'too_many') S.authMsg = t('resetTooMany');
+      else if (r && r.error) S.authMsg = t('resetFail');
+      else { S.resetSent = { at: Date.now(), mail: !!(r && r.mail) }; toast(t('resetToast')); }
+      render(true);
+      setTimeout(() => { const f = document.getElementById('l-pin'); if (f) f.focus(); }, 100);
     },
     menuOpen: () => { S.menuOpen = !S.menuOpen; S.menuAnim = S.menuOpen; render(true); },
     menuClose: () => { S.menuOpen = false; render(true); },
