@@ -1309,3 +1309,13 @@ a.link { color: var(--accent); text-decoration: none; }
 .money-line .warn-txt { color: var(--danger, #C0392B); }
 .money-line .ok-txt { color: #1E8E4E; }
 .money-line .sun-txt { color: #B45309; }
+
+/* receipt step: the receipt, the charges in one line, the editor folded */
+.fees-sum { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--card, #fff); border: 1px solid var(--line); }
+.fs-line { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.fs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fs-chips .chip { padding: 4px 10px; border-radius: 999px; background: var(--surface-2, #f3ece3); font-size: .84rem; font-weight: 600; }
+.fs-rest { align-self: flex-start; }
+.adv-fees > summary { cursor: pointer; font-weight: 600; color: var(--muted); font-size: .9rem; }
+.adv-fees[open] > summary { margin-bottom: 8px; }
+.adv-fees > .panel { border: 0; padding: 0; background: none; box-shadow: none; }

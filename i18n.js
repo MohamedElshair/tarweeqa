@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    feesFromRest: 'المصاريف (من إعدادات المطعم):', feesNone: 'مفيش مصاريف على الطلب ده', feesEditOnce: 'تعديل المصاريف لهذا الطلب بس', feesRestLink: 'تغيير مصاريف {r} لكل الطلبات',
     todayTitle: 'طلب النهارده', noTodayHost: 'مفيش طلب النهارده لسه — ابدأه بضغطة:', noTodayMember: 'مفيش طلب جماعي النهارده لسه.',
     fcDoneOf: '{d} من {n} خلصوا طلبهم', fcWaiting: 'الوقت خلص — مستني {n} يخلصوا', fcNeedReceipt: 'اتطلب — فاضل ترفع الإيصال', fcUnpaid: '{n} لسه ما دفعوش',
     staleTitle: '{n} طلبات قديمة محتاجة تتقفل', staleHint: 'طلبات قفل وقتها ومحدش كمّلها. لو اتطلبت فعلاً اضغط «اتطلبت» عشان تكمّل الحساب، ولو ما اتطلبتش اضغط «إلغاء».',
@@ -393,6 +394,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    feesFromRest: "Charges (from the restaurant's settings):", feesNone: 'No charges on this order', feesEditOnce: 'Change the charges for this order only', feesRestLink: "Change {r}'s charges for all orders",
     todayTitle: "Today's order", noTodayHost: 'No order today yet — start it in one tap:', noTodayMember: 'No group order today yet.',
     fcDoneOf: '{d} of {n} done', fcWaiting: "Time's up — waiting for {n}", fcNeedReceipt: 'Ordered — add the receipt', fcUnpaid: "{n} haven't paid yet",
     staleTitle: '{n} old orders need closing', staleHint: 'Orders whose time ran out and nobody finished. If one was really placed, tap "Ordered" to carry on with the bill; if not, tap "Cancel".',
