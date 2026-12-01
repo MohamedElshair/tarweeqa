@@ -281,6 +281,8 @@
     history() { return this.rpc('tq_my_history'); }
     adminOverview() { return this.rpc('tq_admin_overview'); }
     adminLedger() { return this.rpc('tq_admin_ledger'); }
+    catalogList() { return this.rpc('tq_catalog_list'); }
+    addFromCatalog(gid, key) { return this.rpc('tq_add_from_catalog', { p_gid: gid, p_key: key }); }
     adminResetPin(uid) { return this.rpc('tq_admin_reset_pin', { p_uid: uid }); }
     adminSignout(uid) { return this.rpc('tq_admin_signout', { p_uid: uid }); }
     async adminRemoveMember(gid, uid) { await this.after(gid, this.rpc('tq_admin_remove_member', { p_gid: gid, p_uid: uid })); }
