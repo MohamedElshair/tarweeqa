@@ -651,12 +651,95 @@
       <section class="hello">
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
       </section>
-      ${groupFolders()}
-      ${todayCards()}
+      ${groupStrip()}
+      ${todaySection(true)}
       ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
-      ${collectNag()}
-      ${isSiteAdmin() ? `<button class="row-link admin-entry" data-act="nav" data-to="admin">${icoShield()}<span><strong>${esc(t('adminTitle'))}</strong><small class="muted">${esc(t('adminEntryHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
-      ${moneySummary()}`;
+      ${staleSection()}
+      ${moneyLine()}
+      ${isSiteAdmin() ? `<button class="row-link admin-entry" data-act="nav" data-to="admin">${icoShield()}<span><strong>${esc(t('adminTitle'))}</strong><small class="muted">${esc(t('adminEntryHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}`;
+  }
+
+  /* ---- the "today" home: the group as a small heading, today's order in one focused card, old unfinished orders
+     folded away, the money in one line, and a one-tap start when there's no order today ---- */
+  const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  function groupStrip() {
+    const list = (S.groups || []).filter(x => !x.deletedAt);
+    if (!list.length) return '';
+    const cur = list.find(x => x.id === S.gid), others = list.filter(x => x.id !== S.gid);
+    const n = Object.keys(people(null)).length;
+    return `<nav class="g-strip">
+      ${cur ? `<button class="g-cur" data-act="openGroup" data-id="${esc(cur.id)}">👥 <b>${esc((S.group || cur).name)}</b> <small class="muted">· ${esc(t('gfPeople', { n }))}</small> <span class="chev" aria-hidden="true">›</span></button>` : ''}
+      ${others.map(g => `<button class="g-other" data-act="openGroup" data-id="${esc(g.id)}">${esc(g.name)}</button>`).join('')}
+    </nav>${isSiteAdmin() ? '' : ownGroupCard()}`;
+  }
+  // my orders that belong on today's screen: still open, or started today and not finished
+  function todayList() {
+    const sod = startOfToday();
+    return S.carts.filter(c => stageOf(c) !== 'voting' && stageOf(c) !== 'settled' && (!c.solo || c.ownerId === me()) && (isHost(c) || people(c)[me()])
+      && (stageOf(c) === 'ordering' || inGrace(c, me()) || (c.createdAt >= sod && ['closed', 'ordered'].includes(stageOf(c)))))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+  function todaySection(host) {
+    const list = todayList();
+    if (!list.length) {
+      if (!host) return `<p class="empty-today">🍳 ${esc(t('noTodayMember'))}</p>`;
+      return `<section class="no-today"><p class="label">${esc(t('noTodayHost'))}</p>${quickStart()}</section>`;
+    }
+    return `<p class="label">${esc(t('todayTitle'))}</p><section class="stack today">${list.map(focusCard).join('')}</section>`;
+  }
+  function focusCard(c) {
+    const st = stageOf(c), host = isHost(c);
+    const keys = Object.keys(people(c));
+    const waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
+    let step, names, btn, tab = '', status = '';
+    if (host) {
+      step = hostLife(c, st, waiting); names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
+      btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, 3)][0];
+      if (st === 'ordering') status = t('fcDoneOf', { d: keys.length - waiting.length, n: keys.length });
+      else if (st === 'closed') { const pk = stillPicking(c); status = pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
+      else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
+    } else {
+      step = memberStep(c, st); names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
+      btn = t(step < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(step, 3));
+    }
+    const ready = host && st === 'closed' && !stillPicking(c).length;
+    return `<article class="focus-card${host && step === 0 ? ' live' : ''}">
+      <div class="fc-head">${restLogo(c, c.restaurant.name)}<span class="fc-main"><strong>${esc(c.restaurant.name)}</strong><small class="muted">${esc(c.solo ? t('soloChip') : (S.group ? S.group.name : ''))} · ${esc(fmtDay(c.createdAt))}</small></span>${st === 'ordering' ? '' : statusChip(st)}</div>
+      ${st === 'ordering' ? `<div class="fc-clock"><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><span>${esc(t('bigClockLbl'))}</span></div>` : ''}
+      ${status ? `<p class="fc-status">${esc(status)}</p>` : ''}
+      ${step >= 0 ? `<ol class="fc-steps">${names.map((nm, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(nm)}</span></li>`).join('')}</ol>` : ''}
+      <button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>
+    </article>`;
+  }
+  // orders that closed on an earlier day and nobody finished: out of the way, one tap to finish or cancel each
+  function staleSection() {
+    const sod = startOfToday();
+    const list = S.carts.filter(c => isHost(c) && !c.solo && ['ordering', 'voting'].includes(c.stage) && stageOf(c) !== 'ordering' && !inGrace(c, me()) && c.createdAt < sod)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    if (!list.length) return '';
+    return `<details class="stale-box"><summary>⚠️ ${esc(t('staleTitle', { n: list.length }))}</summary>
+      <p class="muted small-text">${esc(t('staleHint'))}</p>
+      <ul class="stale-list">${list.map(c => {
+        const n = Object.values(c.members || {}).filter(m => (m.items || []).length).length;
+        const ck = 'stc_' + c.id;
+        return `<li><button class="stale-open" data-act="openCart" data-id="${esc(c.id)}">${restLogo(c, c.restaurant ? c.restaurant.name : '', 'sm')}<span><strong>${esc(c.restaurant ? c.restaurant.name : t('votingTitle'))}</strong><small class="muted">${esc(fmtDay(c.createdAt))} · ${esc(t('staleN', { n }))}</small></span></button>
+          <span class="btn-row tight">${c.stage === 'ordering' ? `<button class="secondary small" data-act="staleOrdered" data-id="${esc(c.id)}">✓ ${esc(t('staleOrdered'))}</button>` : ''}
+          <button class="danger-ghost small" data-act="staleCancel" data-id="${esc(c.id)}">${esc(S.confirmKey === ck ? t('staleCancelSure') : t('staleCancel'))}</button></span></li>`;
+      }).join('')}</ul>
+    </details>`;
+  }
+  // the money in one line (the details are in "My money")
+  function moneyLine() {
+    const { owe, credit } = myDebts();
+    const toMe = owedToMe(), pend = pendingForMe();
+    if (!owe.length && !credit.length && !toMe.length && !pend.length) return '';
+    const tot = l => C.round2(l.reduce((a, p) => a + Math.abs(p.balance), 0));
+    const parts = [];
+    if (toMe.length) parts.push(`<span>${esc(t('mlOwed', { a: money(tot(toMe)) }))}</span><span class="muted">${esc(t('mlWaiting', { n: toMe.length }))}</span>`);
+    if (owe.length) parts.push(`<span class="warn-txt">${esc(t('mlYouOwe', { a: money(tot(owe)) }))}</span>`);
+    if (credit.length) parts.push(`<span class="ok-txt">${esc(t('mlCredit', { a: money(tot(credit)) }))}</span>`);
+    if (pend.length) parts.push(`<span class="sun-txt">${esc(t('mlConfirm', { n: pend.length }))}</span>`);
+    return `<button class="money-line tnum" data-act="nav" data-to="money">💰 ${parts.join('<i>·</i>')}<span class="chev" aria-hidden="true">›</span></button>`;
   }
 
   /* "Today": every open order I'm part of, with where it stands and the one button for the next step */
@@ -712,20 +795,20 @@
     const mySolo = S.carts.filter(c => c.solo && c.ownerId === me() && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const inGroup = groupCarts.filter(c => personStatus(c, me()) !== 'out');
     const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`
-      + groupFolders() + todayCards();
+      + groupStrip() + (todayList().length || inGroup.length ? todaySection(false) : '');
     if (inGroup.length) {
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
       return `${hello}
         ${open && S.restaurants.length > 1 ? `<button class="ghost small center" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant ? c.restaurant.name : '' }))}</button>` : ''}
-        ${moneySummary()}`;
+        ${moneyLine()}`;
     }
     const back2 = groupCarts.find(c => stageOf(c) === 'ordering');
     return `${hello}
       ${mySolo.length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${mySolo.map(activeCard).join('')}</section>` : ''}
       ${back2 ? `<button class="secondary block" data-act="backToGroup" data-id="${esc(back2.id)}">${esc(t('backToGroup'))} — ${esc(back2.restaurant ? back2.restaurant.name : '')}</button>` : ''}
       ${mySolo.length ? '' : soloList(!back2)}
-      ${moneySummary()}`;
+      ${moneyLine()}`;
   }
 
   /* the restaurants a member can order from by himself */
@@ -5799,6 +5882,21 @@
     finally { starting = false; }
   }
   Object.assign(actions, {
+    staleOrdered: async el => {
+      const c = cartById(el.dataset.id); if (!c || !isHost(c)) return;
+      const p = { stage: 'ordered', closesAt: Math.min(c.closesAt, Date.now()), lockedAt: Date.now() };
+      if (!(c.charges || []).length) p.charges = chargesFromEstimate(c);
+      if (await guardOk(S.store.patchCart(S.gid, c.id, p))) { toast(t('staleOrderedDone', { r: c.restaurant.name })); go('cart', { id: c.id, tab: 'receipt' }); }
+    },
+    staleCancel: async el => {
+      const c = cartById(el.dataset.id); if (!c || !isHost(c)) return;
+      const ck = 'stc_' + c.id;
+      if (S.confirmKey !== ck) { S.confirmKey = ck; return render(true); }
+      S.confirmKey = null;
+      if (await guardOk(S.store.patchCart(S.gid, c.id, { stage: 'cancelled', cancelledAt: Date.now(), cancelledBy: me(), cancelledFrom: c.stage, members: {} }))) {
+        S.carts = S.carts.filter(x => x.id !== c.id); render(true); toast(t('staleCancelled', { r: c.restaurant ? c.restaurant.name : '' }));
+      }
+    },
     addFromCatalog: async el => {
       const key = el.dataset.key; if (!key || !S.store.addFromCatalog) return;
       el.disabled = true;
