@@ -1319,3 +1319,5 @@ a.link { color: var(--accent); text-decoration: none; }
 .adv-fees > summary { cursor: pointer; font-weight: 600; color: var(--muted); font-size: .9rem; }
 .adv-fees[open] > summary { margin-bottom: 8px; }
 .adv-fees > .panel { border: 0; padding: 0; background: none; box-shadow: none; }
+/* site admin: a fourth tab for the admin page */
+.bottom-nav.four { grid-template-columns: repeat(4, 1fr); }
