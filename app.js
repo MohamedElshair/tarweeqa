@@ -977,6 +977,12 @@
   const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['sheet', 'bill', 'collect']];
   function hostFlow(c, st, tab, keys, waiting, alerts) {
     const life = hostLife(c, st, waiting);
+    // opening the order, or the order moving on, lands on the stage it has reached; a stage tapped by hand stays until then
+    const want = Math.min(life, 3);
+    if (S.route._life === undefined || S.route._life !== life) {
+      Object.defineProperty(S.route, '_life', { value: life, writable: true, configurable: true, enumerable: false });
+      if (!HOST_STEPS[want].includes(tab)) { tab = HOST_STEPS[want][0]; S.route.tab = tab; S.lastRouteKey = JSON.stringify(S.route); }
+    }
     const sel = Math.max(0, HOST_STEPS.findIndex(x => x.includes(tab)));
     const names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
     const strip = `<nav class="steps host" role="tablist">${names.map((n, i) => `<button role="tab" aria-selected="${i === sel}" class="${i < life ? 'done' : i === life ? 'now' : ''}${i === sel ? ' sel' : ''}" data-act="hostStep" data-tab="${HOST_STEPS[i][0]}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}${i === 0 ? ` <small class="tnum">${keys.length - waiting.length}/${keys.length}</small>` : ''}</span></button>`).join('')}</nav>`;
