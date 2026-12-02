@@ -1180,7 +1180,8 @@
       return `<li class="dist-row${got ? ' got' : ''}">
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
         <ul class="dist-items">${lines}</ul>
-        <button class="${got ? 'ghost small' : 'primary'} dist-btn" data-act="handOut" data-k="${esc(k)}">${esc(got ? t('distUndo') : t('distGive'))}</button>
+        <span class="btn-row tight"><button class="${got ? 'ghost small' : 'primary'} dist-btn" data-act="handOut" data-k="${esc(k)}">${esc(got ? t('distUndo') : t('distGive'))}</button>
+        ${!billed(c) ? `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">✎ ${esc(t('editHisOrder'))}</button>` : ''}</span>
       </li>`;
     };
     return `${!c.arrivedAt && !c.solo ? `<button class="secondary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}
@@ -1654,7 +1655,7 @@
       if (host && open && k !== me() && (s === 'none' || s === 'picking') && p.phone) {
         actions += waRemind(c, k, waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), link: cartLink(c) })), t('remind'));
       }
-      if (host && (open || st === 'closed') && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(t('orderForBtn'))}</button>`;
+      if (host && (open || st === 'closed' || (st === 'ordered' && !billed(c))) && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(st === 'ordered' ? t('editHisOrder') : t('orderForBtn'))}</button>`;
       if (host && (open || st === 'closed') && !billed(c) && k !== me() && k !== c.ownerId) {
         const rk = 'rmo_' + k;
         actions += `<button class="danger-ghost small" data-act="removeFromOrder" data-key="${esc(k)}" aria-label="${esc(t('rmFromOrder'))}">${S.confirmKey === rk ? esc(t('rmSure')) : '✕ ' + esc(t('rmoShort'))}</button>`;
@@ -4143,7 +4144,7 @@
     },
 
     /* ordering */
-    orderFor: el => { S.actFor = el.dataset.key; S.route.tab = 'mine'; S.menuQuery = ''; render(true); window.scrollTo(0, 0); },
+    orderFor: el => { S.actFor = el.dataset.key; S.route.tab = 'mine'; S.menuQuery = ''; render(true); window.scrollTo(0, 0); toast(t('editingFor', { n: (people(curCart())[el.dataset.key] || {}).name || '' })); },
     attend: el => {
       const c = curCart(), key = actKey(c), m = memberFor(c, key);
       m.status = el.dataset.v;
