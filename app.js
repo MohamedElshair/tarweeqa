@@ -709,8 +709,8 @@
     const waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
     let step, names, btn, tab = '', status = '';
     if (host) {
-      step = hostLife(c, st, waiting); names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
-      btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, 3)][0];
+      step = hostLife(c, st, waiting); names = hostStepNames();
+      btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHostDist', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
       if (st === 'ordering') status = t('fcDoneOf', { d: keys.length - waiting.length, n: keys.length });
       else if (st === 'closed') { const pk = stillPicking(c); status = pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
       else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
@@ -768,8 +768,8 @@
       let step, total, names, btn, tab;
       if (isHost(c)) {
         const keys = Object.keys(people(c)), waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
-        step = hostLife(c, st, waiting); names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
-        btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, 3)][0];
+        step = hostLife(c, st, waiting); names = hostStepNames();
+        btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHostDist', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
       } else {
         step = memberStep(c, st); names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
         btn = t(step < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(step, 3)); tab = '';
@@ -988,7 +988,7 @@
     if (!c || isOpenStage(stageOf(c)) || stageOf(c) === 'voting') return 'mine';
     const m = (c.members || {})[me()];
     const ate = m && m.status !== 'out' && (m.items || []).length;
-    if (isHost(c)) { const k = Object.keys(people(c)); return HOST_STEPS[Math.min(3, hostLife(c, stageOf(c), k.filter(x => ['none', 'picking'].includes(personStatus(c, x)))))][0]; }
+    if (isHost(c)) { const k = Object.keys(people(c)); return HOST_STEPS[Math.min(LAST_STEP, hostLife(c, stageOf(c), k.filter(x => ['none', 'picking'].includes(personStatus(c, x)))))][0]; }
     return ate ? 'mine' : 'bill';
   }
   function viewCart() {
@@ -1099,24 +1099,30 @@
 
   /* the host: one bar of stages instead of six tabs — collect → order → receipt → collect the money */
   function hostLife(c, st, waiting) {
-    if (st === 'settled') return 4;
-    if (st === 'ordered') return c.receiptAt ? 3 : 2;
+    if (st === 'settled') return 5;
+    if (st === 'ordered') return !c.receiptAt ? 2 : allHanded(c) ? 4 : 3;
     if (st === 'closed' || (st === 'ordering' && !waiting.length)) return 1;
     return 0;
   }
-  const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['sheet', 'bill', 'collect']];
+  const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['dist'], ['sheet', 'bill', 'collect']];
+  const LAST_STEP = HOST_STEPS.length - 1;
+  const hostStepNames = () => [t('hStep1'), t('hStep2'), t('hStep3'), t('hStepDist'), t('hStep4')];
+  // food hand-out: the people who ordered something, and whether each got their food
+  const eaters = c => Object.keys(people(c)).filter(k => personStatus(c, k) !== 'out' && ((c.members || {})[k] || {}).items && c.members[k].items.length);
+  const allHanded = c => { if (C.num(c.createdAt) < 1796162400000) return true;   // orders before the hand-out stage (2 Dec 2026) count as handed out
+    const e = eaters(c); return e.length > 0 && e.every(k => (c.handed || {})[k]); };
   function hostFlow(c, st, tab, keys, waiting, alerts) {
     const life = hostLife(c, st, waiting);
     // opening the order, or the order moving on, lands on the stage it has reached; a stage tapped by hand stays until then
-    const want = Math.min(life, 3);
+    const want = Math.min(life, LAST_STEP);
     if (S.route._life === undefined || S.route._life !== life) {
       Object.defineProperty(S.route, '_life', { value: life, writable: true, configurable: true, enumerable: false });
       if (!HOST_STEPS[want].includes(tab)) { tab = HOST_STEPS[want][0]; S.route.tab = tab; S.lastRouteKey = JSON.stringify(S.route); }
     }
     const sel = Math.max(0, HOST_STEPS.findIndex(x => x.includes(tab)));
-    const names = [t('hStep1'), t('hStep2'), t('hStep3'), t('hStep4')];
+    const names = hostStepNames();
     const strip = `<nav class="steps host" role="tablist">${names.map((n, i) => `<button role="tab" aria-selected="${i === sel}" class="${i < life ? 'done' : i === life ? 'now' : ''}${i === sel ? ' sel' : ''}" data-act="hostStep" data-tab="${HOST_STEPS[i][0]}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}${i === 0 ? ` <small class="tnum">${keys.length - waiting.length}/${keys.length}</small>` : ''}</span></button>`).join('')}</nav>`;
-    const next = `<p class="next-line">${esc(t('hNext' + Math.min(life, 4)))}</p>`;
+    const next = `<p class="next-line">${esc(t('hNext' + Math.min(life, 5)))}</p>`;
     const seg = (pairs2) => `<div class="seg small step-seg">${pairs2.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>`;
     const ppl = people(c);
     let body = '';
@@ -1125,8 +1131,32 @@
       ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
     else if (sel === 2) body = tabBill(c, st, true);
+    else if (sel === 3) body = tabDist(c, st);
     else body = `${seg([['sheet', esc(t('hSegSheet'))], ['bill', esc(t('hSegBill'))]])}${tabBill(c, st, true)}`;
     return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${next}${alerts || ''}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
+  }
+
+  /* hand out the food: each person, what they ordered, and a tap when they got it */
+  function tabDist(c, st) {
+    const ks = eaters(c), H = c.handed || {}, ppl = people(c);
+    if (!ks.length) return `<p class="empty">${esc(t('distEmpty'))}</p>`;
+    const done = ks.filter(k => H[k]).length;
+    const nameOf = k => k === me() ? t('you') : ((ppl[k] || {}).name || (c.members[k] || {}).name || '—');
+    const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
+    const row = k => {
+      const m = c.members[k], got = !!H[k];
+      const lines = (m.items || []).map(it => `<li><b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}</li>`).join('');
+      return `<li class="dist-row${got ? ' got' : ''}">
+        <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
+        <ul class="dist-items">${lines}</ul>
+        <button class="${got ? 'ghost small' : 'primary'} dist-btn" data-act="handOut" data-k="${esc(k)}">${esc(got ? t('distUndo') : t('distGive'))}</button>
+      </li>`;
+    };
+    return `${!c.arrivedAt && !c.solo ? `<button class="secondary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}
+      <div class="dist-head"><strong class="tnum">${esc(t('distCount', { d: done, n: ks.length }))}</strong>
+        <span class="dist-bar" aria-hidden="true"><i style="width:${Math.round(done / ks.length * 100)}%"></i></span></div>
+      <ul class="dist-list">${order.map(row).join('')}</ul>
+      ${done === ks.length ? `<p class="banner ok"><span>${esc(t('distAll'))}</span><button class="primary small" data-act="hostStep" data-tab="sheet">${esc(t('distToMoney'))} ›</button></p>` : ''}`;
   }
 
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
@@ -3922,6 +3952,13 @@
     },
     reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', lockedAt: undefined, closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
+    handOut: async el => {
+      const c = curCart(); if (!c) return;
+      const k = el.dataset.k, on = !(c.handed || {})[k], at = Date.now();
+      c.handed = Object.assign({}, c.handed || {}); if (on) c.handed[k] = at; else delete c.handed[k];
+      render(true);
+      await patch(c, { ['handed.' + k]: on ? at : undefined });
+    },
     foodArrived: async () => {
       const c = curCart(); if (!c || c.arrivedAt) return;
       c.arrivedAt = Date.now();
