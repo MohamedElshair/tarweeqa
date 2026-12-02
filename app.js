@@ -3180,6 +3180,7 @@
         <p class="label">${esc(t('setupTitle'))}</p>
         <ol class="steps-mini"><li>${esc(t('setupStep1'))}</li><li>${esc(t('setupStep2'))}</li><li>${esc(t('setupStep3'))}</li><li>${esc(t('setupStep4'))}</li></ol>
       </section>` : ''}
+      ${vxPanel()}
       <section class="panel shots">
         <p class="label">${esc(d.items.length ? t('updateTitle') : t('shotsTitle'))}</p>
         <p class="muted small-text">${esc(d.items.length ? t('updateHint') : t('menuShotsHint'))}</p>
@@ -4117,6 +4118,11 @@
     draftDelItem: el => { syncDraft(); S.draft.items = S.draft.items.filter(i => i.id !== el.dataset.id); render(true); },
     clearMenu: () => { if (S.confirmKey !== 'clearMenu') { syncDraft(); S.confirmKey = 'clearMenu'; return render(true); } syncDraft(); S.draft.items = []; S.confirmKey = null; render(true); toast(t('menuCleared')); },
     linkImport: () => importFromLinks(),
+    vxUp: el => vxMove(+el.dataset.i, -1), vxDown: el => vxMove(+el.dataset.i, 1),
+    vxDel: el => { const V = S.vx; if (!V || V.busy) return; const [f] = V.files.splice(+el.dataset.i, 1); if (f) URL.revokeObjectURL(f.url); if (!V.files.length) S.vx = null; else V.result = null; render(true); },
+    vxCancel: () => { if (S.vx && S.vx.busy) return; for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url); S.vx = null; render(true); },
+    vxRun: () => vxRun(),
+    vxCopy: async () => { try { await navigator.clipboard.writeText(JSON.stringify(vxJson(), null, 2)); toast(t('copied')); } catch (e) { toast(t('copyFail'), 'warn'); } },
     parseMenu: () => {
       syncDraft();
       const ta = $('#paste-menu');
@@ -4932,6 +4938,141 @@
   }
 
   /* ---------- menu from the restaurant's links (1st way), then screenshots (2nd), then pasted text (3rd) ---------- */
+  /* ================= Menu from Talabat screenshots — the pipeline =================
+     1. ordering: the screenshots in scroll order (reorderable); long ones cut into overlapping pieces
+     2. a vision model reads each piece into strict JSON (Supabase function «menu-vision»)
+     3. the Arabic is cleaned (C.visionClean)
+     4–6 (next): stitching & duplicates, flags, review table → one save.
+     Until step 6 nothing here is written to the database. */
+  // step 1: add pictures. Picked together they are put in the order they were taken (a screenshot's time = its place in the scroll).
+  function vxAdd(files) {
+    files = files.filter(f => f && /^image\//.test(f.type || 'image/'));
+    if (!files.length) return;
+    files.sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0));
+    S.vx = S.vx || { files: [] };
+    for (const f of files) S.vx.files.push({ file: f, url: URL.createObjectURL(f), name: f.name || '' });
+    S.vx.result = null;
+    render(true);
+  }
+  function vxMove(i, d) {
+    const V = S.vx; if (!V || V.busy) return;
+    const j = i + d; if (j < 0 || j >= V.files.length) return;
+    [V.files[i], V.files[j]] = [V.files[j], V.files[i]];
+    V.result = null; render(true);
+  }
+  // a screenshot → pieces a vision model can read: about 1.6 × as tall as wide, 30% overlap, small pictures enlarged ×3
+  async function vxPieces(file) {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.src = url; await img.decode();
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const outW = Math.round(W < 900 ? Math.min(1080, W * 3) : Math.min(W, 1280)), k = outW / W;
+    // a normal phone screenshot (up to ~2.4 × as tall as wide) stays whole; a long one becomes n equal pieces
+    const tall = Math.round(W * 1.6), ov = Math.round(W * 0.3);
+    const cuts = [];
+    if (H <= W * 2.4) cuts.push([0, H]);
+    else {
+      const n = Math.ceil((H - ov) / (tall - ov)), ph = Math.ceil((H + (n - 1) * ov) / n);
+      for (let i = 0; i < n; i++) { const y = Math.min(i * (ph - ov), H - ph); cuts.push([y, ph]); }
+    }
+    const out = [];
+    for (const [y, h] of cuts) {
+      const c = document.createElement('canvas'); c.width = outW; c.height = Math.round(h * k);
+      const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, 0, y, W, h, 0, 0, c.width, c.height);
+      out.push({ dataUrl: c.toDataURL('image/jpeg', 0.86), y, h, W, H });
+    }
+    URL.revokeObjectURL(url);
+    return out;
+  }
+  async function vxCall(dataUrl, page, pages) {
+    const st = S.store;
+    const res = await fetch(st.url + '/functions/v1/menu-vision', {
+      method: 'POST',
+      headers: { apikey: st.key, Authorization: 'Bearer ' + st.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: st.token, image: dataUrl, page, pages })
+    });
+    let d = null; try { d = await res.json(); } catch (e) { }
+    return d || { ok: false, reason: 'http' + res.status };
+  }
+  async function vxRun() {
+    const V = S.vx;
+    if (!V || V.busy || !V.files.length) return;
+    if (!(S.store && S.store.url && S.store.token)) return toast(t('linkNeedsLive'), 'warn');
+    V.busy = true; V.result = null; V.msg = t('vxCutting'); render(true);
+    const say = m => { V.msg = m; const el = $('#vx-status'); if (el) el.textContent = m; };
+    try {
+      // step 1: pieces, in order
+      const pieces = [];
+      for (let i = 0; i < V.files.length; i++) for (const [j, p] of (await vxPieces(V.files[i].file)).entries()) pieces.push(Object.assign(p, { img: i + 1, part: j + 1 }));
+      // step 2: read every piece (3 at a time), keeping the order
+      const pages = pieces.map((p, n) => ({ page: n + 1, img: p.img, part: p.part, y: p.y, h: p.h }));
+      let done = 0, next = 0;
+      say(t('vxReading', { d: 0, n: pieces.length }));
+      const work = async () => {
+        while (next < pieces.length) {
+          const n = next++;
+          let r;
+          // a model error is tried again; «too many requests» (free tiers allow a few a minute) waits longer each time
+          for (let tryN = 0; tryN < 4; tryN++) {
+            try { r = await vxCall(pieces[n].dataUrl, n + 1, pieces.length); } catch (e) { r = { ok: false, reason: 'net' }; }
+            if (r.ok !== false || !/^(model|net)$/.test(r.reason) || tryN === 3) break;
+            const busyModel = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(r.detail || '');
+            await new Promise(res => setTimeout(res, busyModel ? 8000 * (tryN + 1) : 1500));
+          }
+          Object.assign(pages[n], r.ok ? { raw: r.items, provider: r.provider, model: r.model, ms: r.ms } : { error: r.reason || 'error', detail: r.detail || '' });
+          say(t('vxReading', { d: ++done, n: pieces.length }));
+        }
+      };
+      await Promise.all([work(), work(), work()]);
+      // step 3: clean the Arabic and the prices
+      const vocab = knownNames();
+      for (const pg of pages) if (pg.raw) pg.items = C.visionClean(pg.raw, { vocab });
+      V.result = { pages, at: Date.now() };
+      const fail = pages.filter(p => p.error);
+      V.msg = fail.length === pages.length ? t('vx_' + fail[0].error, {}) !== 'vx_' + fail[0].error ? t('vx_' + fail[0].error) : t('vxFailAll', { r: fail[0].error })
+        : t('vxDone', { n: pages.reduce((a, p) => a + ((p.items || []).length), 0), p: pages.length }) + (fail.length ? ' ' + t('vxSomeFailed', { n: fail.length }) : '');
+      V.error = fail.length === pages.length;
+    } catch (e) {
+      console.warn(e); V.msg = t('shotsFail'); V.error = true;
+    }
+    V.busy = false; render(true);
+  }
+  // what the pipeline produced so far: the JSON shown and copied
+  function vxJson() {
+    const R = S.vx && S.vx.result;
+    if (!R) return null;
+    return { restaurant: (S.draft && S.draft.name) || '', pieces: R.pages.length, provider: (R.pages.find(p => p.provider) || {}).provider || null, model: (R.pages.find(p => p.model) || {}).model || null,
+      pages: R.pages.map(p => p.error ? { page: p.page, screenshot: p.img, piece: p.part, error: p.error, detail: p.detail || undefined } : { page: p.page, screenshot: p.img, piece: p.part, items: p.items }) };
+  }
+  function vxPanel() {
+    const V = S.vx, busy = V && V.busy;
+    if (!V) return `<section class="panel vx">
+        <p class="label">📸 ${esc(t('vxTitle'))}</p>
+        <p class="muted small-text">${esc(t('vxHint'))}</p>
+        <label class="primary block file-btn"><input type="file" accept="image/*" multiple data-change="vxPick">${esc(t('vxPick'))}</label>
+      </section>`;
+    const R = V.result;
+    const rows = R ? R.pages.map(p => p.error
+      ? `<tr class="vx-err"><td>${p.page}</td><td colspan="4">${esc(t('vxPageFailed', { r: p.error }))}</td></tr>`
+      : (p.items || []).map((it, k) => `<tr${it.confidence_score < 0.85 || it.price == null ? ' class="vx-low"' : ''}><td>${k ? '' : p.page}</td><td>${esc(it.category_name || '—')}</td><td><b>${esc(it.item_name)}</b>${it.description ? `<br><small class="muted">${esc(it.description)}</small>` : ''}</td><td class="tnum">${it.price == null ? '—' : esc(C.fmtMoney(it.price))}</td><td class="tnum">${Math.round(it.confidence_score * 100)}%</td></tr>`).join('') || `<tr><td>${p.page}</td><td colspan="4" class="muted">${esc(t('vxNoItems'))}</td></tr>`).join('') : '';
+    return `<section class="panel vx">
+        <p class="label">📸 ${esc(t('vxTitle'))}</p>
+        <p class="muted small-text">${esc(t('vxOrderHint'))}</p>
+        <ol class="vx-files">${V.files.map((f, i) => `<li><img src="${esc(f.url)}" alt=""><span class="vx-n">${i + 1}</span>
+          <span class="vx-btns"><button class="ghost small" data-act="vxUp" data-i="${i}"${i === 0 || busy ? ' disabled' : ''} aria-label="${esc(t('vxUp'))}">${S.lang === 'ar' ? '▶' : '◀'}</button><button class="ghost small" data-act="vxDown" data-i="${i}"${i === V.files.length - 1 || busy ? ' disabled' : ''} aria-label="${esc(t('vxDown'))}">${S.lang === 'ar' ? '◀' : '▶'}</button><button class="ghost small" data-act="vxDel" data-i="${i}"${busy ? ' disabled' : ''} aria-label="${esc(t('delete'))}">✕</button></span></li>`).join('')}</ol>
+        <div class="btn-row">
+          <button class="primary" data-act="vxRun"${busy ? ' disabled' : ''}>${esc(busy ? t('vxBusy') : R ? t('vxAgain') : t('vxRun'))}</button>
+          <label class="secondary file-btn${busy ? ' busy' : ''}"><input type="file" accept="image/*" multiple data-change="vxPick">${esc(t('vxMore'))}</label>
+          <button class="ghost" data-act="vxCancel"${busy ? ' disabled' : ''}>${esc(t('cancel'))}</button>
+        </div>
+        <p class="ocr-status small-text${V.error ? ' err' : ''}" id="vx-status"${V.msg ? '' : ' hidden'}>${esc(V.msg || '')}</p>
+        ${R ? `<p class="muted small-text">${esc(t('vxNotSaved'))}</p>
+        <div class="vx-table-wrap"><table class="vx-table"><thead><tr><th>${esc(t('vxPage'))}</th><th>${esc(t('category'))}</th><th>${esc(t('itemName'))}</th><th>${esc(t('price'))}</th><th>${esc(t('vxConf'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <details class="vx-json"><summary>JSON</summary><button class="secondary small" data-act="vxCopy">${esc(t('vxCopyJson'))}</button><pre dir="ltr">${esc(JSON.stringify(vxJson(), null, 2))}</pre></details>` : ''}
+      </section>`;
+  }
+
   async function menuFetch(url, image) {
     const st = S.store;
     if (!st || !st.url || !st.key || !st.token) throw new Error('demo');
@@ -6054,6 +6195,7 @@
     payInfo: el => patch(curCart(), { ['payInfo.' + el.dataset.k]: el.value.trim() }),
     payInfoInsta: el => { const v = splitInsta(el.value); patch(curCart(), { 'payInfo.instapay': v.instapay, 'payInfo.instapayLink': v.instapayLink }); },
     shots: el => readScreenshots(Array.from(el.files || [])),
+    vxPick: el => vxAdd(Array.from(el.files || [])),
     myPhoto: async el => {
       const f = el.files && el.files[0]; if (!f) return;
       let photo;

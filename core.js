@@ -226,6 +226,71 @@
       return out.join(' ');
     };
   }
+  /* ---------------- Menu pipeline, step 3: clean the vision model's Arabic ----------------
+     Input: items exactly as the model returned them { category_name, item_name, description, price, confidence_score }.
+     Output: the same five fields, cleaned: no stray symbols or invisible marks, words broken in two joined
+     («بال خلطة» → «بالخلطة», «اسكند راني» → «إسكندراني»), glued words split («فولبالخلطة» → «فول بالخلطة»),
+     names spelled the house way (SPELL), and the price as a plain number (Arabic digits → 0-9, no «ج.م» / EGP). */
+  const JUNK = /[^ء-غف-ي٠-٩۰-۹A-Za-z0-9\s\-\/&+().,،%٫٬']/g;
+  function cleanArabic(s) {
+    return String(s == null ? '' : s)
+      .replace(/[​-‏‪-‮⁦-⁩⁣﻿]/g, '')   // invisible direction marks
+      .replace(/[ً-ٰٟـ]/g, '')                                 // tashkeel and tatweel (ـ)
+      .replace(/[«»"“”]/g, ' ')
+      .replace(JUNK, ' ')
+      .replace(/\s*([).,،%])/g, '$1').replace(/([(])\s*/g, '$1')
+      .replace(/([.,،])(?=[^\s\d])/g, '$1 ')
+      .replace(/\s+/g, ' ').trim()
+      .replace(/^[\s\-–—.,،/&+]+|[\s\-–—,،/&+]+$/g, '');
+  }
+  function visionWords(vocab) {
+    const set = new Set();
+    for (const n of (vocab || []).concat(MENU_WORDS)) for (const w of fixSpelling(cleanArabic(n)).split(' ')) if (letterCount(w) >= 2) set.add(w);
+    return set;
+  }
+  function mendWords(text, words) {
+    const w = text.split(' ').filter(Boolean), out = [];
+    for (let i = 0; i < w.length; i++) {
+      const a = w[i], b = w[i + 1];
+      // a prefix left on its own: «بال خلطة», «ال فول», «و ال»
+      if (b && /^(ال|بال|وال|فال|كال|لل)$/.test(a) && /^[ء-ي]{2,}$/.test(b)) { out.push(a + b); i++; continue; }
+      // two pieces that make one known word: «اسكند راني»
+      if (b && /^[ء-ي]+$/.test(a + b) && !words.has(a) && words.has(fixSpelling(a + b))) { out.push(a + b); i++; continue; }
+      // a glued pair: «فولبالخلطة» → «فول بالخلطة» (both halves must be known words)
+      if (!words.has(a) && /^[ء-ي]{6,}$/.test(a)) {
+        let cut = 0;
+        for (let k = 2; k <= a.length - 2 && !cut; k++) if (words.has(a.slice(0, k)) && words.has(a.slice(k))) cut = k;
+        if (cut) { out.push(a.slice(0, cut), a.slice(cut)); continue; }
+      }
+      out.push(a);
+    }
+    return out.join(' ');
+  }
+  // «٢٧٫٥٠ ج.م», "EGP 1,250", "27.00" → 27.5 / 1250 / 27; anything without a number → null
+  function visionPrice(p) {
+    if (typeof p === 'number') return isFinite(p) && p >= 0 ? round2(p) : null;
+    let t = latinDigits(p).replace(/[٬]/g, ',').replace(/(ج\.?\s?م\.?|جم|جنيه|جنية|egp|l\.?e\.?)/gi, ' ');
+    t = t.replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2');
+    const m = t.match(/\d+(?:\.\d+)?/);
+    return m ? round2(parseFloat(m[0])) : null;
+  }
+  function visionClean(items, opts) {
+    const words = visionWords(opts && opts.vocab);
+    const text = (s, spell) => { const c = mendWords(cleanArabic(s), words); return spell ? fixSpelling(c) : c; };
+    return (items || []).map(it => {
+      it = it || {};
+      const cat = text(it.category_name, true), desc = text(it.description, false);
+      const conf = Number(it.confidence_score);
+      return {
+        category_name: cat || null,
+        item_name: text(it.item_name, true),
+        description: desc || null,
+        price: it.price == null || it.price === '' ? null : visionPrice(it.price),
+        confidence_score: isFinite(conf) ? Math.max(0, Math.min(1, Math.round(conf * 100) / 100)) : 0
+      };
+    });
+  }
+
   // words that start a section title, not an item («ساندويتشات الفول», «أطباق», «مشروبات»)
   const SECTION_WORD = /^(ساندويتشات|ساندوتشات|سندوتشات|سندويتشات|أطباق|اطباق|مشروبات|إضافات|اضافات|وجبات|عروض|حلويات|مقبلات|سلطات|فطائر|معجنات|أصناف|اصناف|ركن)(\s|$)/;
   function parseMenuLines(lines, opts) {
@@ -1252,7 +1317,7 @@
   }
 
   const api = { SOURCE_KINDS, sourcesOf, defaultSourceOf, sourceOrder, sourceById, pricesOf, itemPriceIn, viewItems, storeItems, menuFor, switchSource, priceSeries, priceCompareAll,
-    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, parseMenuLines, inkSplit, menuLinePrice, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
+    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, parseMenuLines, inkSplit, menuLinePrice, visionClean, visionPrice, cleanArabic, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TarweeqaCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
