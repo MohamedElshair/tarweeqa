@@ -1953,6 +1953,31 @@
     </li>`;
   }
 
+  /* close the order's account: everyone paid → close; some didn't → close anyway, what they still owe moves to their
+     balance (debt) and is added to their next invoice. A closed order can be opened again. */
+  function closeBox(c, st, settledAll) {
+    if (!isHost(c)) return '';
+    if (st === 'settled') {
+      const left = unpaidRows(c);
+      return `<div class="panel close-box closed">
+        <p><b>🔒 ${esc(t('cbClosed'))}</b></p>
+        ${left.length ? `<p class="muted small-text">${esc(t('cbClosedLeft', { s: left.map(r => r.name + ' ' + C.fmtMoney(r.remaining)).join(comma()) }))}</p>` : ''}
+        <button class="ghost small" data-act="reopenBill">${esc(t('cbReopen'))}</button>
+      </div>`;
+    }
+    if (st !== 'ordered') return '';
+    if (settledAll) return `<button class="primary block" data-act="settle">✓ ${esc(t('settleBtn'))}</button>`;
+    const left = unpaidRows(c), sum = C.round2(left.reduce((x, r) => x + r.remaining, 0));
+    if (S.confirmKey !== 'close:' + c.id) return `<button class="secondary block close-btn" data-act="closeBill">🔒 ${esc(t('cbBtn'))}</button>
+      <p class="muted small-text">${esc(t('cbHint'))}</p>`;
+    return `<div class="panel close-box">
+      <p><b>🔒 ${esc(t('cbConfirmT'))}</b></p>
+      <ul class="cb-list tnum">${left.map(r => `<li><span>${esc(r.name)}</span><b>${esc(money(r.remaining))}</b></li>`).join('')}</ul>
+      <p class="muted small-text">${esc(t('cbConfirmHint', { a: money(sum) }))}</p>
+      <div class="btn-row"><button class="primary" data-act="closeBill">✓ ${esc(t('cbYes'))}</button><button class="ghost" data-act="closeBillCancel">${esc(t('cancel'))}</button></div>
+    </div>`;
+  }
+
   function tabBill(c, st, host) {
     const placed = st === 'ordered' || st === 'settled';
     const bill = billFor(c);
@@ -1991,7 +2016,7 @@
       ${before}
       ${placed || st === 'closed' ? collectSheet(c, bill) || `<p class="empty">${esc(t('noBill'))}</p>` : ''}
       ${payBox}
-      ${st === 'ordered' && settledAll ? `<button class="primary block" data-act="settle">✓ ${esc(t('settleBtn'))}</button>` : ''}
+      ${closeBox(c, st, settledAll)}
     </section>`;
     if (host && S.route.tab === 'collect') {
       const order = { unpaid: 0, partial: 1, reported: 2, paid: 3 };
@@ -2006,7 +2031,7 @@
       </section>` : ''}
       ${placed ? `<ul class="bills collect">${rows.map(r => billCard(c, r, host, st, 'collect')).join('')}</ul>` : ''}
       ${payBox}
-      ${st === 'ordered' && settledAll ? `<button class="primary block" data-act="settle">✓ ${esc(t('settleBtn'))}</button>` : ''}
+      ${closeBox(c, st, settledAll)}
     </section>`;
     }
     return `<section class="stack">
@@ -4450,6 +4475,15 @@
     confirmPayIn: el => { const c = cartById(el.dataset.cart); patch(c, { ['payments.' + el.dataset.key]: C.confirmPayment(clone(c.payments[el.dataset.key]), me()) }); },
     rejectPayIn: el => { const c = cartById(el.dataset.cart); patch(c, { ['payments.' + el.dataset.key]: C.rejectPayment(c.payments[el.dataset.key]) || undefined }); },
     settle: () => patch(curCart(), { stage: 'settled' }),
+    closeBill: () => {
+      const c = curCart(); if (!c || !isHost(c)) return;
+      if (S.confirmKey !== 'close:' + c.id) { S.confirmKey = 'close:' + c.id; return render(true); }
+      S.confirmKey = null;
+      patch(c, { stage: 'settled', closedAt: Date.now(), closedBy: me() });
+      toast(t('cbDone'));
+    },
+    closeBillCancel: () => { S.confirmKey = null; render(true); },
+    reopenBill: () => { const c = curCart(); if (!c || !isHost(c)) return; patch(c, { stage: 'ordered', closedAt: null, closedBy: null }); toast(t('cbReopened')); },
     applyReceipt: () => applyReceipt(),
     issueInvoices: async () => {
       const c = curCart();

@@ -1581,3 +1581,12 @@ a.link { color: var(--accent); text-decoration: none; }
 .wal-recent { list-style: none; padding: 0; margin: 4px 0 0; }
 .wal-recent li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #eadfce; }
 .wal-recent b.pos { color: #1a7a45; } .wal-recent b.neg { color: #9b1c3c; }
+
+/* close an order's account (unpaid shares carry over as debt) */
+.close-btn { margin-top: 6px; }
+.close-box { border: 1.5px solid #e4d3bc; }
+.close-box.closed { background: #f4f7f4; border-color: #cfe3d4; }
+.close-box .cb-list { list-style: none; padding: 0; margin: 6px 0; }
+.close-box .cb-list li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #eadfce; }
+.close-box .cb-list b { color: #9b1c3c; }
+.close-box .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
