@@ -313,6 +313,48 @@
     renderQueued = true;
     requestAnimationFrame(() => { renderQueued = false; render(); });
   }
+  /* ---------- a refresh keeps you where you were ----------
+     The page you are on (and, in the restaurant editor, the restaurant with any changes not saved yet, and how far
+     you had scrolled) is kept in this browser tab only. Reloading the tab brings you back there instead of home. */
+  const PLACE_KEY = 'tarweeqa.place';
+  function keepPlace() {
+    try {
+      if (!S.gid || !S.route || !S.route.name) return;
+      const route = JSON.parse(JSON.stringify(S.route));
+      const out = { gid: S.gid, route, y: Math.round(window.scrollY || 0), at: Date.now() };
+      if (route.name === 'restaurant' && S.draft) {
+        if (document.querySelector('[data-draft]')) syncDraft();
+        out.draft = S.draft; out.base = S.draftBase;
+      }
+      sessionStorage.setItem(PLACE_KEY, JSON.stringify(out));
+    } catch (e) { }
+  }
+  function restorePlace(gid) {
+    let p = null;
+    try { p = JSON.parse(sessionStorage.getItem(PLACE_KEY) || 'null'); } catch (e) { }
+    if (!p || p.gid !== gid || !p.route || !p.route.name || p.route.name === 'home') return false;
+    if (Date.now() - (p.at || 0) > 12 * 3600e3) return false;   // an old tab from yesterday starts fresh
+    const r = p.route;
+    if (r.name === 'restaurant') {
+      if (!p.draft) return false;
+      S.draft = draftOpen(p.draft); S.draftBase = p.base == null ? null : p.base;
+      S.edQuery = ''; S.savedFlash = false; S.ocr = null; S.pl = null; S.placeEdit = false;
+      if (S.draft.name) { loadHistory(S.draft.name, true); loadReceipts(S.draft.name); }
+    }
+    const { name, ...extra } = r;
+    go(name, extra);
+    // back to the same spot once the page has its data (it can grow as lists load)
+    if (p.y > 0) {
+      let touched = false;
+      const stop = () => { touched = true; };
+      ['touchstart', 'wheel', 'keydown'].forEach(ev => window.addEventListener(ev, stop, { once: true, passive: true }));
+      for (const ms of [60, 500, 1500]) setTimeout(() => { if (!touched && S.route.name === name && window.scrollY < p.y - 40) window.scrollTo(0, p.y); }, ms);
+    }
+    return true;
+  }
+  ['pagehide', 'visibilitychange'].forEach(ev => window.addEventListener(ev, () => { if (ev === 'pagehide' || document.visibilityState === 'hidden') keepPlace(); }));
+  document.addEventListener('scroll', () => { clearTimeout(S._placeT); S._placeT = setTimeout(keepPlace, 400); }, { passive: true });
+
   function go(name, extra) {
     if (S.printTitle) { S.printTitle = null; setTitle(t('appName')); }
     if (name !== 'home' && name !== 'cart') S.linkOpen = null;
@@ -332,6 +374,7 @@
     }
     render(true);
     window.scrollTo(0, 0);
+    keepPlace();
     if (name === 'profile') loadMyOrders();
     if (name === 'admin') loadAdmin();
     if (name === 'money') loadLedger();
@@ -6928,7 +6971,13 @@
     const un = S.store.onGroup(gid, g => {
       un && un();
       if (!g) { S.pending.missing = true; return render(true); }
-      if ((g.memberUids || []).includes(me())) { const cid = S.pending.cid; S.pending = null; if (!cid) { S.linkOpen = gid; S.linkOpenAt = Date.now(); } setGroup(gid, true); if (cid) go('cart', { id: cid, tab: 'mine' }); else { go('home'); openFromLink(); } return; }
+      if ((g.memberUids || []).includes(me())) {
+        const cid = S.pending.cid; S.pending = null;
+        setGroup(gid, true);
+        if (cid) go('cart', { id: cid, tab: 'mine' });
+        else if (!restorePlace(gid)) { S.linkOpen = gid; S.linkOpenAt = Date.now(); go('home'); openFromLink(); }   // a reload of this tab: back where you were
+        return;
+      }
       S.pending.group = g;
       if (S.profile && S.profile.name && !S.pending.joining) { S.pending.joining = true; joinPending(); }   // the link is the invitation: no extra step
       render(true);
@@ -6992,6 +7041,7 @@
       const pick = saved || (mine && mine[0] && mine[0].id);
       if (pick) setGroup(pick, true);
       if (wantAdmin && isSiteAdmin()) return go('admin');
+      if (pick && restorePlace(pick)) return;
       if (pick) return go('home');
     }
     render(true);
