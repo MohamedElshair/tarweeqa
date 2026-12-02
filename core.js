@@ -731,6 +731,131 @@
     return out;
   }
 
+  /* ---------------- Payments: every amount received is kept as its own dated line ----------------
+     A payment record on an order is { amount, method, status, at, by, log: [{ amount, method, at, by }] }.
+     amount = everything confirmed (or, while status is 'reported', confirmed + the amount waiting for the host).
+     Records saved before the log existed are read as one payment at their own date. */
+  function payLog(p) {
+    if (!p) return [];
+    const log = (p.log || []).filter(x => x && num(x.amount) !== 0).map(x => ({ amount: round2(num(x.amount)), method: x.method || p.method || 'cash', at: x.at || p.at || 0, by: x.by || '' }));
+    const logged = round2(log.reduce((s, x) => s + x.amount, 0));
+    // confirmed money that no log line explains (older records): one line at the record's date
+    if (p.status === 'confirmed') {
+      const rest = round2(num(p.amount) - logged);
+      if (rest > 0.009) log.push({ amount: rest, method: p.method || 'cash', at: p.at || 0, by: p.by || '', legacy: true });
+    }
+    return log.sort((a, b) => a.at - b.at);
+  }
+  const confirmedOf = p => !p ? 0 : p.status === 'confirmed' ? round2(num(p.amount)) : round2(payLog(p).reduce((s, x) => s + x.amount, 0));
+  /* A new payment of `amount` on top of what the record already holds.
+     status 'confirmed' (the host got it) adds a log line; 'reported' (the person says he paid) waits for the host. */
+  function addPayment(prev, amount, method, status, by, at) {
+    at = at || Date.now();
+    const log = payLog(prev).map(x => ({ amount: x.amount, method: x.method, at: x.at, by: x.by }));
+    const before = round2(log.reduce((s, x) => s + x.amount, 0));
+    amount = round2(num(amount));
+    if (status === 'confirmed') {
+      log.push({ amount, method, at, by: by || '' });
+      return { amount: round2(before + amount), method, status: 'confirmed', at, by: by || '', log };
+    }
+    return { amount: round2(before + amount), method, status: 'reported', at, pending: amount, log };
+  }
+  /* the host confirms a reported payment: the waiting amount becomes a dated line */
+  function confirmPayment(p, by, at) {
+    if (!p) return p;
+    if (p.status !== 'reported') return p;
+    const log = payLog(p).map(x => ({ amount: x.amount, method: x.method, at: x.at, by: x.by }));
+    const before = round2(log.reduce((s, x) => s + x.amount, 0));
+    const waiting = round2(num(p.amount) - before);
+    if (waiting > 0.009) log.push({ amount: waiting, method: p.method, at: at || Date.now(), by: by || '', reportedAt: p.at });
+    return { amount: round2(before + Math.max(0, waiting)), method: p.method, status: 'confirmed', at: at || Date.now(), by: by || '', log };
+  }
+  /* the host says the reported money didn't arrive: only the waiting part goes, money confirmed before stays */
+  function rejectPayment(p) {
+    if (!p || p.status !== 'reported') return null;
+    const log = payLog(p);
+    const before = round2(log.reduce((s, x) => s + x.amount, 0));
+    if (before <= 0.009) return null;
+    const last = log[log.length - 1];
+    return { amount: before, method: last.method, status: 'confirmed', at: last.at, by: last.by, log: log.map(x => ({ amount: x.amount, method: x.method, at: x.at, by: x.by })) };
+  }
+
+  /* ---------------- Account statement (كشف حساب) ----------------
+     Everything between one person and one host, line by line and dated, like a bank statement:
+     every order (what he ordered, the charges, his share, who paid it for him), every payment received,
+     payments still waiting for the host, and the running balance after each line.
+     host = null → all hosts together (the site admin's view of all his group orders).
+     opts.from / opts.to (ms) limit the lines; the balance before `from` becomes the opening balance.
+     balance > 0 → credit (wallet), balance < 0 → owed. */
+  function statement(carts, host, key, opts) {
+    opts = opts || {};
+    const list = (carts || [])
+      .filter(c => (c.stage === 'ordered' || c.stage === 'settled') && (!host || c.ownerId === host))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const bal = {};   // running balance per host, so each bill starts from what this host knew (exactly like the invoices)
+    const lines = [];
+    let name = '', phone = '';
+    for (const c of list) {
+      const h = c.ownerId;
+      const pairsH = {};
+      // the balances this cart's bill starts from: this host's earlier orders, for everyone in it
+      bal[h] = bal[h] || {};
+      for (const k of Object.keys(bal[h])) pairsH[k] = bal[h][k];
+      const bill = computeBill(c, pairsH);
+      for (const r of bill.rows) {
+        if (r.isHost) continue;
+        bal[h][r.key] = round2((bal[h][r.key] || 0) + r.paid - r.total);
+      }
+      const r = bill.rows.find(x => x.key === key);
+      if (!r || r.isHost) continue;
+      name = r.name || name; phone = r.phone || phone;
+      const base = { cartId: c.id, groupId: c.groupId || '', rest: (c.restaurant && c.restaurant.name) || '', title: c.title || '', host: h, hostName: c.ownerName || '' };
+      const charges = r.lines.filter(l => l.kind !== 'payFor');
+      const covers = r.lines.filter(l => l.kind === 'payFor').map(l => ({ key: l.forKey, name: l.label, amount: l.value, items: l.items || [] }));
+      const share = r.paidBy ? r.share : r.total;
+      lines.push(Object.assign({}, base, {
+        type: 'order', at: c.createdAt,
+        items: r.items.map(it => ({ name: it.name, qty: num(it.qty), price: num(it.price), opts: it.opts || null, note: it.note || '' })),
+        sub: round2(r.subtotal), charges, covers, share: round2(share || 0),
+        debit: round2(r.total), paidBy: r.paidBy ? { key: r.paidBy, name: r.paidByName } : null,
+        roundUp: round2(r.total - r.exact > 0 && !r.paidBy ? r.total - r.exact : 0)
+      }));
+      const p = (c.payments || {})[key];
+      if (p) {
+        for (const x of payLog(p)) lines.push(Object.assign({}, base, { type: 'payment', at: x.at || c.createdAt, credit: x.amount, method: x.method, by: x.by, legacy: !!x.legacy }));
+        if (p.status === 'reported') {
+          const waiting = round2(num(p.amount) - confirmedOf(p));
+          if (waiting > 0.009) lines.push(Object.assign({}, base, { type: 'pending', at: p.at || c.createdAt, amount: waiting, method: p.method }));
+        }
+      }
+    }
+    // dated order of events; an order comes before a payment made at the same moment
+    const rank = { order: 0, payment: 1, pending: 2 };
+    lines.sort((a, b) => (a.at - b.at) || (rank[a.type] - rank[b.type]));
+    let run = 0, opening = 0;
+    const from = opts.from || 0, to = opts.to || Infinity;
+    const shown = [];
+    for (const l of lines) {
+      if (l.type === 'order') run = round2(run - l.debit);
+      else if (l.type === 'payment') run = round2(run + l.credit);
+      l.balance = run;
+      if (l.at < from) { opening = run; continue; }
+      if (l.at > to) continue;
+      shown.push(l);
+    }
+    const inRange = shown;
+    const sum = (t, f) => round2(inRange.filter(l => l.type === t).reduce((s, l) => s + f(l), 0));
+    const closing = inRange.length ? inRange[inRange.length - 1].balance : opening;
+    return {
+      key, name, phone, host, lines: inRange, opening, closing,
+      balance: run,   // today, whatever the period
+      orders: inRange.filter(l => l.type === 'order').length,
+      billed: sum('order', l => l.debit), paid: sum('payment', l => l.credit), pending: sum('pending', l => l.amount),
+      food: sum('order', l => l.sub),
+      first: lines.length ? lines[0].at : 0
+    };
+  }
+
   /* Sort an item into a section by what it is (Egyptian breakfast menus): the main ingredient decides.
      Returns '' when nothing matches. */
   const CATS = [
@@ -1001,7 +1126,7 @@
   }
 
   const api = { SOURCE_KINDS, sourcesOf, defaultSourceOf, sourceOrder, sourceById, pricesOf, itemPriceIn, viewItems, storeItems, menuFor, switchSource, priceSeries, priceCompareAll,
-    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
+    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TarweeqaCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

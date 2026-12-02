@@ -359,7 +359,7 @@
     const r = S.route.name;
     const body = ({
       home: viewHome, newOrder: viewNewOrder, cart: viewCart, restaurants: viewRestaurants,
-      restaurant: viewRestaurantEdit, money: viewMoney, group: viewGroup, profile: viewProfile, admin: viewAdmin
+      restaurant: viewRestaurantEdit, money: viewMoney, statement: viewStatement, group: viewGroup, profile: viewProfile, admin: viewAdmin
     }[r] || viewHome)();
     return shell(body) + receiptModal() + optSheet() + basketSheet();
   }
@@ -2011,12 +2011,21 @@
               <button class="primary small" data-act="ledgerRecord" data-key="${esc(p.key)}">${esc(t('lpSave'))}</button>
             </div>
             <p class="muted small-text">${esc(t(p.owe > 0.009 ? 'lpHint' : 'lpHintWallet'))}</p>
+            <button class="secondary small st-full" data-act="statement" data-key="${esc(p.key)}" data-src="ledger">📄 ${esc(t('stFull'))}</button>
           </div>` : ''}
         </li>`;
       }).join('')}</ul>` : `<p class="empty small">${esc(t('nobodyOwes'))}</p>`}
     </section>`;
   }
 
+  // the host: anyone who ever ordered with me, to open their statement (even when they owe nothing)
+  function stPeoplePicker() {
+    const mine = pairs()[me()] || {};
+    const list = Object.values(mine).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    if (!list.length) return '';
+    return `<details class="panel st-pick"${openSet('stPick')} data-set="stPick"><summary><strong>📄 ${esc(t('stPeople'))}</strong> <small class="muted">${esc(t('peopleN', { n: list.length }))}</small></summary>
+      <ul class="st-pick-list">${list.map(p => `<li><button class="row-link" data-act="statement" data-key="${esc(p.key)}" data-host="${esc(me())}"><span><strong>${esc(p.name)}</strong></span><span class="tnum ${stBalCls(p.balance)}">${esc(stBal(p.balance))}</span></button></li>`).join('')}</ul></details>`;
+  }
   function viewMoney() {
     const toMe = owedToMe();
     const credits = Object.values(pairs()[me()] || {}).filter(p => p.balance > 0.009);
@@ -2076,13 +2085,171 @@
               ${p.phone ? wa(waLink(p.phone, msg), t('remind')) : ''}
               <div class="seg small">${['cash', 'instapay'].map(mt => `<button class="${method === mt ? 'on' : ''}" data-act="payMethod" data-key="d_${esc(p.key)}" data-m="${mt}">${esc(t('method_' + mt))}</button>`).join('')}</div>
               <button class="secondary small" data-act="recordDebt" data-key="${esc(p.key)}">${esc(t('gotIt', { a: C.fmtMoney(-p.balance) }))}</button>
+              <button class="ghost small" data-act="statement" data-key="${esc(p.key)}" data-host="${esc(me())}">📄 ${esc(t('stBtn'))}</button>
             </div></li>`;
         }).join('')}</ul>` : `<p class="empty small">${esc(t('nobodyOwes'))}</p>`}
         ${credits.length ? `<p class="muted small-text">${esc(t('creditsHeld'))}: ${esc(credits.map(p => p.name + ' ' + C.fmtMoney(p.balance)).join(comma()))}</p>` : ''}
+        ${stPeoplePicker()}
       </section>`}
 
       ${owe.length ? '' : `<p class="banner ok"><span>${esc(t('moneyAllClear'))}</span></p>`}
+      ${stHosts(me(), moneyCarts()).length ? `<button class="row-link st-link" data-act="statement" data-key="${esc(me())}"><span><strong>📄 ${esc(t('stMine'))}</strong><small class="muted">${esc(t('stMineHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
       <button class="row-link" data-act="nav" data-to="profile"><span><strong>🧾 ${esc(t('moneyHistory'))}</strong></span><span class="chev" aria-hidden="true">›</span></button>`;
+  }
+  /* ---------- account statement (كشف حساب) ----------
+     Every order and every payment between one person and one host, dated, with the running balance after each line.
+     Opened from: My money (my own), Owed to me / group order money (a person, for the host), the admin's ledger (all groups). */
+  function openStatement(key, host, src) {
+    S.stOpen = null;
+    go('statement', { key, host: host || '', src: src || '', per: (S.route && S.route.name === 'statement' && S.route.per) || 'all', back: S.route && S.route.name !== 'statement' ? S.route.name : ((S.route && S.route.back) || 'money') });
+  }
+  function stPeriod(per) {
+    const d = new Date();
+    if (per === 'month') return { from: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), to: Infinity };
+    if (per === 'prev') return { from: new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), to: new Date(d.getFullYear(), d.getMonth(), 1).getTime() - 1 };
+    if (per === '30') return { from: startOfDay(Date.now() - 29 * 86400000), to: Infinity };
+    return { from: 0, to: Infinity };
+  }
+  // the hosts this person has orders with (usually one: the group order's host)
+  function stHosts(key, carts) {
+    const P = C.balances(carts), out = [];
+    for (const h of Object.keys(P)) if (P[h][key]) out.push({ host: h, name: h === me() ? t('you') : P[h][key].hostName || '' });
+    return out;
+  }
+  function stData() {
+    const R = S.route;
+    const carts = R.src === 'ledger' ? ledgerAll().carts : moneyCarts();
+    const key = R.key || me();
+    let host = R.host || '';
+    const hosts = stHosts(key, carts);
+    if (R.src === 'ledger') host = me();
+    else if (!host || !hosts.some(h => h.host === host)) host = (hosts.find(h => h.host === me()) || hosts[0] || {}).host || me();
+    const per = R.per || 'all';
+    const st = C.statement(carts, host, key, stPeriod(per));
+    // the person's name and number as the group order knows them now (a renamed person shows the new name)
+    const pp = (people(null) || {})[key] || {};
+    st.name = pp.name || st.name || (key === me() ? (S.profile || {}).name : '') || '';
+    st.phone = pp.phone || st.phone || '';
+    st.hostName = host === me() ? ((S.profile || {}).name || t('you')) : ((hosts.find(h => h.host === host) || {}).name || '');
+    return { st, hosts, host, key, per, carts };
+  }
+  const stBal = b => b < -0.009 ? t('stOwes', { a: money(-b) }) : b > 0.009 ? t('stCredit', { a: money(b) }) : t('stSquare');
+  const stBalCls = b => b < -0.009 ? 'neg' : b > 0.009 ? 'pos' : '';
+  const stDate = ms => new Date(ms).toLocaleDateString(loc(), { day: 'numeric', month: 'short' });
+  const stDateY = ms => new Date(ms).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' });
+  function stPerLabel(per, st) {
+    const p = stPeriod(per);
+    if (per === 'all') return st.first ? t('stFromTo', { a: stDateY(st.first), b: stDateY(Date.now()) }) : t('stAllTime');
+    return t('stFromTo', { a: stDateY(p.from), b: stDateY(p.to === Infinity ? Date.now() : p.to) });
+  }
+  function stItemTxt(it) {
+    const o = it.opts && it.opts.length ? ' (' + C.optText(it) + ')' : '';
+    return (it.qty > 1 ? it.qty + '× ' : '') + C.fixSpelling(it.name) + o;
+  }
+  // the WhatsApp / copy version: short lines that read well in a chat
+  function statementText(st, per) {
+    const L = [];
+    L.push('🧾 ' + t('stTitle') + ' — ' + t('appName'));
+    L.push(st.name + (st.hostName ? ' · ' + t('stWith', { h: st.hostName }) : ''));
+    L.push(stPerLabel(per, st));
+    L.push('—————');
+    if (per !== 'all' || Math.abs(st.opening) > 0.009) L.push(t('stOpening') + ': ' + stBal(st.opening));
+    for (const l of st.lines) {
+      if (l.type === 'order') {
+        L.push('');
+        L.push('📅 ' + stDate(l.at) + ' · ' + l.rest + (l.title ? ' (' + l.title + ')' : ''));
+        if (l.items.length) L.push('   ' + l.items.map(stItemTxt).join('، '));
+        for (const cv of l.covers) L.push('   ' + t('stCovered', { name: cv.name }) + ': ' + C.fmtMoney(cv.amount));
+        const ch = C.round2(l.charges.reduce((s2, x) => s2 + x.value, 0));
+        if (l.paidBy) L.push('   ' + t('stPaidByTxt', { a: money(l.share), name: l.paidBy.name }));
+        else L.push('   ' + t('stFood') + ' ' + C.fmtMoney(l.sub) + (ch > 0.009 ? ' + ' + t('stChargesShort') + ' ' + C.fmtMoney(ch) : ch < -0.009 ? ' − ' + t('stDiscShort') + ' ' + C.fmtMoney(-ch) : '') + (l.roundUp > 0.009 ? ' + ' + t('stRoundShort') + ' ' + C.fmtMoney(l.roundUp) : '') + ' = *' + money(l.debit) + '*');
+        L.push('   ' + t('stAfter') + ': ' + stBal(l.balance));
+      } else if (l.type === 'payment') {
+        L.push('');
+        L.push('💵 ' + stDate(l.at) + ' · ' + (l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) })) + ': *' + money(l.credit) + '*');
+        L.push('   ' + t('stAfter') + ': ' + stBal(l.balance));
+      } else if (l.type === 'pending') {
+        L.push('');
+        L.push('⏳ ' + stDate(l.at) + ' · ' + t('stPendingTxt', { a: money(l.amount) }));
+      }
+    }
+    L.push('—————');
+    L.push(t('stOrdersN', { n: st.orders }) + ': ' + money(st.billed));
+    L.push(t('stPaidTot') + ': ' + money(st.paid));
+    L.push('*' + t('stClosing') + ': ' + stBal(st.closing) + '*');
+    if (st.closing < -0.009 && st.host === me()) L.push(payLines({ instapay: (S.profile || {}).instapay, instapayLink: (S.profile || {}).instapayLink }).trim());
+    return L.filter(x => x != null).join('\n');
+  }
+  function viewStatement() {
+    const { st, hosts, host, key, per } = stData();
+    const mine = key === me();
+    const R = S.route;
+    const perSeg = `<div class="seg small st-per">${[['all', t('stPerAll')], ['month', t('stPerMonth')], ['prev', t('stPerPrev')], ['30', t('stPer30')]].map(([k, l]) => `<button class="${per === k ? 'on' : ''}" data-act="stPer" data-v="${k}">${esc(l)}</button>`).join('')}</div>`;
+    const hostSeg = mine && hosts.length > 1 && R.src !== 'ledger' ? `<div class="seg small">${hosts.map(h => `<button class="${h.host === host ? 'on' : ''}" data-act="stHost" data-v="${esc(h.host)}">${esc(t('stWith', { h: h.name }))}</button>`).join('')}</div>` : '';
+    const row = l => {
+      if (l.type === 'pending') return `<li class="st-line st-pending">
+          <span class="st-date tnum">${esc(stDate(l.at))}</span>
+          <span class="st-desc"><strong>⏳ ${esc(t('stPending'))}</strong><small class="muted">${esc(t('method_' + (l.method || 'cash')))} · ${esc(l.rest)} · ${esc(t('stPendingHint'))}</small></span>
+          <span class="st-amt tnum"><b class="muted">${esc(C.fmtMoney(l.amount))}</b></span></li>`;
+      if (l.type === 'payment') return `<li class="st-line st-pay">
+          <span class="st-date tnum">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></span>
+          <span class="st-desc"><strong>💵 ${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</strong><small class="muted">${esc(t('stOnOrder', { r: l.rest }))}</small></span>
+          <span class="st-amt tnum"><b dir="ltr" class="${l.credit < 0 ? 'neg' : 'pos'}">${l.credit < 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(l.credit)))}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
+      const id = l.cartId;
+      const open = S.stOpen === id || S.stPrintAll;
+      const ch = C.round2(l.charges.reduce((s2, x) => s2 + x.value, 0));
+      const canOpen = !!S.carts.find(c => c.id === id);
+      return `<li class="st-line st-order${open ? ' open' : ''}">
+          <button class="st-head" data-act="stToggle" data-id="${esc(id)}" aria-expanded="${open}">
+            <span class="st-date tnum">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></span>
+            <span class="st-desc"><strong>🧾 ${esc(l.rest)}${l.title ? ` <small class="muted">· ${esc(l.title)}</small>` : ''}</strong>
+              <small class="muted">${esc(l.paidBy ? t('stPaidBy', { name: l.paidBy.name }) : l.items.length ? t('stItemsN', { n: l.items.reduce((s2, x) => s2 + x.qty, 0) }) + (l.covers.length ? ' · ' + t('stCoversN', { n: l.covers.length }) : '') : l.covers.length ? t('stCoversN', { n: l.covers.length }) : '')}${R.src === 'ledger' || !host ? ' · ' + esc(l.hostName) : ''}</small></span>
+            <span class="st-amt tnum"><b dir="ltr" class="${l.debit > 0.009 ? 'neg' : 'muted'}">${l.debit > 0.009 ? '−' + esc(C.fmtMoney(l.debit)) : '0'}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span>
+          </button>
+          ${open ? `<div class="st-detail">
+            ${l.items.length ? `<table class="st-items tnum"><tbody>${l.items.map(it => `<tr><td>${esc(stItemTxt(it))}${it.note ? `<small class="muted"> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`).join('')}
+              <tr class="st-sub"><td>${esc(t('stFood'))}</td><td>${esc(C.fmtMoney(l.sub))}</td></tr></tbody></table>` : ''}
+            ${l.charges.length ? `<table class="st-items tnum"><tbody>${l.charges.map(x => `<tr><td>${esc(x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind)))}${x.pct ? ` <small class="muted">${esc(x.pct)}%</small>` : ''}</td><td>${x.value < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(x.value)))}</td></tr>`).join('')}
+              ${l.charges.length > 1 ? `<tr class="st-sub"><td>${esc(t('stChargesTot'))}</td><td>${esc(C.fmtMoney(ch))}</td></tr>` : ''}</tbody></table>` : ''}
+            ${l.covers.map(cv => `<p class="st-cover"><b>🤝 ${esc(t('stCovered', { name: cv.name }))}</b> <span class="tnum">${esc(C.fmtMoney(cv.amount))}</span>${cv.items.length ? `<small class="muted">${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</p>`).join('')}
+            ${l.roundUp > 0.009 ? `<p class="muted small-text">${esc(t('stRoundNote', { a: C.fmtMoney(l.roundUp) }))}</p>` : ''}
+            ${l.paidBy ? `<p class="banner soft"><span>🤝 ${esc(t('stPaidByTxt', { a: money(l.share), name: l.paidBy.name }))}</span></p>` : ''}
+            <div class="st-total tnum"><span>${esc(t('stShare'))}</span><b>${esc(money(l.debit))}</b></div>
+            ${canOpen ? `<button class="ghost small" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
+          </div>` : ''}
+        </li>`;
+    };
+    const text = statementText(st, per);
+    const phone = !mine ? st.phone : '';
+    const backTo = R.back && R.back !== 'statement' ? R.back : 'money';
+    return `${back(backTo)}
+      <article class="statement">
+        <header class="st-top">
+          <div class="inv-brand">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>${esc(t('stTitle'))}</small></div></div>
+          <div class="st-who"><strong>${esc(st.name)}</strong>${st.phone && !mine ? `<small class="tnum" dir="ltr">${esc(localPhone(st.phone))}</small>` : ''}
+            <small class="muted">${esc(R.src === 'ledger' ? t('stAllGroups') : t('stWith', { h: st.hostName }))}</small></div>
+        </header>
+        ${hostSeg}
+        ${perSeg}
+        <p class="muted small-text st-range">${esc(stPerLabel(per, st))} · ${esc(t('stIssued', { d: stDateY(Date.now()) }))}</p>
+        <div class="money-tiles tnum st-tiles">
+          <div><span>${esc(t('stOrdersN', { n: st.orders }))}</span><b>${esc(C.fmtMoney(st.billed))}</b></div>
+          <div class="ok"><span>${esc(t('stPaidTot'))}</span><b>${esc(C.fmtMoney(st.paid))}</b></div>
+          <div class="${st.closing < -0.009 ? 'warn' : st.closing > 0.009 ? 'ok' : ''}"><span>${esc(st.closing < -0.009 ? (mine ? t('stYouOwe') : t('stHeOwes')) : st.closing > 0.009 ? t('stWallet') : t('stClosing'))}</span><b>${esc(C.fmtMoney(Math.abs(st.closing)))}</b></div>
+        </div>
+        ${st.pending > 0.009 ? `<p class="banner soft"><span>⏳ ${esc(t('stPendingBanner', { a: money(st.pending) }))}</span></p>` : ''}
+        <ul class="st-lines">
+          <li class="st-line st-edge"><span class="st-date"></span><span class="st-desc"><strong>${esc(t('stOpening'))}</strong></span><span class="st-amt tnum"><b class="${stBalCls(st.opening)}">${esc(stBal(st.opening))}</b></span></li>
+          ${st.lines.length ? st.lines.map(row).join('') : `<li class="empty small">${esc(t('stEmpty'))}</li>`}
+          <li class="st-line st-edge st-close"><span class="st-date"></span><span class="st-desc"><strong>${esc(t('stClosing'))}</strong>${per !== 'all' && Math.abs(st.balance - st.closing) > 0.009 ? `<small class="muted">${esc(t('stToday', { a: stBal(st.balance) }))}</small>` : ''}</span><span class="st-amt tnum"><b class="${stBalCls(st.closing)}">${esc(stBal(st.closing))}</b></span></li>
+        </ul>
+        <p class="muted small-text st-legend">${esc(t('stLegend'))}</p>
+      </article>
+      <div class="st-actions no-print">
+        ${wa(waLink(phone, text), mine ? t('stShareWa') : t('stSendWa', { name: st.name }), 'small')}
+        <button class="secondary small" data-act="copy" data-text="${esc(text)}">${esc(t('stCopy'))}</button>
+        <button class="secondary small" data-act="stPrint">🖨 ${esc(t('stPrint'))}</button>
+      </div>`;
   }
   /* InstaPay: accept the handle, the ipn.eg link, or the whole "send money to me" message pasted as is */
   function splitInsta(text) {
@@ -2219,7 +2386,8 @@
         <span class="avatar sm">${esc(initial(r.name))}</span>
         <span class="p-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(r.bal < 0 ? t('gmOwes', { h: r.hostName }) : t('gmCredit'))}</small></span>
         <span class="p-side"><b class="tnum ${r.bal < 0 ? 'neg' : 'pos'}">${esc(money(Math.abs(r.bal)))}</b>
-          ${isAdmin() && r.bal < 0 && r.phone && r.host === me() ? `<a class="wa small" href="${esc(waLink(r.phone, t('msgDebt', { name: r.name, total: money(-r.bal), n: r.n || 1 }) + payLines({ instapay: (S.profile || {}).instapay, wallet: (S.profile || {}).wallet })))}" target="_blank" rel="noopener">${waIcon()} ${esc(t('remindBtn'))}</a>` : ''}</span>
+          ${isAdmin() && r.bal < 0 && r.phone && r.host === me() ? `<a class="wa small" href="${esc(waLink(r.phone, t('msgDebt', { name: r.name, total: money(-r.bal), n: r.n || 1 }) + payLines({ instapay: (S.profile || {}).instapay, wallet: (S.profile || {}).wallet })))}" target="_blank" rel="noopener">${waIcon()} ${esc(t('remindBtn'))}</a>` : ''}
+          ${isAdmin() || r.key === me() ? `<button class="ghost small" data-act="statement" data-key="${esc(r.key)}" data-host="${esc(r.host)}">📄 ${esc(t('stBtn'))}</button>` : ''}</span>
       </li>`).join('')}</ul>`;
   }
   // "manage the group order": its page with the management section open, scrolled to it
@@ -3685,6 +3853,21 @@
     gManageOpen: () => openManage(),
     admNewOrder: () => { S.sel = []; go('newOrder'); },
     admNewRest: () => actions.newRestaurant(),
+    // account statement
+    statement: el => openStatement(el.dataset.key || me(), el.dataset.host || '', el.dataset.src || ''),
+    stPer: el => { S.route = Object.assign({}, S.route, { per: el.dataset.v }); S.stOpen = null; render(true); },
+    stHost: el => { S.route = Object.assign({}, S.route, { host: el.dataset.v }); S.stOpen = null; render(true); },
+    stToggle: el => { S.stOpen = S.stOpen === el.dataset.id ? null : el.dataset.id; render(true); },
+    stOpenOrder: el => go('cart', { id: el.dataset.id }),
+    stPrint: () => {
+      // open every order's details so the printed / PDF copy is complete
+      const all = S.stOpen; S.stPrintAll = true; render(true);
+      setTimeout(() => {
+        document.body.classList.add('printing-st');
+        try { window.print(); } catch (e) { }
+        document.body.classList.remove('printing-st'); S.stPrintAll = false; S.stOpen = all; render(true);
+      }, 120);
+    },
     nav: el => {
       const to = el.dataset.to;
       if (to === 'newOrder') S.sel = [];
@@ -3995,25 +4178,22 @@
       const inp = document.getElementById('pay-' + key);
       const amount = C.round2(C.num(inp && inp.value));
       if (amount <= 0) return toast(t('errAmount'), 'warn');
-      const prev = (c.payments || {})[key];
-      const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      patch(c, { ['payments.' + key]: { amount: C.round2(before + amount), method: S.payMethod[key] || 'instapay', status: 'confirmed', at: Date.now(), by: me() } });
+      patch(c, { ['payments.' + key]: C.addPayment((c.payments || {})[key], amount, S.payMethod[key] || 'instapay', 'confirmed', me()) });
     },
     reportPay: () => {
       const c = curCart(), key = me();
       const inp = document.getElementById('pay-' + key);
       const amount = C.round2(C.num(inp && inp.value));
       if (amount <= 0) return toast(t('errAmount'), 'warn');
-      const prev = (c.payments || {})[key];
-      const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      guard(S.store.reportPayment(S.gid, c.id, { amount: C.round2(before + amount), method: S.payMethod[key] || 'instapay', status: 'reported', at: Date.now() }));
+      guard(S.store.reportPayment(S.gid, c.id, C.addPayment((c.payments || {})[key], amount, S.payMethod[key] || 'instapay', 'reported')));
       toast(t('reportedToast', { host: c.ownerName }));
     },
-    confirmPay: el => { const c = curCart(); const p = clone(c.payments[el.dataset.key]); p.status = 'confirmed'; p.by = me(); patch(c, { ['payments.' + el.dataset.key]: p }); },
-    rejectPay: el => { const c = curCart(); patch(c, { ['payments.' + el.dataset.key]: undefined }); },
+    // confirming keeps the payment as its own dated line in the statement; "not received" drops only the waiting amount
+    confirmPay: el => { const c = curCart(); patch(c, { ['payments.' + el.dataset.key]: C.confirmPayment(clone(c.payments[el.dataset.key]), me()) }); },
+    rejectPay: el => { const c = curCart(); patch(c, { ['payments.' + el.dataset.key]: C.rejectPayment(c.payments[el.dataset.key]) || undefined }); },
     undoPay: el => { const c = curCart(); patch(c, { ['payments.' + el.dataset.key]: undefined }); },
-    confirmPayIn: el => { const c = cartById(el.dataset.cart); const p = clone(c.payments[el.dataset.key]); p.status = 'confirmed'; p.by = me(); patch(c, { ['payments.' + el.dataset.key]: p }); },
-    rejectPayIn: el => { const c = cartById(el.dataset.cart); patch(c, { ['payments.' + el.dataset.key]: undefined }); },
+    confirmPayIn: el => { const c = cartById(el.dataset.cart); patch(c, { ['payments.' + el.dataset.key]: C.confirmPayment(clone(c.payments[el.dataset.key]), me()) }); },
+    rejectPayIn: el => { const c = cartById(el.dataset.cart); patch(c, { ['payments.' + el.dataset.key]: C.rejectPayment(c.payments[el.dataset.key]) || undefined }); },
     settle: () => patch(curCart(), { stage: 'settled' }),
     applyReceipt: () => applyReceipt(),
     issueInvoices: async () => {
@@ -4109,18 +4289,14 @@
       const key = el.dataset.key;
       const p = (pairs()[me()] || {})[key]; if (!p) return;
       const c = cartById(p.carts[p.carts.length - 1].id); if (!c) return;
-      const prev = (c.payments || {})[key];
-      const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      patch(c, { ['payments.' + key]: { amount: C.round2(before - p.balance), method: S.payMethod['d_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } });
+      patch(c, { ['payments.' + key]: C.addPayment((c.payments || {})[key], -p.balance, S.payMethod['d_' + key] || 'cash', 'confirmed', me()) });
       toast(t('saved'));
     },
     reportDebt: el => {
       const host = el.dataset.host;
       const p = (pairs()[host] || {})[me()]; if (!p) return;
       const c = cartById(p.carts[p.carts.length - 1].id); if (!c) return;
-      const prev = (c.payments || {})[me()];
-      const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      guard(S.store.reportPayment(S.gid, c.id, { amount: C.round2(before - p.balance), method: S.payMethod['o_' + host] || 'instapay', status: 'reported', at: Date.now() }));
+      guard(S.store.reportPayment(S.gid, c.id, C.addPayment((c.payments || {})[me()], -p.balance, S.payMethod['o_' + host] || 'instapay', 'reported')));
       toast(t('reportedToast', { host: p.hostName }));
     },
 
@@ -5601,14 +5777,17 @@
       const c = curCart(), k = el.dataset.key;
       const r = billFor(c).rows.find(x => x.key === k); if (!r) return;
       const old = (c.payments || {})[k];
-      const v = el.checked ? { amount: C.round2(Math.max(0, r.net)), method: (old && old.method) || 'instapay', status: 'confirmed', at: Date.now(), by: me() } : null;
+      const left = C.round2(Math.max(0, r.net) - C.confirmedOf(old));
+      const v = el.checked ? (left > 0.009 ? C.addPayment(old, left, (old && old.method) || 'instapay', 'confirmed', me()) : C.confirmPayment(old, me()) || old) : null;
       const np = Object.assign({}, c.payments); if (v) np[k] = v; else delete np[k]; c.payments = np; render(true);
       patch(c, { ['payments.' + k]: v || undefined });
     },
     paidAmount: el => {
       const c = curCart(), k = el.dataset.key, a = C.round2(C.num(el.value));
       const old = (c.payments || {})[k];
-      const v = a > 0 ? { amount: a, method: (old && old.method) || 'instapay', status: 'confirmed', at: Date.now(), by: me() } : null;
+      // the new total is kept as a dated line for the difference (a smaller amount is a correction line)
+      const diff = C.round2(a - C.confirmedOf(old));
+      const v = a > 0 ? (Math.abs(diff) > 0.009 ? C.addPayment(old && old.status === 'reported' ? C.rejectPayment(old) : old, diff, (old && old.method) || 'instapay', 'confirmed', me()) : old) : null;
       const np = Object.assign({}, c.payments); if (v) np[k] = v; else delete np[k]; c.payments = np; render(true);
       patch(c, { ['payments.' + k]: v || undefined });
     },
@@ -6068,8 +6247,7 @@
       const raw = ((gOf[c.id] || {}).carts || []).find(x => x.id === c.id) || c;
       const realKey = Object.keys(raw.members || {}).concat(Object.keys(raw.invoices || {})).find(k => k === key || (al || {})[k] === key) || key;
       const prev = (raw.payments || {})[realKey];
-      const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + realKey]: { amount: C.round2(before + amt), method: S.payMethod['l_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } }));
+      const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + realKey]: C.addPayment(prev && prev.status === 'reported' ? C.rejectPayment(prev) : prev, amt, S.payMethod['l_' + key] || 'cash', 'confirmed', me()) }));
       if (ok) {
         if (S.lamt) delete S.lamt[key];
         const rest = C.round2(-p.balance - amt);
