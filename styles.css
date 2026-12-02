@@ -1559,3 +1559,11 @@ a.link { color: var(--accent); text-decoration: none; }
 .vx-flags { list-style: none; margin: 0; padding: 0; color: #8a4b00; font-weight: 600; }
 .vx-row.flag-noPrice .vx-flags, .vx-row.flag-priceConflict .vx-flags { color: #9b1c12; }
 .sticky-save { position: sticky; bottom: 70px; background: linear-gradient(transparent, var(--bg, #fdf6ee) 30%); padding-top: 12px; }
+
+/* section order */
+.cat-sort-list { list-style: none; margin: 8px 0; padding: 0; }
+.cat-sort-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line, #eadfce); border-radius: 10px; background: #fff; margin-bottom: 6px; }
+.cs-n { flex: none; width: 1.8em; height: 1.8em; border-radius: 99px; background: var(--accent, #c8372d); color: #fff; display: grid; place-items: center; font-size: .85rem; }
+.cs-name { flex: 1; min-width: 0; font-weight: 600; }
+.cs-btns { flex: none; display: flex; gap: 2px; }
+.cs-btns button { min-width: 2.2em; }
