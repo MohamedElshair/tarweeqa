@@ -37,6 +37,8 @@
     if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(vars[k]);
     return s;
   }
+  // the tab title; while a statement is being printed it stays the PDF's file name
+  const setTitle = v => { document.title = S.printTitle || v; };
   const cur = () => (CFG.currency || {})[S.lang] || (S.lang === 'ar' ? 'ج.م' : 'EGP');
   const money = n => C.fmtMoney(n) + ' ' + cur();
   const comma = () => (S.lang === 'ar' ? '، ' : ', ');
@@ -276,7 +278,7 @@
     S.dirty = false;
     document.documentElement.lang = S.lang;
     document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
-    document.title = t('appName');
+    setTitle(t('appName'));
     // keep open sections open: a redraw (new data, a tap) must not fold what the person just opened
     const openKeys = new Set(), seen = {};
     const dkey = d => { if (d.dataset.set) return 's:' + d.dataset.set; const sm = d.querySelector(':scope > summary'); const k = (sm ? sm.textContent.trim() : '') + '|' + (d.className || ''); seen[k] = (seen[k] || 0) + 1; return 'a:' + k + '#' + seen[k]; };
@@ -312,6 +314,7 @@
     requestAnimationFrame(() => { renderQueued = false; render(); });
   }
   function go(name, extra) {
+    if (S.printTitle) { S.printTitle = null; setTitle(t('appName')); }
     if (name !== 'home' && name !== 'cart') S.linkOpen = null;
     S.askScroll = name === 'cart';
     S.route = Object.assign({ name }, extra || {});
@@ -453,24 +456,24 @@
   /* the sticky reminder: stays on every screen until I press "I'm done" (or say I'm not eating) */
   function nagBar() {
     // admin work screens (menus, restaurants, the admin page): no bar, it covers Save and pulls the eye away
-    if (ADMIN_ROUTES.includes(S.route.name) || S.route.name === 'admin') { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
+    if (ADMIN_ROUTES.includes(S.route.name) || S.route.name === 'admin') { setTitle((nagCart() ? '(!) ' : '') + t('appName')); return ''; }
     // on an open order's own page: the quiet basket bar, always there (empty, picking, or confirmed)
     const rc = S.route.name === 'cart' ? cartById(S.route.id) : null;
     // the host's work tabs (the order list, receipt, bill) stay clear: no bar covering the list
-    if (rc && ['order', 'receipt', 'bill'].includes(S.route.tab)) { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
+    if (rc && ['order', 'receipt', 'bill'].includes(S.route.tab)) { setTitle((nagCart() ? '(!) ' : '') + t('appName')); return ''; }
     if (rc && (stageOf(rc) === 'ordering' || inGrace(rc, me())) && people(rc)[me()] && personStatus(rc, me()) !== 'out'
         && (rc.closesAt - Date.now() > 10 * 60000 || personStatus(rc, me()) === 'done')) {
-      document.title = (nagCart() ? '(!) ' : '') + t('appName');
+      setTitle((nagCart() ? '(!) ' : '') + t('appName'));
       return basketBar(rc);
     }
     const c = nagCart();
-    if (!c) { document.title = t('appName'); return ''; }
-    document.title = '(!) ' + t('appName');
+    if (!c) { setTitle(t('appName')); return ''; }
+    setTitle('(!) ' + t('appName'));
     const st = personStatus(c, me());
     const m = (c.members || {})[me()] || {};
     const has = (m.items || []).length > 0;
     const rest = c.restaurant ? c.restaurant.name : '';
-    document.title = '(!) ' + t('appName');
+    setTitle('(!) ' + t('appName'));
     const onCart = S.route.name === 'cart' && S.route.id === c.id;
     const left = c.closesAt - Date.now();
     return `<aside class="nag-bar" role="status" aria-live="polite">
@@ -1076,7 +1079,8 @@
   function memberFlow(c, st, alerts) {
     const step = memberStep(c, st);
     const names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
-    const strip = step < 0 || c.solo ? '' : `<ol class="steps member">${names.map((n, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(n)}</span></li>`).join('')}</ol>`;
+    // members see the same stage bar as the host (where the whole order is), just not tappable
+    const strip = c.solo ? '' : orderStageBar(c, st);
     const next = `<p class="next-line">${esc(step < 0 ? t('mNextOut') : t('mNext' + step))}</p>`;
     const more = moreBox(c, st, false);
     if (step <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${needEmail() && step === 0 ? emailGate() : tabMine(c, st, false)}</div>`;
@@ -1105,6 +1109,11 @@
     return 0;
   }
   const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['dist'], ['sheet', 'bill', 'collect']];
+  function orderStageBar(c, st) {
+    const keys = Object.keys(people(c)), waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
+    const life = hostLife(c, st, waiting);
+    return `<nav class="steps host view-only" aria-label="${esc(t('stagesLbl'))}">${hostStepNames().map((n, i) => `<button type="button" tabindex="-1" aria-current="${i === life ? 'step' : 'false'}" class="${i < life ? 'done' : i === life ? 'now sel' : ''}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}</span></button>`).join('')}</nav>`;
+  }
   const LAST_STEP = HOST_STEPS.length - 1;
   const hostStepNames = () => [t('hStep1'), t('hStep2'), t('hStep3'), t('hStepDist'), t('hStep4')];
   // food hand-out: the people who ordered something, and whether each got their food
@@ -2180,7 +2189,69 @@
     if (st.closing < -0.009 && st.host === me()) L.push(payLines({ instapay: (S.profile || {}).instapay, instapayLink: (S.profile || {}).instapayLink }).trim());
     return L.filter(x => x != null).join('\n');
   }
-  function viewStatement() {
+  const stChargeName = x => x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind));
+  // one order as a small receipt: the items, the food, each charge, the rounding, people paid for → what this order asks of him
+  function stBreakdown(l, screen) {
+    const R2 = [];
+    for (const it of l.items) R2.push(`<tr><td>${esc(stItemTxt(it))}${it.note ? `<small> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`);
+    if (l.items.length && (l.charges.length || l.covers.length || l.roundUp > 0.009)) R2.push(`<tr class="sb-sum"><td>${esc(t('stFood'))}</td><td>${esc(C.fmtMoney(l.sub))}</td></tr>`);
+    for (const x of l.charges) R2.push(`<tr class="sb-ch"><td>${esc(stChargeName(x))}${x.pct ? ` <small>${esc(x.pct)}%</small>` : ''}</td><td dir="ltr">${x.value < 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(x.value)))}</td></tr>`);
+    for (const cv of l.covers) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stCovered', { name: cv.name }))}${cv.items.length ? `<small> · ${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</td><td dir="ltr">+${esc(C.fmtMoney(cv.amount))}</td></tr>`);
+    if (l.roundUp > 0.009) R2.push(`<tr class="sb-ch"><td>${esc(t('stRoundShort'))}</td><td dir="ltr">+${esc(C.fmtMoney(l.roundUp))}</td></tr>`);
+    if (l.paidBy) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stPaidByTxt', { a: C.fmtMoney(l.share), name: l.paidBy.name }))}</td><td dir="ltr">−${esc(C.fmtMoney(l.share))}</td></tr>`);
+    R2.push(`<tr class="sb-tot"><td>${esc(t('stShare'))}</td><td>${esc(screen ? money(l.debit) : C.fmtMoney(l.debit))}</td></tr>`);
+    return `<table class="st-bd tnum"><tbody>${R2.join('')}</tbody></table>`;
+  }
+  /* the printed / PDF statement: an A4 page like a bank statement — header, summary, then one table
+     (date · details · due · paid · balance), with each order's receipt under its name */
+  function stPaperHtml() {
+    const { st, per } = stData();
+    const R = S.route;
+    const bal = b => `<span class="${stBalCls(b)}">${esc(C.fmtMoney(Math.abs(b)))}</span><small>${esc(b < -0.009 ? t('stDr') : b > 0.009 ? t('stCr') : '')}</small>`;
+    const rows = st.lines.map((l, i) => {
+      if (l.type === 'order') return `<tr class="pp-order">
+          <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
+          <td class="pp-x"><b>${esc(l.rest)}</b>${l.title ? ` <small>· ${esc(l.title)}</small>` : ''}${R.src === 'ledger' ? `<small> · ${esc(l.hostName)}</small>` : ''}${stBreakdown(l, false)}</td>
+          <td class="pp-n pp-dr">${l.debit > 0.009 ? esc(C.fmtMoney(l.debit)) : '—'}</td><td class="pp-n"></td><td class="pp-n pp-b">${bal(l.balance)}</td></tr>`;
+      if (l.type === 'payment') return `<tr class="pp-pay">
+          <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
+          <td class="pp-x"><b>${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</b><small> · ${esc(t('stOnOrder', { r: l.rest }))}</small></td>
+          <td class="pp-n"></td><td class="pp-n pp-cr" dir="ltr">${l.credit < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(l.credit)))}</td><td class="pp-n pp-b">${bal(l.balance)}</td></tr>`;
+      return `<tr class="pp-pend"><td class="pp-d">${esc(stDate(l.at))}</td><td class="pp-x"><b>⏳ ${esc(t('stPending'))}</b><small> · ${esc(t('method_' + (l.method || 'cash')))} · ${esc(t('stPendingHint'))}</small></td><td class="pp-n"></td><td class="pp-n">(${esc(C.fmtMoney(l.amount))})</td><td class="pp-n"></td></tr>`;
+    }).join('');
+    const closeLbl = st.closing < -0.009 ? t('stHeOwes') : st.closing > 0.009 ? t('stWallet') : t('stSquare');
+    return `<article class="st-paper" dir="${S.lang === 'ar' ? 'rtl' : 'ltr'}" lang="${S.lang}">
+      <header class="pp-head">
+        <div class="pp-brand">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>tarweaqa.com</small></div></div>
+        <div class="pp-title"><h1>${esc(t('stTitle'))}</h1><small>${esc(t('stIssued', { d: stDateY(Date.now()) }))}</small></div>
+      </header>
+      <section class="pp-meta">
+        <div><span>${esc(t('stFor'))}</span><b>${esc(st.name)}</b>${st.phone ? `<small dir="ltr">${esc(localPhone(st.phone))}</small>` : ''}</div>
+        <div><span>${esc(t('stAccountWith'))}</span><b>${esc(R.src === 'ledger' ? (S.profile || {}).name || '' : st.hostName)}</b><small>${esc(R.src === 'ledger' ? t('stAllGroups') : (S.group || {}).name || '')}</small></div>
+        <div><span>${esc(t('stPeriod'))}</span><b>${esc(stPerLabel(per, st))}</b></div>
+      </section>
+      <section class="pp-sum tnum">
+        <div><span>${esc(t('stOpening'))}</span><b>${bal(st.opening)}</b></div>
+        <div><span>${esc(t('stOrdersN', { n: st.orders }))}</span><b>${esc(C.fmtMoney(st.billed))}</b></div>
+        <div><span>${esc(t('stPaidTot'))}</span><b>${esc(C.fmtMoney(st.paid))}</b></div>
+        <div class="pp-close ${stBalCls(st.closing)}"><span>${esc(closeLbl)}</span><b>${esc(C.fmtMoney(Math.abs(st.closing)))} ${esc(cur())}</b></div>
+      </section>
+      <table class="pp-table tnum">
+        <thead><tr><th>${esc(t('invDate'))}</th><th>${esc(t('stDetails'))}</th><th>${esc(t('stColDue'))}</th><th>${esc(t('stColPaid'))}</th><th>${esc(t('stColBal'))}</th></tr></thead>
+        <tbody>
+          <tr class="pp-edge"><td></td><td><b>${esc(t('stOpening'))}</b></td><td></td><td></td><td class="pp-n pp-b">${bal(st.opening)}</td></tr>
+          ${rows || `<tr><td></td><td colspan="4">${esc(t('stEmpty'))}</td></tr>`}
+        </tbody>
+        <tfoot>
+          <tr><td></td><td>${esc(t('stTotals'))}</td><td class="pp-n">${esc(C.fmtMoney(st.billed))}</td><td class="pp-n">${esc(C.fmtMoney(st.paid))}</td><td class="pp-n pp-b">${bal(st.closing)}</td></tr>
+        </tfoot>
+      </table>
+      ${st.pending > 0.009 ? `<p class="pp-note">⏳ ${esc(t('stPendingBanner', { a: money(st.pending) }))}</p>` : ''}
+      <p class="pp-note">${esc(t('stLegend'))}</p>
+      <footer class="pp-foot">${esc(t('appName'))} · tarweaqa.com · ${esc(t('stIssued', { d: stDateY(Date.now()) + ' ' + fmtTime(Date.now()) }))}</footer>
+    </article>`;
+  }
+  function viewStatement(paper) {
     const { st, hosts, host, key, per } = stData();
     const mine = key === me();
     const R = S.route;
@@ -2196,8 +2267,7 @@
           <span class="st-desc"><strong>💵 ${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</strong><small class="muted">${esc(t('stOnOrder', { r: l.rest }))}</small></span>
           <span class="st-amt tnum"><b dir="ltr" class="${l.credit < 0 ? 'neg' : 'pos'}">${l.credit < 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(l.credit)))}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
       const id = l.cartId;
-      const open = S.stOpen === id || S.stPrintAll;
-      const ch = C.round2(l.charges.reduce((s2, x) => s2 + x.value, 0));
+      const open = paper || S.stOpen === id;
       const canOpen = !!S.carts.find(c => c.id === id);
       return `<li class="st-line st-order${open ? ' open' : ''}">
           <button class="st-head" data-act="stToggle" data-id="${esc(id)}" aria-expanded="${open}">
@@ -2206,31 +2276,22 @@
               <small class="muted">${esc(l.paidBy ? t('stPaidBy', { name: l.paidBy.name }) : l.items.length ? t('stItemsN', { n: l.items.reduce((s2, x) => s2 + x.qty, 0) }) + (l.covers.length ? ' · ' + t('stCoversN', { n: l.covers.length }) : '') : l.covers.length ? t('stCoversN', { n: l.covers.length }) : '')}${R.src === 'ledger' || !host ? ' · ' + esc(l.hostName) : ''}</small></span>
             <span class="st-amt tnum"><b dir="ltr" class="${l.debit > 0.009 ? 'neg' : 'muted'}">${l.debit > 0.009 ? '−' + esc(C.fmtMoney(l.debit)) : '0'}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span>
           </button>
-          ${open ? `<div class="st-detail">
-            ${l.items.length ? `<table class="st-items tnum"><tbody>${l.items.map(it => `<tr><td>${esc(stItemTxt(it))}${it.note ? `<small class="muted"> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`).join('')}
-              <tr class="st-sub"><td>${esc(t('stFood'))}</td><td>${esc(C.fmtMoney(l.sub))}</td></tr></tbody></table>` : ''}
-            ${l.charges.length ? `<table class="st-items tnum"><tbody>${l.charges.map(x => `<tr><td>${esc(x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind)))}${x.pct ? ` <small class="muted">${esc(x.pct)}%</small>` : ''}</td><td>${x.value < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(x.value)))}</td></tr>`).join('')}
-              ${l.charges.length > 1 ? `<tr class="st-sub"><td>${esc(t('stChargesTot'))}</td><td>${esc(C.fmtMoney(ch))}</td></tr>` : ''}</tbody></table>` : ''}
-            ${l.covers.map(cv => `<p class="st-cover"><b>🤝 ${esc(t('stCovered', { name: cv.name }))}</b> <span class="tnum">${esc(C.fmtMoney(cv.amount))}</span>${cv.items.length ? `<small class="muted">${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</p>`).join('')}
-            ${l.roundUp > 0.009 ? `<p class="muted small-text">${esc(t('stRoundNote', { a: C.fmtMoney(l.roundUp) }))}</p>` : ''}
-            ${l.paidBy ? `<p class="banner soft"><span>🤝 ${esc(t('stPaidByTxt', { a: money(l.share), name: l.paidBy.name }))}</span></p>` : ''}
-            <div class="st-total tnum"><span>${esc(t('stShare'))}</span><b>${esc(money(l.debit))}</b></div>
-            ${canOpen ? `<button class="ghost small" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
+          ${open ? `<div class="st-detail">${stBreakdown(l, true)}
+            ${canOpen && !paper ? `<button class="ghost small st-open" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
           </div>` : ''}
         </li>`;
     };
     const text = statementText(st, per);
     const phone = !mine ? st.phone : '';
     const backTo = R.back && R.back !== 'statement' ? R.back : 'money';
-    return `${back(backTo)}
-      <article class="statement">
+    const article = `      <article class="statement">
         <header class="st-top">
           <div class="inv-brand">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>${esc(t('stTitle'))}</small></div></div>
           <div class="st-who"><strong>${esc(st.name)}</strong>${st.phone && !mine ? `<small class="tnum" dir="ltr">${esc(localPhone(st.phone))}</small>` : ''}
             <small class="muted">${esc(R.src === 'ledger' ? t('stAllGroups') : t('stWith', { h: st.hostName }))}</small></div>
         </header>
-        ${hostSeg}
-        ${perSeg}
+        ${paper ? '' : hostSeg}
+        ${paper ? '' : perSeg}
         <p class="muted small-text st-range">${esc(stPerLabel(per, st))} · ${esc(t('stIssued', { d: stDateY(Date.now()) }))}</p>
         <div class="money-tiles tnum st-tiles">
           <div><span>${esc(t('stOrdersN', { n: st.orders }))}</span><b>${esc(C.fmtMoney(st.billed))}</b></div>
@@ -2244,7 +2305,10 @@
           <li class="st-line st-edge st-close"><span class="st-date"></span><span class="st-desc"><strong>${esc(t('stClosing'))}</strong>${per !== 'all' && Math.abs(st.balance - st.closing) > 0.009 ? `<small class="muted">${esc(t('stToday', { a: stBal(st.balance) }))}</small>` : ''}</span><span class="st-amt tnum"><b class="${stBalCls(st.closing)}">${esc(stBal(st.closing))}</b></span></li>
         </ul>
         <p class="muted small-text st-legend">${esc(t('stLegend'))}</p>
-      </article>
+      </article>`;
+    if (paper) return article.replace(/<button class="st-head"([^>]*)>/g, '<div class="st-head">').replace(/<\/button>(\s*)(<div class="st-detail">)/g, '</div>$1$2');
+    return `${back(backTo)}
+      ${article}
       <div class="st-actions no-print">
         ${wa(waLink(phone, text), mine ? t('stShareWa') : t('stSendWa', { name: st.name }), 'small')}
         <button class="secondary small" data-act="copy" data-text="${esc(text)}">${esc(t('stCopy'))}</button>
@@ -3860,13 +3924,17 @@
     stToggle: el => { S.stOpen = S.stOpen === el.dataset.id ? null : el.dataset.id; render(true); },
     stOpenOrder: el => go('cart', { id: el.dataset.id }),
     stPrint: () => {
-      // open every order's details so the printed / PDF copy is complete
-      const all = S.stOpen; S.stPrintAll = true; render(true);
-      setTimeout(() => {
-        document.body.classList.add('printing-st');
-        try { window.print(); } catch (e) { }
-        document.body.classList.remove('printing-st'); S.stPrintAll = false; S.stOpen = all; render(true);
-      }, 120);
+      let root = document.getElementById('print-root');
+      if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
+      root.innerHTML = `<div class="st-print">${viewStatement(true)}<p class="st-print-foot">${esc(t('appName'))} · tarweaqa.com</p></div>`;
+      const { st } = stData();
+      // the PDF takes the page title as its file name: the person's name and the date (kept while printing, the screen's redraws don't change it)
+      S.printTitle = (t('stTitle') + ' - ' + (st.name || '') + ' - ' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, ' ').trim();
+      document.title = S.printTitle;
+      document.body.classList.add('printing-st');
+      const done = () => { document.body.classList.remove('printing-st'); window.removeEventListener('afterprint', done); };   // the title stays until leaving the statement (some phones read it late)
+      window.addEventListener('afterprint', done);
+      setTimeout(() => { try { window.print(); } catch (e) { done(); } }, 60);
     },
     nav: el => {
       const to = el.dataset.to;
