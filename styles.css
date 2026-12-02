@@ -1522,3 +1522,8 @@ a.link { color: var(--accent); text-decoration: none; }
 .cs-why li.sub { font-weight: 700; }
 .cs-why li.total { border-bottom: 0; border-top: 2px solid var(--fg); font-weight: 800; font-size: 1rem; }
 .cs-why p { padding: 0 14px 12px; margin: 0; }
+/* "everyone": live indicator and the totals check */
+.ledger-fresh { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .75rem; margin: -4px 0 8px; }
+.ledger-fresh i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.ledger-fresh.off { color: var(--danger); }
+.ledger-check { margin: 8px 0 4px; font-size: .78rem; color: var(--muted); text-align: center; }
