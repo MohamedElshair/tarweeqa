@@ -1335,3 +1335,9 @@ a.link { color: var(--accent); text-decoration: none; }
 .remind-all p .av { vertical-align: middle; }
 .remind-all .wa.ghost-wa { background: #fff; color: #1a8c4e; border: 1.5px solid #1a8c4e; }
 .remind-all .wa.ghost-wa svg { fill: currentColor; }
+
+/* ledger: record a payment of any amount */
+.ledger-pay { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+.ledger-pay label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; font-weight: 700; font-size: .9rem; }
+.ledger-pay input { font-size: 1.15rem; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #d9c9b4; width: 100%; box-sizing: border-box; }
+.ledger-pay .primary { padding: 12px 16px; }
