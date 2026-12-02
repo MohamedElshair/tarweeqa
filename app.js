@@ -5650,11 +5650,21 @@
         <div><span>${esc(t('csGot'))}</span><b>${esc(money(got))}</b></div>
         <div class="${gap < -0.009 ? 'short' : gap > 0.009 ? 'over' : 'even'}"><span>${esc(gap < -0.009 ? t('csShort') : gap > 0.009 ? t('csOver') : t('csEven'))}</span><b>${esc(gap ? money(Math.abs(gap)) : '✓')}</b></div>
       </div>
-      <p class="muted small-text tnum">${esc(t('csCheck', { p: money(paidTalabat), m: money(host ? host.total : 0), c: money(shouldCollect) }))}${(() => {
+      ${(() => {
+        // how "due from people" is made: what was paid − my share = this order's bills; + rounding up; ± money from earlier orders
         const thisOrder = C.round2(others.reduce((a, r) => a + C.num(r.total), 0));
         const old = C.round2(due - thisOrder), round = C.round2(thisOrder - shouldCollect);
-        return (Math.abs(round) > 0.009 ? ' ' + esc(t('csRound', { a: (round > 0 ? '+' : '−') + C.fmtMoney(Math.abs(round)) })) : '') + (Math.abs(old) > 0.009 ? ' ' + esc(t('csOld', { a: (old > 0 ? '+' : '−') + C.fmtMoney(Math.abs(old)) })) : '');
-      })()}</p>
+        const sg = v => (v > 0 ? '+ ' : '− ') + money(Math.abs(v));
+        const line = (lbl, v, cls) => `<li class="${cls || ''}"><span>${esc(lbl)}</span><b class="tnum">${v}</b></li>`;
+        return `<details class="cs-why"><summary>${esc(t('csWhy'))}</summary><ul>
+          ${line(t('csW1'), esc(money(paidTalabat)))}
+          ${line(t('csW2'), esc('− ' + money(host ? host.total : 0)))}
+          ${line(t('csW3'), esc(money(shouldCollect)), 'sub')}
+          ${Math.abs(round) > 0.009 ? line(t('csW4'), esc(sg(round))) : ''}
+          ${Math.abs(old) > 0.009 ? line(old > 0 ? t('csW5') : t('csW5b'), esc(sg(old))) : ''}
+          ${line(t('csDue'), esc(money(due)), 'total')}
+        </ul>${Math.abs(old) > 0.009 ? `<p class="muted small-text">${esc(t('csW5hint'))}</p>` : ''}</details>`;
+      })()}
       ${host ? `<div class="cs-me"><b>${esc(t('myInvoice'))}</b> <span class="tnum">${esc(money(host.total))}</span>
         ${myInv ? `<button class="secondary small" data-act="previewInvoice" data-key="${esc(host.key)}">${esc(t('viewInvoice'))}</button>
           ${myPhone ? `<a class="wa small" href="${esc(waLink(myPhone, invoiceMessage(c, host.key)))}" target="_blank" rel="noopener">${waIcon()} ${esc(t('sendToMe'))}</a>` : ''}`
