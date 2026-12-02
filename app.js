@@ -37,6 +37,8 @@
     if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(vars[k]);
     return s;
   }
+  // the tab title; while a statement is being printed it stays the PDF's file name
+  const setTitle = v => { document.title = S.printTitle || v; };
   const cur = () => (CFG.currency || {})[S.lang] || (S.lang === 'ar' ? 'ج.م' : 'EGP');
   const money = n => C.fmtMoney(n) + ' ' + cur();
   const comma = () => (S.lang === 'ar' ? '، ' : ', ');
@@ -276,7 +278,7 @@
     S.dirty = false;
     document.documentElement.lang = S.lang;
     document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
-    document.title = t('appName');
+    setTitle(t('appName'));
     // keep open sections open: a redraw (new data, a tap) must not fold what the person just opened
     const openKeys = new Set(), seen = {};
     const dkey = d => { if (d.dataset.set) return 's:' + d.dataset.set; const sm = d.querySelector(':scope > summary'); const k = (sm ? sm.textContent.trim() : '') + '|' + (d.className || ''); seen[k] = (seen[k] || 0) + 1; return 'a:' + k + '#' + seen[k]; };
@@ -312,6 +314,7 @@
     requestAnimationFrame(() => { renderQueued = false; render(); });
   }
   function go(name, extra) {
+    if (S.printTitle) { S.printTitle = null; setTitle(t('appName')); }
     if (name !== 'home' && name !== 'cart') S.linkOpen = null;
     S.askScroll = name === 'cart';
     S.route = Object.assign({ name }, extra || {});
@@ -453,24 +456,24 @@
   /* the sticky reminder: stays on every screen until I press "I'm done" (or say I'm not eating) */
   function nagBar() {
     // admin work screens (menus, restaurants, the admin page): no bar, it covers Save and pulls the eye away
-    if (ADMIN_ROUTES.includes(S.route.name) || S.route.name === 'admin') { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
+    if (ADMIN_ROUTES.includes(S.route.name) || S.route.name === 'admin') { setTitle((nagCart() ? '(!) ' : '') + t('appName')); return ''; }
     // on an open order's own page: the quiet basket bar, always there (empty, picking, or confirmed)
     const rc = S.route.name === 'cart' ? cartById(S.route.id) : null;
     // the host's work tabs (the order list, receipt, bill) stay clear: no bar covering the list
-    if (rc && ['order', 'receipt', 'bill'].includes(S.route.tab)) { document.title = (nagCart() ? '(!) ' : '') + t('appName'); return ''; }
+    if (rc && ['order', 'receipt', 'bill'].includes(S.route.tab)) { setTitle((nagCart() ? '(!) ' : '') + t('appName')); return ''; }
     if (rc && (stageOf(rc) === 'ordering' || inGrace(rc, me())) && people(rc)[me()] && personStatus(rc, me()) !== 'out'
         && (rc.closesAt - Date.now() > 10 * 60000 || personStatus(rc, me()) === 'done')) {
-      document.title = (nagCart() ? '(!) ' : '') + t('appName');
+      setTitle((nagCart() ? '(!) ' : '') + t('appName'));
       return basketBar(rc);
     }
     const c = nagCart();
-    if (!c) { document.title = t('appName'); return ''; }
-    document.title = '(!) ' + t('appName');
+    if (!c) { setTitle(t('appName')); return ''; }
+    setTitle('(!) ' + t('appName'));
     const st = personStatus(c, me());
     const m = (c.members || {})[me()] || {};
     const has = (m.items || []).length > 0;
     const rest = c.restaurant ? c.restaurant.name : '';
-    document.title = '(!) ' + t('appName');
+    setTitle('(!) ' + t('appName'));
     const onCart = S.route.name === 'cart' && S.route.id === c.id;
     const left = c.closesAt - Date.now();
     return `<aside class="nag-bar" role="status" aria-live="polite">
@@ -3916,11 +3919,12 @@
       let root = document.getElementById('print-root');
       if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
       root.innerHTML = stPaperHtml();
-      const old = document.title;
       const { st } = stData();
-      document.title = t('stTitle') + ' - ' + st.name + ' - ' + new Date().toISOString().slice(0, 10);   // the PDF's file name
+      // the PDF takes the page title as its file name: the person's name and the date (kept while printing, the screen's redraws don't change it)
+      S.printTitle = (t('stTitle') + ' - ' + (st.name || '') + ' - ' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, ' ').trim();
+      document.title = S.printTitle;
       document.body.classList.add('printing-st');
-      const done = () => { document.body.classList.remove('printing-st'); document.title = old; window.removeEventListener('afterprint', done); };
+      const done = () => { document.body.classList.remove('printing-st'); window.removeEventListener('afterprint', done); };   // the title stays until leaving the statement (some phones read it late)
       window.addEventListener('afterprint', done);
       setTimeout(() => { try { window.print(); } catch (e) { done(); } }, 60);
     },
