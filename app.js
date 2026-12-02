@@ -263,6 +263,7 @@
     inp.addEventListener('change', ev => { const fn = changes[inp.dataset.change]; inp._handled = true; done(); if (fn && !document.body.contains(inp)) fn(inp); }, { once: true });
     inp.addEventListener('cancel', done, { once: true });
   }, true);
+  document.addEventListener('input', ev => { const el = ev.target; if (el && el.id && el.id.startsWith('lamt_')) (S.lamt = S.lamt || {})[el.id.slice(5)] = el.value; }, true);
   function render(force) {
     const app = $('#app');
     if (!force && picking && Date.now() - picking < 180000) { S.dirty = true; return; }
@@ -1970,11 +1971,16 @@
             ${p.lines.slice().sort((a, b) => b.at - a.at).map(x => `<tr class="st-${state(x)}"><td>${esc(x.rest || '')}<small class="muted"> · ${esc(fmtDate(x.at))}${p.groups.length > 1 ? ' · ' + esc(x.group) : ''}</small></td><td>${esc(C.fmtMoney(x.total))}</td><td>${esc(C.fmtMoney(x.paid))}${state(x) === 'over' ? ` <small class="ok">+${esc(C.fmtMoney(x.paid - x.total))}</small>` : ''}</td></tr>`).join('')}
             </tbody></table>
             ${p.credit > 0.009 ? `<p class="muted small-text">${esc(t('ledgerWalletHint', { a: money(p.credit) }))}</p>` : ''}
-            ${p.owe > 0.009 ? `<div class="debt-actions">
-              ${p.phone ? wa(waLink(p.phone, msg), t('remind')) : ''}
+            <div class="debt-actions">
+              ${p.owe > 0.009 && p.phone ? wa(waLink(p.phone, msg), t('remind')) : ''}
               <div class="seg small">${['cash', 'instapay'].map(mt => `<button class="${(S.payMethod['l_' + p.key] || 'cash') === mt ? 'on' : ''}" data-act="payMethod" data-key="l_${esc(p.key)}" data-m="${mt}">${esc(t('method_' + mt))}</button>`).join('')}</div>
-              <button class="secondary small" data-act="ledgerRecord" data-key="${esc(p.key)}">${esc(t('gotIt', { a: C.fmtMoney(p.owe) }))}</button>
-            </div>` : ''}
+            </div>
+            <div class="ledger-pay">
+              <label><span>💵 ${esc(t('lpGot'))}</span>
+                <input type="number" inputmode="decimal" min="0" step="0.01" id="lamt_${esc(p.key)}" value="${esc(S.lamt && S.lamt[p.key] != null ? S.lamt[p.key] : p.owe > 0.009 ? String(C.round2(p.owe)) : '')}" placeholder="0"></label>
+              <button class="primary small" data-act="ledgerRecord" data-key="${esc(p.key)}">${esc(t('lpSave'))}</button>
+            </div>
+            <p class="muted small-text">${esc(t(p.owe > 0.009 ? 'lpHint' : 'lpHintWallet'))}</p>
           </div>` : ''}
         </li>`;
       }).join('')}</ul>` : `<p class="empty small">${esc(t('nobodyOwes'))}</p>`}
@@ -6016,15 +6022,23 @@
     ledgerRecord: async el => {
       const key = el.dataset.key;
       const { P, gOf, carts, al } = ledgerAll();
-      const p = P[key]; if (!p || p.balance > -0.009) return;
+      const p = P[key]; if (!p) return;
+      const inp = document.getElementById('lamt_' + key);
+      const amt = C.round2(C.num(inp ? inp.value : -p.balance));
+      if (!(amt > 0)) return toast(t('lpNeedAmt'), 'warn');
       const last = p.carts.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
       const c = carts.find(x => x.id === (last || {}).id), gid = c && (gOf[c.id] || {}).gid; if (!c || !gid) return;
       const raw = ((gOf[c.id] || {}).carts || []).find(x => x.id === c.id) || c;
       const realKey = Object.keys(raw.members || {}).concat(Object.keys(raw.invoices || {})).find(k => k === key || (al || {})[k] === key) || key;
       const prev = (raw.payments || {})[realKey];
       const before = prev && prev.status === 'confirmed' ? C.num(prev.amount) : 0;
-      const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + realKey]: { amount: C.round2(before - p.balance), method: S.payMethod['l_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } }));
-      if (ok) { toast(t('saved')); loadLedger(); }
+      const ok = await guardOk(S.store.patchCart(gid, c.id, { ['payments.' + realKey]: { amount: C.round2(before + amt), method: S.payMethod['l_' + key] || 'cash', status: 'confirmed', at: Date.now(), by: me() } }));
+      if (ok) {
+        if (S.lamt) delete S.lamt[key];
+        const rest = C.round2(-p.balance - amt);
+        toast(rest > 0.009 ? t('lpLeft', { a: money(rest) }) : rest < -0.009 ? t('lpWallet', { a: money(-rest) }) : t('lpClear'));
+        loadLedger();
+      }
     },
     // admin: one tap = the fixed group's order from this restaurant
     quickStart: el => {
