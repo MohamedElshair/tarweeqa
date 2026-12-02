@@ -4985,12 +4985,12 @@
     URL.revokeObjectURL(url);
     return out;
   }
-  async function vxCall(dataUrl, page, pages) {
+  async function vxCall(images) {
     const st = S.store;
     const res = await fetch(st.url + '/functions/v1/menu-vision', {
       method: 'POST',
       headers: { apikey: st.key, Authorization: 'Bearer ' + st.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: st.token, image: dataUrl, page, pages })
+      body: JSON.stringify({ token: st.token, images })
     });
     let d = null; try { d = await res.json(); } catch (e) { }
     return d || { ok: false, reason: 'http' + res.status };
@@ -5005,26 +5005,27 @@
       // step 1: pieces, in order
       const pieces = [];
       for (let i = 0; i < V.files.length; i++) for (const [j, p] of (await vxPieces(V.files[i].file)).entries()) pieces.push(Object.assign(p, { img: i + 1, part: j + 1 }));
-      // step 2: read every piece (3 at a time), keeping the order
-      const pages = pieces.map((p, n) => ({ page: n + 1, img: p.img, part: p.part, y: p.y, h: p.h }));
-      let done = 0, next = 0;
-      say(t('vxReading', { d: 0, n: pieces.length }));
-      const work = async () => {
-        while (next < pieces.length) {
-          const n = next++;
-          let r;
-          // a model error is tried again; «too many requests» (free tiers allow a few a minute) waits longer each time
-          for (let tryN = 0; tryN < 4; tryN++) {
-            try { r = await vxCall(pieces[n].dataUrl, n + 1, pieces.length); } catch (e) { r = { ok: false, reason: 'net' }; }
-            if (r.ok !== false || !/^(model|net)$/.test(r.reason) || tryN === 3) break;
-            const busyModel = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(r.detail || '');
-            await new Promise(res => setTimeout(res, busyModel ? 8000 * (tryN + 1) : 1500));
-          }
-          Object.assign(pages[n], r.ok ? { raw: r.items, provider: r.provider, model: r.model, ms: r.ms } : { error: r.reason || 'error', detail: r.detail || '' });
-          say(t('vxReading', { d: ++done, n: pieces.length }));
+      // step 2: the whole menu goes to the model in ONE request (free tiers count requests per day);
+      // only a menu of more than 16 pieces (or ~11 MB) is split into a few requests
+      const pages = pieces.map((p, n) => ({ page: n + 1, img: p.img, part: p.part, y: p.y, h: p.h, raw: [] }));
+      const batches = [];
+      for (let n = 0; n < pieces.length; n++) {
+        const last = batches[batches.length - 1];
+        if (!last || last.length >= 16 || last.reduce((a, k) => a + pieces[k].dataUrl.length, 0) + pieces[n].dataUrl.length > 11e6) batches.push([n]); else last.push(n);
+      }
+      for (const [b, batch] of batches.entries()) {
+        say(batches.length > 1 ? t('vxReadingBatch', { d: b + 1, n: batches.length, p: pieces.length }) : t('vxReadingAll', { p: pieces.length }));
+        let r;
+        // a model error is tried again; «too many requests» waits longer each time
+        for (let tryN = 0; tryN < 3; tryN++) {
+          try { r = await vxCall(batch.map(k => pieces[k].dataUrl)); } catch (e) { r = { ok: false, reason: 'net' }; }
+          if (r.ok !== false || !/^(model|net)$/.test(r.reason) || tryN === 2) break;
+          const busyModel = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(r.detail || '');
+          await new Promise(res => setTimeout(res, busyModel ? 15000 * (tryN + 1) : 2000));
         }
-      };
-      await Promise.all([work(), work(), work()]);
+        for (const k of batch) Object.assign(pages[k], r.ok ? { provider: r.provider, model: r.model, ms: r.ms } : { error: r.reason || 'error', detail: r.detail || '' });
+        if (r.ok) for (const it of r.items || []) { const k = batch[(it.piece || 1) - 1]; if (k != null) { const { piece, ...rest } = it; pages[k].raw.push(rest); } }
+      }
       // step 3: clean the Arabic and the prices
       const vocab = knownNames();
       for (const pg of pages) if (pg.raw) pg.items = C.visionClean(pg.raw, { vocab });
