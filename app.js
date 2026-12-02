@@ -4122,6 +4122,9 @@
     vxDel: el => { const V = S.vx; if (!V || V.busy) return; const [f] = V.files.splice(+el.dataset.i, 1); if (f) URL.revokeObjectURL(f.url); if (!V.files.length) S.vx = null; else V.result = null; render(true); },
     vxCancel: () => { if (S.vx && S.vx.busy) return; for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url); S.vx = null; render(true); },
     vxRun: () => vxRun(),
+    vxSave: () => vxSave(),
+    vxDelRow: el => { const V = S.vx; if (!V || !V.review) return; V.review = V.review.filter(it => it.id !== el.dataset.id); vxReflag(); render(true); },
+    vxOnlyFlags: () => { if (S.vx) { S.vx.onlyFlags = !S.vx.onlyFlags; render(true); } },
     vxCopy: async () => { try { await navigator.clipboard.writeText(JSON.stringify(vxJson(), null, 2)); toast(t('copied')); } catch (e) { toast(t('copyFail'), 'warn'); } },
     parseMenu: () => {
       syncDraft();
@@ -5030,6 +5033,10 @@
       const vocab = knownNames();
       for (const pg of pages) if (pg.raw) pg.items = C.visionClean(pg.raw, { vocab });
       V.result = { pages, at: Date.now() };
+      // step 4: one list — sections carried across pages, the same card seen twice kept once; step 5: flags
+      const st = C.visionStitch(pages.filter(p => !p.error));
+      V.hints = st.hints;
+      V.review = C.visionFlags(st.items).map(it => ({ id: rid(6), name: it.name, price: it.price, category: it.category || '', guessed: it.how === 'guessed', description: it.description || '', confidence: it.confidence, prices: it.prices, seen: it.seen.map(x => x.page), flags: it.flags }));
       const fail = pages.filter(p => p.error);
       V.msg = fail.length === pages.length ? t('vx_' + fail[0].error, {}) !== 'vx_' + fail[0].error ? t('vx_' + fail[0].error) : t('vxFailAll', { r: fail[0].error })
         : t('vxDone', { n: pages.reduce((a, p) => a + ((p.items || []).length), 0), p: pages.length }) + (fail.length ? ' ' + t('vxSomeFailed', { n: fail.length }) : '');
@@ -5044,7 +5051,72 @@
     const R = S.vx && S.vx.result;
     if (!R) return null;
     return { restaurant: (S.draft && S.draft.name) || '', pieces: R.pages.length, provider: (R.pages.find(p => p.provider) || {}).provider || null, model: (R.pages.find(p => p.model) || {}).model || null,
-      pages: R.pages.map(p => p.error ? { page: p.page, screenshot: p.img, piece: p.part, error: p.error, detail: p.detail || undefined } : { page: p.page, screenshot: p.img, piece: p.part, items: p.items }) };
+      pages: R.pages.map(p => p.error ? { page: p.page, screenshot: p.img, piece: p.part, error: p.error, detail: p.detail || undefined } : { page: p.page, screenshot: p.img, piece: p.part, items: p.items }),
+      order_hints: S.vx.hints || [],
+      final: (S.vx.review || []).map(it => ({ category_name: it.category || null, item_name: it.name, description: it.description || null, price: it.price, confidence_score: it.confidence, pages: it.seen, flags: it.flags })) };
+  }
+  // step 5 again after an edit: flags follow the corrected values
+  function vxReflag() {
+    const V = S.vx; if (!V || !V.review) return;
+    const f = C.visionFlags(V.review.map(it => ({ name: it.name, price: it.price, category: it.category, confidence: it.edited ? 1 : it.confidence, prices: it.edited ? [] : it.prices })));
+    V.review.forEach((it, i) => { it.flags = f[i].flags; });
+  }
+  // step 6: everything confirmed goes into the restaurant's menu in one save
+  async function vxSave() {
+    const V = S.vx; if (!V || !V.review || V.busy) return;
+    syncDraft();
+    if (!S.draft.name.trim()) return toast(t('errRestName'), 'warn');
+    const list = V.review.filter(it => (it.name || '').trim());
+    const noPrice = list.filter(it => !(it.price > 0));
+    if (noPrice.length) { toast(t('vxFixPrices', { n: noPrice.length }), 'warn'); const el = document.querySelector('.vx-row.flag-noPrice input'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } return; }
+    const at = Date.now(); let added = 0, changed = 0, same = 0;
+    for (const it of list) {
+      const k = C.vKey(it.name);
+      const ex = S.draft.items.find(x => C.vKey(x.name) === k || (x.aliases || []).some(a => C.vKey(a) === k));
+      if (ex) {
+        if (C.num(ex.price) !== it.price) { ex.oldPrice = ex.oldPrice || ex.price; ex.price = it.price; ex.at = at; ex.fresh = true; changed++; } else same++;
+        if (it.category) ex.category = it.category;
+        if (it.description) ex.desc = it.description;
+      } else {
+        S.draft.items.push({ id: rid(8), name: it.name.trim(), price: it.price, category: it.category || '', desc: it.description || undefined, fresh: true, at });
+        added++;
+      }
+    }
+    for (const f of V.files) URL.revokeObjectURL(f.url);
+    S.vx = null;
+    toast(t('vxSaved', { a: added, c: changed, s: same }));
+    await actions.saveRestaurant();
+  }
+  // step 6: the review — sections in menu order, each row editable (name, price, section) or removable; flagged rows in warning colour
+  function vxReview(V) {
+    const items = V.review;
+    const flagged = items.filter(it => it.flags.length).length;
+    const secs = [];
+    for (const it of items) { const c = it.category || ''; if (!secs.includes(c)) secs.push(c); }
+    const allSecs = Array.from(new Set(secs.filter(Boolean).concat((S.draft.items || []).map(i => i.category).filter(Boolean))));
+    const hints = (V.hints || []).map(h => `<li>${esc(h.next ? t('vxHintNext', { a: h.after, b: h.before }) : t('vxHintBefore', { a: h.before, b: h.after }))}</li>`).join('');
+    const row = it => `<div class="vx-row${it.flags.length ? ' flagged' : ''}${it.flags.map(f => ' flag-' + f).join('')}">
+        <div class="vx-fields">
+          <input type="text" value="${esc(it.name)}" data-change="vxEdit" data-input="vx" data-id="${it.id}" data-f="name" aria-label="${esc(t('itemName'))}">
+          <input type="text" inputmode="decimal" class="tnum vx-price" value="${it.price == null ? '' : esc(String(it.price))}" placeholder="${esc(t('price'))}" data-change="vxEdit" data-input="vx" data-id="${it.id}" data-f="price" aria-label="${esc(t('price'))}">
+          <button class="ghost small" data-act="vxDelRow" data-id="${it.id}" aria-label="${esc(t('delete'))}">✕</button>
+        </div>
+        <div class="vx-meta">
+          <label class="vx-cat">${esc(t('category'))}: <input type="text" list="vx-secs" value="${esc(it.category)}" placeholder="${esc(t('otherCat'))}" data-change="vxEdit" data-input="vx" data-id="${it.id}" data-f="category">${it.guessed && it.category ? `<span class="muted"> ${esc(t('vxAuto'))}</span>` : ''}</label>
+          ${it.description ? `<small class="muted">${esc(it.description)}</small>` : ''}
+          ${it.flags.length ? `<ul class="vx-flags">${it.flags.map(f => `<li>⚠ ${esc(t('vxf_' + f, { p: (it.prices || []).join(' / ') }))}</li>`).join('')}</ul>` : ''}
+        </div>
+      </div>`;
+    const shown = V.onlyFlags ? items.filter(it => it.flags.length) : items;
+    return `<div class="vx-review">
+      <p class="vx-sum"><b>${esc(t('vxReviewSum', { n: items.length, f: flagged }))}</b></p>
+      ${hints ? `<ul class="vx-hints">${hints}</ul>` : ''}
+      <p class="muted small-text">${esc(t('vxReviewHint'))}</p>
+      ${flagged ? `<button class="ghost small" data-act="vxOnlyFlags">${esc(V.onlyFlags ? t('vxShowAll') : t('vxShowFlags', { n: flagged }))}</button>` : ''}
+      <datalist id="vx-secs">${allSecs.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+      ${secs.map(c => { const rows = shown.filter(it => (it.category || '') === c); return rows.length ? `<section class="vx-sec"><h4>${esc(c || t('otherCat'))} <span class="muted">(${rows.length})</span></h4>${rows.map(row).join('')}</section>` : ''; }).join('')}
+      <div class="btn-row sticky-save"><button class="primary" data-act="vxSave">${esc(t('vxSaveBtn', { n: items.length }))}</button></div>
+    </div>`;
   }
   function vxPanel() {
     const V = S.vx, busy = V && V.busy;
@@ -5068,8 +5140,9 @@
           <button class="ghost" data-act="vxCancel"${busy ? ' disabled' : ''}>${esc(t('cancel'))}</button>
         </div>
         <p class="ocr-status small-text${V.error ? ' err' : ''}" id="vx-status"${V.msg ? '' : ' hidden'}>${esc(V.msg || '')}</p>
-        ${R ? `<p class="muted small-text">${esc(t('vxNotSaved'))}</p>
-        <div class="vx-table-wrap"><table class="vx-table"><thead><tr><th>${esc(t('vxPage'))}</th><th>${esc(t('category'))}</th><th>${esc(t('itemName'))}</th><th>${esc(t('price'))}</th><th>${esc(t('vxConf'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${R && V.review ? vxReview(V) : ''}
+        ${R ? `<details class="vx-pages"><summary>${esc(t('vxByPage'))}</summary>
+        <div class="vx-table-wrap"><table class="vx-table"><thead><tr><th>${esc(t('vxPage'))}</th><th>${esc(t('category'))}</th><th>${esc(t('itemName'))}</th><th>${esc(t('price'))}</th><th>${esc(t('vxConf'))}</th></tr></thead><tbody>${rows}</tbody></table></div></details>
         <details class="vx-json"><summary>JSON</summary><button class="secondary small" data-act="vxCopy">${esc(t('vxCopyJson'))}</button><pre dir="ltr">${esc(JSON.stringify(vxJson(), null, 2))}</pre></details>` : ''}
       </section>`;
   }
@@ -6197,6 +6270,15 @@
     payInfoInsta: el => { const v = splitInsta(el.value); patch(curCart(), { 'payInfo.instapay': v.instapay, 'payInfo.instapayLink': v.instapayLink }); },
     shots: el => readScreenshots(Array.from(el.files || [])),
     vxPick: el => vxAdd(Array.from(el.files || [])),
+    vxEdit: el => {
+      const V = S.vx; const it = V && V.review && V.review.find(x => x.id === el.dataset.id); if (!it) return;
+      const f = el.dataset.f, v = el.value;
+      if (f === 'price') it.price = v.trim() === '' ? null : C.visionPrice(v);
+      else if (f === 'category') { it.category = C.fixSpelling(C.cleanArabic(v)); it.guessed = false; }
+      else it.name = C.fixSpelling(C.cleanArabic(v));
+      it.edited = true;   // a value the admin typed is trusted: no low-confidence flag for it any more
+      vxReflag(); render(true);
+    },
     myPhoto: async el => {
       const f = el.files && el.files[0]; if (!f) return;
       let photo;
