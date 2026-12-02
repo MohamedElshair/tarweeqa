@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    raGroup: 'رسالة واحدة للجروب', raHead: 'الطلب بيقفل الساعة {time}', raWaiting: 'لسه {n} ما خلصوش طلبهم.', raAll: 'فكّر الكل ({n})', raHint: '«فكّر الكل» بيفتح واتساب لكل واحد برسالة باسمه وميعاد القفل — دوسة إرسال لكل واحد. أو ابعت رسالة واحدة للجروب.',
     feesFromRest: 'المصاريف (من إعدادات المطعم):', feesNone: 'مفيش مصاريف على الطلب ده', feesEditOnce: 'تعديل المصاريف لهذا الطلب بس', feesRestLink: 'تغيير مصاريف {r} لكل الطلبات',
     todayTitle: 'طلب النهارده', noTodayHost: 'مفيش طلب النهارده لسه — ابدأه بضغطة:', noTodayMember: 'مفيش طلب جماعي النهارده لسه.',
     fcDoneOf: '{d} من {n} خلصوا طلبهم', fcWaiting: 'الوقت خلص — مستني {n} يخلصوا', fcNeedReceipt: 'اتطلب — فاضل ترفع الإيصال', fcUnpaid: '{n} لسه ما دفعوش',
@@ -399,6 +400,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    raGroup: 'One message to the group', raHead: 'The order closes at {time}', raWaiting: '{n} still haven\'t finished.', raAll: 'Remind everyone ({n})', raHint: '"Remind everyone" opens WhatsApp for each person with a message naming them and the closing time — one tap to send each. Or send one message to the group.',
     feesFromRest: "Charges (from the restaurant's settings):", feesNone: 'No charges on this order', feesEditOnce: 'Change the charges for this order only', feesRestLink: "Change {r}'s charges for all orders",
     todayTitle: "Today's order", noTodayHost: 'No order today yet — start it in one tap:', noTodayMember: 'No group order today yet.',
     fcDoneOf: '{d} of {n} done', fcWaiting: "Time's up — waiting for {n}", fcNeedReceipt: 'Ordered — add the receipt', fcUnpaid: "{n} haven't paid yet",
