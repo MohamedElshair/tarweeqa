@@ -1618,13 +1618,39 @@
     }).join('');
 
     const late = [...by('none'), ...by('picking')].filter(k => k !== me());
+    const rmMsg = k => t(personStatus(c, k) === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: ppl[k].name, rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), link: cartLink(c) });
+    const grpMsg = t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) });
+    let remindAll = '';
+    const q = S.sendQ && S.sendQ.mode === 'remindOrder' && S.sendQ.cartId === c.id ? S.sendQ : null;
+    if (host && open && q) {
+      const k = q.keys[q.i], p = ppl[k];
+      if (p) remindAll = `<div class="sender remind remind-all">
+          <div class="sender-top"><span class="tnum">🔔 ${esc(t('remindingN', { i: q.i + 1, n: q.keys.length }))}</span><button class="ghost small" data-act="stopSend">${esc(t('stop'))}</button></div>
+          <p>${av(p.name, k)} <b>${esc(p.name)}</b> · ${personChip(personStatus(c, k))}</p>
+          <div class="btn-row">
+            ${p.phone ? `<a class="wa big" data-act="sendNext" data-keep="1" data-key="${esc(k)}" href="${esc(waLink(p.phone, rmMsg(k)))}" target="_blank" rel="noopener">${waIcon()} ${esc(t('remindTo', { name: p.name }))}</a>`
+              : `<button class="secondary" data-act="copyInvoiceLink" data-text="${esc(rmMsg(k))}">${esc(t('copyInvoiceMsg'))}</button><button class="primary" data-act="sendNext" data-key="${esc(k)}">${esc(t('next'))}</button>`}
+            <button class="ghost small" data-act="skipSend">${esc(t('skip'))}</button>
+          </div>
+        </div>`;
+    } else if (host && open && late.length) {
+      remindAll = `<div class="panel remind-all">
+          <p class="ra-head">⏰ ${esc(t('raHead', { time: fmtTime(c.closesAt) }))}</p>
+          <p class="muted small-text">${esc(t('raWaiting', { n: late.length }))}</p>
+          <div class="btn-row">
+            <button class="wa big" data-act="remindOrderAll">${waIcon()} ${esc(t('raAll', { n: late.length }))}</button>
+            ${wa(waLink('', grpMsg), t('raGroup'), 'big ghost-wa')}
+          </div>
+          <p class="muted small-text">${esc(t('raHint'))}</p>
+        </div>`;
+    }
     return `<section>
+      ${remindAll}
       <div class="counts tnum" role="group" aria-label="${esc(t('pplFilter'))}">
         ${flt ? `<button class="chip chip-all" data-act="peopleFilter" data-s="">${esc(t('pplAll', { n: keys.length }))}</button>` : ''}
         ${[['done', 'cntDone'], ['picking', 'cntPicking'], ['none', 'cntNone'], ['out', 'cntOut']].map(([st2, key]) => `<button class="chip chip-${st2}${flt === st2 ? ' on' : ''}" data-act="peopleFilter" data-s="${st2}" aria-pressed="${flt === st2}"${by(st2).length ? '' : ' disabled'}>${esc(t(key, { n: by(st2).length }))}</button>`).join('')}
       </div>
       <ul class="people">${rows}</ul>
-      ${host && open && late.length ? wa(waLink('', t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) })), t('remindGroup'), 'block') : ''}
       ${isLocal() && host ? `<p class="muted small-text">${esc(t('demoWaNote'))}</p>` : ''}
       ${host && st !== 'settled' && !billed(c) ? orderAddPanel(c) : ''}
       ${host ? `<section class="panel controls">
@@ -1871,7 +1897,7 @@
     }
     return `<section class="stack">
       ${before}
-      ${host && (placed || st === 'closed') && others.length && !(S.sendQ && S.sendQ.cartId === c.id) ? `<button class="wa big block send-top" data-act="issueInvoices">${waIcon()} ${esc(t('sendInvoicesTop', { n: others.length }))}</button>
+      ${host && (placed || st === 'closed') && others.length && !(S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode !== 'remindOrder') ? `<button class="wa big block send-top" data-act="issueInvoices">${waIcon()} ${esc(t('sendInvoicesTop', { n: others.length }))}</button>
         <p class="muted small-text center">${esc(t('sendInvoicesTopHint'))}</p>` : ''}
       ${host ? summary.replace(/<div class="paid-bar">[\s\S]*?<\/span><\/div>/, '') : ''}
       ${host && (placed || st === 'closed') ? combinedInvoice(c, bill) : ''}
@@ -3960,6 +3986,16 @@
       startSending(c, keys);
       setTimeout(() => { const el = document.querySelector('.sender'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
     },
+    remindOrderAll: () => {
+      const c = curCart(); if (!c) return;
+      const ppl = people(c);
+      const keys = Object.keys(ppl).filter(k => k !== me() && ['none', 'picking'].includes(personStatus(c, k)))
+        .sort((a, b) => (ppl[b].phone ? 1 : 0) - (ppl[a].phone ? 1 : 0) || ppl[a].name.localeCompare(ppl[b].name));
+      if (!keys.length) return toast(t('noOneElse'), 'warn');
+      S.sendQ = { cartId: c.id, keys, i: 0, mode: 'remindOrder' };
+      render(true);
+      setTimeout(() => { const e = document.querySelector('.remind-all'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+    },
     remindUnpaid: el => {
       const c = el.dataset.cart ? cartById(el.dataset.cart) : curCart(); if (!c) return;
       const keys = unpaidRows(c).map(r => r.key);
@@ -3972,7 +4008,7 @@
     sendNext: el => {
       const q = S.sendQ; if (!q) return;
       const c = cartById(q.cartId);
-      if (c && el.dataset.key) patch(c, q.mode === 'remind' ? { ['reminded.' + el.dataset.key]: Date.now(), ['remindN.' + el.dataset.key]: remindN(c, el.dataset.key) + 1 } : { ['invoices.' + el.dataset.key + '.sentAt']: Date.now() });
+      if (c && el.dataset.key) patch(c, q.mode === 'remind' || q.mode === 'remindOrder' ? { ['reminded.' + el.dataset.key]: Date.now(), ['remindN.' + el.dataset.key]: remindN(c, el.dataset.key) + 1 } : { ['invoices.' + el.dataset.key + '.sentAt']: Date.now() });
       q.i++; if (q.i >= q.keys.length) { toast(t('allSent')); S.sendQ = null; }
       render(true);
     },
@@ -5194,7 +5230,7 @@
     const inv = c.invoices || {};
     const issued = Object.keys(inv).length;
     const stale = issued && bill.rows.some(r => !r.isHost && (!inv[r.key] || Math.abs(inv[r.key].net - r.net) > 0.009));
-    const q = S.sendQ && S.sendQ.cartId === c.id ? S.sendQ : null;
+    const q = S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode !== 'remindOrder' ? S.sendQ : null;
     const rest = c.restaurant.name;
     const rows = bill.rows.map(r => `<tr class="${r.isHost ? 'is-host' : ''}">
         <td class="who"><b>${esc(r.name)}</b>${r.isHost ? `<small>${esc(t('host'))}</small>` : ''}</td>
