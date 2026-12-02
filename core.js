@@ -956,6 +956,18 @@
     for (const c of list) {
       const host = c.ownerId;
       pairs[host] = pairs[host] || {};
+      if (c.kind === 'wallet') {
+        // money put in (or taken out of) a person's wallet by the host, outside any order
+        for (const [k, e] of Object.entries(c.wallet || {})) {
+          if (k === host || !e) continue;
+          const a = round2(num(e.amount));
+          const p = pairs[host][k] = pairs[host][k] || { key: k, host, hostName: c.ownerName, hostPhone: c.ownerPhone, name: e.name, phone: e.phone, balance: 0, carts: [] };
+          p.name = p.name || e.name; p.phone = p.phone || e.phone;
+          p.balance = round2(p.balance + a);
+          p.carts.push({ id: c.id, total: a < 0 ? -a : 0, paid: a > 0 ? a : 0, state: a < 0 ? 'unpaid' : 'paid', wallet: true, note: e.note || '', at: c.createdAt, rest: (c.restaurant && c.restaurant.name) || '' });
+        }
+        continue;
+      }
       const prev = {};
       for (const k of Object.keys(pairs[host])) prev[k] = pairs[host][k].balance;
       const bill = computeBill(c, prev);
@@ -1011,7 +1023,7 @@
   function carriedKeys(carts, cart) {
     const out = new Map();
     for (const c of carts || []) {
-      if (c.id === cart.id || c.ownerId !== cart.ownerId || !(c.stage === 'ordered' || c.stage === 'settled') || !(c.createdAt > cart.createdAt)) continue;
+      if (c.id === cart.id || c.kind === 'wallet' || c.ownerId !== cart.ownerId || !(c.stage === 'ordered' || c.stage === 'settled') || !(c.createdAt > cart.createdAt)) continue;
       for (const k of eaters(c)) if (k !== cart.ownerId && !out.has(k)) out.set(k, c.id);
     }
     return out;
@@ -1087,6 +1099,16 @@
       // the balances this cart's bill starts from: this host's earlier orders, for everyone in it
       bal[h] = bal[h] || {};
       for (const k of Object.keys(bal[h])) pairsH[k] = bal[h][k];
+      if (c.kind === 'wallet') {
+        for (const [k, e] of Object.entries(c.wallet || {})) { if (e && k !== h) bal[h][k] = round2((bal[h][k] || 0) + num(e.amount)); }
+        const e = (c.wallet || {})[key]; if (!e || key === h) continue;
+        name = e.name || name; phone = e.phone || phone;
+        const a = round2(num(e.amount));
+        const base = { cartId: c.id, groupId: c.groupId || '', rest: (c.restaurant && c.restaurant.name) || '', title: e.note || '', host: h, hostName: c.ownerName || '', wallet: true };
+        if (a > 0) lines.push(Object.assign({}, base, { type: 'payment', at: c.createdAt, credit: a, method: 'wallet', by: e.by || '' }));
+        else if (a < 0) lines.push(Object.assign({}, base, { type: 'order', at: c.createdAt, items: [], sub: 0, charges: [], covers: [], share: -a, debit: -a, paidBy: null, roundUp: 0 }));
+        continue;
+      }
       const bill = computeBill(c, pairsH);
       for (const r of bill.rows) {
         if (r.isHost) continue;

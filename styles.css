@@ -1567,3 +1567,17 @@ a.link { color: var(--accent); text-decoration: none; }
 .cs-name { flex: 1; min-width: 0; font-weight: 600; }
 .cs-btns { flex: none; display: flex; gap: 2px; }
 .cs-btns button { min-width: 2.2em; }
+
+/* wallet: the host adds credit (or takes it out) */
+.wallet-panel summary { cursor: pointer; list-style: none; padding: 2px 0; }
+.wallet-panel[open] summary { margin-bottom: 10px; }
+.wallet-panel .wal-f { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .9rem; }
+.wallet-panel select { font: inherit; font-size: 1.05rem; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #d9c9b4; background: #fff; }
+.wallet-panel .wal-bal { display: flex; align-items: center; gap: 8px; font-weight: 800; margin: 10px 0; }
+.wallet-panel .wal-bal.pos { color: #1a7a45; } .wallet-panel .wal-bal.neg { color: #9b1c3c; }
+.wallet-panel .wal-mode { margin-bottom: 4px; }
+.wallet-panel .ledger-pay input[type=text] { font-size: 1rem; }
+.wallet-panel .primary.block { width: 100%; margin-top: 8px; }
+.wal-recent { list-style: none; padding: 0; margin: 4px 0 0; }
+.wal-recent li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #eadfce; }
+.wal-recent b.pos { color: #1a7a45; } .wal-recent b.neg { color: #9b1c3c; }
