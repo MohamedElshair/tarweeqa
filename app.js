@@ -1018,7 +1018,7 @@
       banner = pick.length ? waitPanel(c, pick) : readyPanel(c, t('timeUpReady'));
     } else if (host && st === 'closed') {
       banner = `<div class="banner ok"><span>${esc(t('closedPlace'))}</span><span class="btn-row tight"><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button><button class="small primary" data-act="tab" data-tab="order">${esc(t('tabOrder'))}</button></span></div>`;
-    } else if (billed(c)) {
+    } else if (billed(c) && !(host && hostCanFix(c))) {
       banner = `<div class="banner soft locked"><span>🔒 ${esc(t('billedLocked'))}</span></div>`;
     } else if (host && st === 'ordered') {
       banner = `<div class="banner soft"><span>${esc(t('orderedReopenHint'))}</span><button class="small secondary" data-act="reopen">${esc(t('reopenShort'))}</button></div>`;
@@ -1181,7 +1181,7 @@
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
         <ul class="dist-items">${lines}</ul>
         <span class="btn-row tight"><button class="${got ? 'ghost small' : 'primary'} dist-btn" data-act="handOut" data-k="${esc(k)}">${esc(got ? t('distUndo') : t('distGive'))}</button>
-        ${!billed(c) ? `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">✎ ${esc(t('editHisOrder'))}</button>` : ''}</span>
+        ${hostCanFix(c) ? `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">✎ ${esc(t('editHisOrder'))}</button>` : ''}</span>
       </li>`;
     };
     return `${!c.arrivedAt && !c.solo ? `<button class="secondary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}
@@ -1196,6 +1196,9 @@
   const billed = c => !!c && (stageOf(c) === 'settled' || (stageOf(c) === 'ordered' && (srcLocked(c) || Object.keys(c.invoices || {}).length > 0)));
   // charges can still follow the restaurant: nobody got an invoice or paid yet (a saved receipt alone doesn't stop it)
   const feesOpen = c => !!c && stageOf(c) !== 'settled' && !Object.keys(c.invoices || {}).length && !Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
+  // the host may still fix items (a wrong item from the restaurant) until a receipt is saved or invoices go out — even if someone already paid
+  // (their payment stays; any difference lands in their wallet or on their next bill)
+  const hostCanFix = c => !!c && stageOf(c) !== 'settled' && !c.receiptAt && !Object.keys(c.invoices || {}).length;
   const srcLocked = c => !!c.receiptAt || Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
   function sourceBar(c, st, host) {
     const I = srcInfo(c);
@@ -1394,7 +1397,7 @@
     const m = (c.members || {})[key] || { items: [], status: null, done: false };
     const open = st === 'ordering' || inGrace(c, key);
     // the host can still fix items after ordering (wrong item, swap) until the bill is final (receipt saved / paid)
-    const canEdit = !billed(c) && (open || (host && (st === 'closed' || st === 'ordered')));
+    const canEdit = (open && !billed(c)) || (host && (st === 'closed' || st === 'ordered') && hostCanFix(c));
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
@@ -1655,7 +1658,7 @@
       if (host && open && k !== me() && (s === 'none' || s === 'picking') && p.phone) {
         actions += waRemind(c, k, waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), link: cartLink(c) })), t('remind'));
       }
-      if (host && (open || st === 'closed' || (st === 'ordered' && !billed(c))) && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(st === 'ordered' ? t('editHisOrder') : t('orderForBtn'))}</button>`;
+      if (host && (open || st === 'closed' || (st === 'ordered' && hostCanFix(c))) && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(st === 'ordered' ? t('editHisOrder') : t('orderForBtn'))}</button>`;
       if (host && (open || st === 'closed') && !billed(c) && k !== me() && k !== c.ownerId) {
         const rk = 'rmo_' + k;
         actions += `<button class="danger-ghost small" data-act="removeFromOrder" data-key="${esc(k)}" aria-label="${esc(t('rmFromOrder'))}">${S.confirmKey === rk ? esc(t('rmSure')) : '✕ ' + esc(t('rmoShort'))}</button>`;
@@ -3698,7 +3701,7 @@
   }
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
   async function saveMember(c, key, m) {
-    if (billed(c)) { toast(t('billedLocked'), 'warn'); return render(true); }
+    if (billed(c) && !(isHost(c) && hostCanFix(c))) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; delete m.added; }
     m.at = Date.now();
     await guard(S.store.setMember(S.gid, c.id, key, m));
