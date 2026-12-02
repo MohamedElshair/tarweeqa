@@ -279,7 +279,7 @@
     const text = (s, spell) => { const c = mendWords(cleanArabic(s), words); return spell ? fixSpelling(c) : c; };
     return (items || []).map(it => {
       it = it || {};
-      const cat = text(it.category_name, true), desc = text(it.description, false);
+      const cat = text(it.category_name, true), desc = text(it.description, false).replace(/(\s*\.\s*){2,}$|\s*…$/, '').trim();
       const conf = Number(it.confidence_score);
       return {
         category_name: cat || null,
@@ -288,6 +288,101 @@
         price: it.price == null || it.price === '' ? null : visionPrice(it.price),
         confidence_score: isFinite(conf) ? Math.max(0, Math.min(1, Math.round(conf * 100) / 100)) : 0
       };
+    });
+  }
+
+  /* ---------------- Menu pipeline, step 4: stitch the pages, one copy of each item ----------------
+     pages: [{ page, items: [cleaned items] }] in scroll order (failed pages left out).
+     • A page that starts without a section title continues the last section of the page before it.
+     • Before any title was seen, the section is guessed from what the item is (فول → «فول») and marked guessed.
+     • The same item seen on two pages (screenshots overlap) is kept once: the copy read with more confidence, filled in
+       from the other (a price or description the other copy lacked). All pages are compared, not just neighbours,
+       because screenshots are not always picked in scroll order; such cases come back as order hints. */
+  function vKey(s) {
+    return normName(String(s || '').replace(/(ساندوتش|سندوتش|ساندويتش|سندويتش)/g, 'ساندويتش'))
+      .replace(/(اوميليت|اومليت|اوملت|اوميلت)/g, 'اومليت').replace(/\s+/g, '');
+  }
+  function editRatio(a, b) {
+    if (a === b) return 1;
+    const m = a.length, n = b.length;
+    if (!m || !n) return 0;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return 1 - prev[n] / Math.max(m, n);
+  }
+  // what kind of thing a name or a section title is about (a dish, a sandwich, a drink, a patty) — or '' when it doesn't say
+  function kindOf(s) {
+    s = normName(String(s || '').replace(/(ساندوتش|سندوتش|ساندويتش|سندويتش)/g, ' qqsw ').replace(/(طبق|اطباق|أطباق)/g, ' qqpl '));
+    if (/qqsw/.test(s)) return 'sandwich';
+    if (/qqpl/.test(s)) return 'plate';
+    if (/(مشروب|عصير|شاي|قهوه|كولا|مياه|بيبسي|سفن)/.test(s)) return 'drink';
+    if (/(^| )(قرص|اقراص)( |$)/.test(s)) return 'piece';
+    return '';
+  }
+  function visionStitch(pages) {
+    const out = [], hints = [];
+    let section = null;
+    for (const pg of pages || []) {
+      const list = pg.items || [];
+      list.forEach((it, idx) => {
+        if (!it || !it.item_name) return;
+        let category = it.category_name, how = 'seen';
+        if (category) section = category;
+        else if (section) {
+          // a section carried over must fit the item: «أطباق …» does not hold a sandwich — then stop carrying it
+          const a = kindOf(section), b = kindOf(it.item_name);
+          if (a && b && a !== b) section = null;
+          else { category = section; how = 'carried'; }
+        }
+        if (!category) { category = autoCategory(it.item_name) || null; how = 'guessed'; }
+        const k = vKey(it.item_name);
+        const at = { page: pg.page, idx, last: idx === list.length - 1 };
+        const same = out.find(o => o.key === k || (k.length >= 5 && editRatio(o.key, k) >= 0.88 && (o.price == null || it.price == null || o.price === it.price)));
+        if (!same) {
+          out.push({ key: k, category, how, name: it.item_name, description: it.description, price: it.price, confidence: it.confidence_score, seen: [at], prices: it.price == null ? [] : [it.price] });
+          return;
+        }
+        // the same card again: keep the better reading, take what it lacked from the other
+        const first = same.seen[0];
+        same.seen.push(at);
+        if (it.price != null && !same.prices.includes(it.price)) same.prices.push(it.price);
+        const better = it.confidence_score > same.confidence || (it.confidence_score === same.confidence && same.price == null && it.price != null);
+        if (better) { same.name = it.item_name; if (it.price != null) same.price = it.price; same.confidence = it.confidence_score; }
+        if (same.price == null && it.price != null) same.price = it.price;
+        if (!same.description || (it.description && it.description.length > same.description.length)) same.description = it.description || same.description;
+        if (same.how === 'guessed' && how !== 'guessed') { same.category = category; same.how = how; }
+        // overlap should be: end of one page → start of the next page. Anything else means the pictures are out of order.
+        if (pg.page !== first.page) {
+          if (first.idx === 0 && at.last) hints.push({ before: pg.page, after: first.page });
+          else if (pg.page - first.page > 1 && first.last && idx === 0) hints.push({ before: first.page, after: pg.page, next: true });
+        }
+      });
+    }
+    const seenHint = new Set();
+    return { items: out, hints: hints.filter(h => { const k = h.before + '>' + h.after; if (seenHint.has(k)) return false; seenHint.add(k); return true; }) };
+  }
+
+  /* ---------------- Menu pipeline, step 5: flags ----------------
+     Each item gets the reasons it needs a look: no price (or 0), a price far from the rest of its section,
+     a name under 2 letters, a reading under 85% sure, two different prices read for it. */
+  const FLAG_ORDER = ['noPrice', 'priceConflict', 'outlier', 'shortName', 'lowConf'];   // a guessed section is shown, not flagged
+  function visionFlags(items) {
+    const bySec = {};
+    for (const it of items) if (it.price > 0) (bySec[it.category || ''] = bySec[it.category || ''] || []).push(it.price);
+    const median = a => { const v = a.slice().sort((x, y) => x - y), h = v.length >> 1; return v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2; };
+    return items.map(it => {
+      const f = [];
+      if (!(it.price > 0)) f.push('noPrice');
+      const sec = bySec[it.category || ''] || [];
+      if (it.price > 0 && sec.length >= 4) { const m = median(sec); if (it.price > m * 3 || it.price < m / 3) f.push('outlier'); }
+      if (letterCount(it.name || '') < 2) f.push('shortName');
+      if (!(it.confidence >= 0.85)) f.push('lowConf');
+      if ((it.prices || []).length > 1) f.push('priceConflict');
+      return Object.assign({}, it, { flags: FLAG_ORDER.filter(x => f.includes(x)) });
     });
   }
 
@@ -1054,8 +1149,8 @@
     ['حلويات', /(بسبوسه|كنافه|رز بلبن|ارز بلبن|مهلبيه|بقلاوه|شوكولات|نوتيلا|كيك|حلويات|حلاوه|قطايف|زلابيه|ام علي)/],
     ['فول', /(^|\s)فول(\s|$)/],
     ['فلافل', /(فلافل|طعميه)/],
-    ['بطاطس', /(بطاطس|بطاطا|بوريه|بيوريه|مهروس|صوابع|شيبس|ودجز|wedges|فرايز|fries|potato)/],
-    ['بيض وأومليت', /(بيض|اومليت|امليت|اومليط|شكشوكه)/],
+    ['بطاطس', /(بطاطس|بطاطا|بوم فريت|فريت|بوريه|بيوريه|مهروس|صوابع|شيبس|ودجز|wedges|فرايز|fries|potato)/],
+    ['بيض وأومليت', /(بيض(?!ا)|اومليت|امليت|اومليط|اوميلت|شكشوكه|عجه)/],
     ['لحوم وفراخ', /(كبده|سجق|فراخ|فرخه|شاورما|برجر|برجير|لحم|بسطرمه|لانشون|هوت دوج|كفته|سوسيس|حواوشي|سمك|تونه)/],
     ['جبن', /(جبن|رومي|موتزاريلا|موزريلا|شيدر|قريش|براميلي|حلوم|لبنه)/],
     ['سلطات وأطباق جانبية', /(سلطه|طحينه|بابا غنوج|مخلل|بتنجان|باذنجان|حمص|بصل|طرشي|صوص)/],
@@ -1317,7 +1412,7 @@
   }
 
   const api = { SOURCE_KINDS, sourcesOf, defaultSourceOf, sourceOrder, sourceById, pricesOf, itemPriceIn, viewItems, storeItems, menuFor, switchSource, priceSeries, priceCompareAll,
-    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, parseMenuLines, inkSplit, menuLinePrice, visionClean, visionPrice, cleanArabic, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
+    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, parseMenuLines, inkSplit, menuLinePrice, visionClean, visionPrice, cleanArabic, visionStitch, visionFlags, vKey, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TarweeqaCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1541,3 +1541,21 @@ a.link { color: var(--accent); text-decoration: none; }
 .vx-table tr.vx-low td { background: #fff4cc; }
 .vx-table tr.vx-err td { background: #fde2df; color: #9b1c12; }
 .vx-json pre { max-height: 360px; overflow: auto; font-size: .75rem; background: #f7f3ee; padding: 8px; border-radius: 8px; }
+
+/* step 6: review before saving */
+.vx-review { margin-top: 10px; }
+.vx-sum { margin: 6px 0; }
+.vx-hints { margin: 6px 0; padding: 8px 12px; background: #fff4cc; border-radius: 8px; list-style: none; font-size: .9rem; }
+.vx-sec h4 { margin: 14px 0 6px; font-size: 1rem; }
+.vx-row { border: 1px solid var(--line, #eadfce); border-radius: 10px; padding: 8px; margin-bottom: 6px; background: #fff; }
+.vx-row.flagged { background: #fff4cc; border-color: #e6b800; }
+.vx-row.flag-noPrice, .vx-row.flag-priceConflict { background: #fde8e4; border-color: #e0786a; }
+.vx-row .vx-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vx-row .vx-fields input[data-f="name"] { flex: 1 1 100%; width: 100%; min-width: 0; font-weight: 600; }
+.vx-row .vx-fields input.vx-price { flex: 0 0 5.5em; width: 5.5em; min-width: 0; text-align: center; }
+.vx-row .vx-fields button { flex: none; }
+.vx-meta { display: grid; gap: 4px; margin-top: 6px; font-size: .85rem; }
+.vx-row .vx-cat input { display: inline-block; width: 12em; max-width: 60%; padding: 4px 6px; font-size: .85rem; }
+.vx-flags { list-style: none; margin: 0; padding: 0; color: #8a4b00; font-weight: 600; }
+.vx-row.flag-noPrice .vx-flags, .vx-row.flag-priceConflict .vx-flags { color: #9b1c12; }
+.sticky-save { position: sticky; bottom: 70px; background: linear-gradient(transparent, var(--bg, #fdf6ee) 30%); padding-top: 12px; }
