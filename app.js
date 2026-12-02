@@ -2245,7 +2245,7 @@
       <footer class="pp-foot">${esc(t('appName'))} · tarweaqa.com · ${esc(t('stIssued', { d: stDateY(Date.now()) + ' ' + fmtTime(Date.now()) }))}</footer>
     </article>`;
   }
-  function viewStatement() {
+  function viewStatement(paper) {
     const { st, hosts, host, key, per } = stData();
     const mine = key === me();
     const R = S.route;
@@ -2261,7 +2261,7 @@
           <span class="st-desc"><strong>💵 ${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</strong><small class="muted">${esc(t('stOnOrder', { r: l.rest }))}</small></span>
           <span class="st-amt tnum"><b dir="ltr" class="${l.credit < 0 ? 'neg' : 'pos'}">${l.credit < 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(l.credit)))}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
       const id = l.cartId;
-      const open = S.stOpen === id;
+      const open = paper || S.stOpen === id;
       const canOpen = !!S.carts.find(c => c.id === id);
       return `<li class="st-line st-order${open ? ' open' : ''}">
           <button class="st-head" data-act="stToggle" data-id="${esc(id)}" aria-expanded="${open}">
@@ -2271,22 +2271,21 @@
             <span class="st-amt tnum"><b dir="ltr" class="${l.debit > 0.009 ? 'neg' : 'muted'}">${l.debit > 0.009 ? '−' + esc(C.fmtMoney(l.debit)) : '0'}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span>
           </button>
           ${open ? `<div class="st-detail">${stBreakdown(l, true)}
-            ${canOpen ? `<button class="ghost small st-open" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
+            ${canOpen && !paper ? `<button class="ghost small st-open" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
           </div>` : ''}
         </li>`;
     };
     const text = statementText(st, per);
     const phone = !mine ? st.phone : '';
     const backTo = R.back && R.back !== 'statement' ? R.back : 'money';
-    return `${back(backTo)}
-      <article class="statement">
+    const article = `      <article class="statement">
         <header class="st-top">
           <div class="inv-brand">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>${esc(t('stTitle'))}</small></div></div>
           <div class="st-who"><strong>${esc(st.name)}</strong>${st.phone && !mine ? `<small class="tnum" dir="ltr">${esc(localPhone(st.phone))}</small>` : ''}
             <small class="muted">${esc(R.src === 'ledger' ? t('stAllGroups') : t('stWith', { h: st.hostName }))}</small></div>
         </header>
-        ${hostSeg}
-        ${perSeg}
+        ${paper ? '' : hostSeg}
+        ${paper ? '' : perSeg}
         <p class="muted small-text st-range">${esc(stPerLabel(per, st))} · ${esc(t('stIssued', { d: stDateY(Date.now()) }))}</p>
         <div class="money-tiles tnum st-tiles">
           <div><span>${esc(t('stOrdersN', { n: st.orders }))}</span><b>${esc(C.fmtMoney(st.billed))}</b></div>
@@ -2300,7 +2299,10 @@
           <li class="st-line st-edge st-close"><span class="st-date"></span><span class="st-desc"><strong>${esc(t('stClosing'))}</strong>${per !== 'all' && Math.abs(st.balance - st.closing) > 0.009 ? `<small class="muted">${esc(t('stToday', { a: stBal(st.balance) }))}</small>` : ''}</span><span class="st-amt tnum"><b class="${stBalCls(st.closing)}">${esc(stBal(st.closing))}</b></span></li>
         </ul>
         <p class="muted small-text st-legend">${esc(t('stLegend'))}</p>
-      </article>
+      </article>`;
+    if (paper) return article.replace(/<button class="st-head"([^>]*)>/g, '<div class="st-head">').replace(/<\/button>(\s*)(<div class="st-detail">)/g, '</div>$1$2');
+    return `${back(backTo)}
+      ${article}
       <div class="st-actions no-print">
         ${wa(waLink(phone, text), mine ? t('stShareWa') : t('stSendWa', { name: st.name }), 'small')}
         <button class="secondary small" data-act="copy" data-text="${esc(text)}">${esc(t('stCopy'))}</button>
@@ -3918,7 +3920,7 @@
     stPrint: () => {
       let root = document.getElementById('print-root');
       if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
-      root.innerHTML = stPaperHtml();
+      root.innerHTML = `<div class="st-print">${viewStatement(true)}<p class="st-print-foot">${esc(t('appName'))} · tarweaqa.com</p></div>`;
       const { st } = stData();
       // the PDF takes the page title as its file name: the person's name and the date (kept while printing, the screen's redraws don't change it)
       S.printTitle = (t('stTitle') + ' - ' + (st.name || '') + ' - ' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, ' ').trim();

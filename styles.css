@@ -1490,3 +1490,11 @@ a.link { color: var(--accent); text-decoration: none; }
 .st-paper .pp-table tfoot td { border-top: 2px solid var(--p-ink); border-bottom: 2px solid var(--p-ink); font-weight: 800; padding: 8px; }
 .st-paper .pp-note { color: var(--p-mut); font-size: 8.5pt; margin: 8px 0 0; }
 .st-paper .pp-foot { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--p-line); color: var(--p-mut); font-size: 8pt; text-align: center; }
+/* print / PDF uses the same design as the screen, always in the light colors, every order opened */
+.st-print { --bg: #FFF6E9; --surface: #FFFFFF; --surface-2: #F7ECDD; --fg: #2B1D14; --muted: #6B5646; --line: #EADBC6;
+  --accent: #C8331F; --accent-soft: #FCE4DF; --ok: #1A7A62; --ok-soft: #DDF1EA; --sun-soft: #FDEFCF; --sun-ink: #6B4A00; --danger: #9E1F3F;
+  color: var(--fg); background: #fff; font-family: var(--f-body); max-width: 720px; margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.st-print .statement { border: 0; box-shadow: none; padding: 0; background: #fff; }
+.st-print .st-line, .st-print .st-head, .st-print .st-detail, .st-print .money-tiles { break-inside: avoid; }
+.st-print .st-head { cursor: default; }
+.st-print-foot { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
