@@ -727,6 +727,7 @@
     return `<article class="focus-card${host && step === 0 ? ' live' : ''}">
       <div class="fc-head">${restLogo(c, c.restaurant.name)}<span class="fc-main"><strong>${esc(c.restaurant.name)}</strong><small class="muted">${esc(c.solo ? t('soloChip') : (S.group ? S.group.name : ''))} · ${esc(fmtDay(c.createdAt))}</small></span>${st === 'ordering' ? '' : statusChip(st)}</div>
       ${st === 'ordering' ? `<div class="fc-clock"><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><span>${esc(t('bigClockLbl'))}</span></div>` : ''}
+      ${st === 'ordered' && !c.solo && !arrived(c) ? etaBox(c) : ''}
       ${status ? `<p class="fc-status">${esc(status)}</p>` : ''}
       ${step >= 0 ? `<ol class="fc-steps">${names.map((nm, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(nm)}</span></li>`).join('')}</ol>` : ''}
       <button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>
