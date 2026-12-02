@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    lpGot: 'استلمت منه', lpSave: 'سجّل الدفع', lpHint: 'اكتب المبلغ اللي دفعه فعلاً: لو أقل من اللي عليه الباقي يفضل مديونية، ولو أكتر الزيادة تروح محفظته.', lpHintWallet: 'لو دفع مبلغ مقدّم، اكتبه هنا ويتحط في محفظته.', lpNeedAmt: 'اكتب المبلغ اللي استلمته', lpLeft: 'اتسجل ✓ — لسه عليه {a}', lpWallet: 'اتسجل ✓ — خلصت المديونية و{a} في محفظته', lpClear: 'اتسجل ✓ — حسابه بقى صفر',
     raGroup: 'رسالة واحدة للجروب', raHead: 'الطلب بيقفل الساعة {time}', raWaiting: 'لسه {n} ما خلصوش طلبهم.', raAll: 'فكّر الكل ({n})', raHint: '«فكّر الكل» بيفتح واتساب لكل واحد برسالة باسمه وميعاد القفل — دوسة إرسال لكل واحد. أو ابعت رسالة واحدة للجروب.',
     feesFromRest: 'المصاريف (من إعدادات المطعم):', feesNone: 'مفيش مصاريف على الطلب ده', feesEditOnce: 'تعديل المصاريف لهذا الطلب بس', feesRestLink: 'تغيير مصاريف {r} لكل الطلبات',
     todayTitle: 'طلب النهارده', noTodayHost: 'مفيش طلب النهارده لسه — ابدأه بضغطة:', noTodayMember: 'مفيش طلب جماعي النهارده لسه.',
@@ -400,6 +401,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    lpGot: 'Received', lpSave: 'Record payment', lpHint: 'Type what they actually paid: less leaves the rest as debt, more goes to their wallet.', lpHintWallet: 'If they paid in advance, type it here and it goes to their wallet.', lpNeedAmt: 'Type the amount you received', lpLeft: 'Saved ✓ — still owes {a}', lpWallet: 'Saved ✓ — debt cleared and {a} in their wallet', lpClear: 'Saved ✓ — balance is zero',
     raGroup: 'One message to the group', raHead: 'The order closes at {time}', raWaiting: '{n} still haven\'t finished.', raAll: 'Remind everyone ({n})', raHint: '"Remind everyone" opens WhatsApp for each person with a message naming them and the closing time — one tap to send each. Or send one message to the group.',
     feesFromRest: "Charges (from the restaurant's settings):", feesNone: 'No charges on this order', feesEditOnce: 'Change the charges for this order only', feesRestLink: "Change {r}'s charges for all orders",
     todayTitle: "Today's order", noTodayHost: 'No order today yet — start it in one tap:', noTodayMember: 'No group order today yet.',
