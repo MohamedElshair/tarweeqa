@@ -4635,14 +4635,23 @@
     }
     return { at: p => cut[(((p / w) | 0) / cs | 0) * gw + ((p % w) / cs | 0)] };
   }
-  async function cleanImage(file) {
-    const url = URL.createObjectURL(file);
+  // how much a screenshot is enlarged for reading: small ones (long "scroll" captures are saved only ~360 px wide)
+  // go to ~1440 px wide — the reader needs letters about 30 px tall to tell names, descriptions and prices apart
+  const ocrScale = w => w < 1200 ? Math.min(4, 1440 / w) : (w > 1600 ? 1600 / w : 1);
+  async function cleanImage(file, crop) {
+    const url = file._url || (file._url = URL.createObjectURL(file));
     const img = new Image(); img.src = url; await img.decode();
-    let w = img.naturalWidth, h = img.naturalHeight;
-    const scale = w < 900 ? 2 : (w > 1600 ? 1600 / w : 1);
+    const cy = crop ? crop.y : 0, ch = crop ? Math.min(crop.h, img.naturalHeight - crop.y) : img.naturalHeight;
+    let w = img.naturalWidth, h = ch;
+    let scale = ocrScale(w);
+    // phones refuse very large drawings (iPhone: ~16 million pixels); long screenshots are read in slices (ocrRead), this is the last guard
+    const maxPx = (CFG && CFG.ocrMaxPixels) || 16e6;
+    if (w * h * scale * scale > maxPx) scale = Math.sqrt(maxPx / (w * h));
     w = Math.round(w * scale); h = Math.round(h * scale);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h);
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, cy, img.naturalWidth, ch, 0, 0, w, h);
     const d = x.getImageData(0, 0, w, h), a = d.data;
     const orig = new Uint8ClampedArray(a);
     // dark-mode screenshots: invert first so text is dark
@@ -4672,7 +4681,7 @@
       for (let v = 0; v < 256 && got < want; v++) { const k = Math.min(hist[v], want - got); got += k; sum += k * v; }
       return got ? sum / got : 255;
     };
-    return { canvas: c, url, ink };
+    return { canvas: c, url, ink, scale, img };
   }
   async function ocrWorkers(status) {
     const base = CFG.ocrPath || 'ocr/';
@@ -4683,11 +4692,16 @@
       S.ocrAr = await window.Tesseract.createWorker(['ara'], 1, opts);
       S.ocrEn = await window.Tesseract.createWorker(['eng'], 1, opts);
     }
+    if (!S.ocrNum) {   // prices: a second, digits-only reading of each price line (one line, digits and the decimal point only)
+      const opts = { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: false, workerBlobURL: false };
+      S.ocrNum = await window.Tesseract.createWorker(['eng'], 1, opts);
+      await S.ocrNum.setParameters({ tessedit_char_whitelist: '0123456789.,', tessedit_pageseg_mode: '7' });
+    }
   }
   function lineList(data) {
     const out = [];
     for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
-      out.push({ text: (l.text || '').trim(), conf: l.confidence || 0, y0: l.bbox.y0, y1: l.bbox.y1, x0: l.bbox.x0, x1: l.bbox.x1 });
+      out.push({ text: (l.text || '').trim(), conf: l.confidence || 0, y0: l.bbox.y0, y1: l.bbox.y1, x0: l.bbox.x0, x1: l.bbox.x1, words: (l.words || []).map(w => ({ text: w.text || '', b: w.bbox })) });
     }
     return out;
   }
@@ -4697,10 +4711,33 @@
     const lines = [], thumbs = [];
     for (let i = 0; i < files.length; i++) {
       status(t('shotsReading', { i: i + 1, n: files.length }));
-      const { canvas, url, ink } = await cleanImage(files[i]);
-      thumbs.push(url);
+      // a long screenshot is read in overlapping slices, each small enough for the phone at full enlargement;
+      // a line in the overlap is kept from the slice where its middle is further from the edge
+      const first = await cleanImage(files[i], { y: 0, h: 1 });
+      const W = first.img.naturalWidth, H = first.img.naturalHeight, sc = ocrScale(W);
+      const maxPx = (CFG && CFG.ocrMaxPixels) || 16e6;
+      const sliceH = Math.max(200, Math.floor(maxPx / (W * sc * sc)));
+      const ov = H > sliceH ? Math.max(60, Math.round(sliceH * 0.08)) : 0;
+      const starts = [];
+      for (let y = 0; ; y += sliceH - ov) { starts.push(y); if (y + sliceH >= H) break; }
+      thumbs.push(first.url);
+      for (let k = 0; k < starts.length; k++) {
+        const y = starts[k];
+        const lo = k ? (y + starts[k - 1] + sliceH) / 2 : -Infinity, hi = k + 1 < starts.length ? (starts[k + 1] + y + sliceH) / 2 : Infinity;
+        const part = await readSlice(files[i], { y, h: sliceH });
+        lines.push(...part.filter(l => { const mid = y + (l.y0 + l.y1) / 2 / part.scale; return mid >= lo && mid < hi; }));
+      }
+      lines.push({ sep: true, ar: '', en: '' });
+    }
+    return { lines, thumbs };
+  }
+  async function readSlice(file, crop) {
+    {
+      const { canvas, ink, scale } = await cleanImage(file, crop);
+      const lines = [];
       const [ra, re] = await Promise.all([S.ocrAr.recognize(canvas, {}, { blocks: true }), S.ocrEn.recognize(canvas, {}, { blocks: true })]);
       const A = lineList(ra.data), E = lineList(re.data);
+      const fileLines = [];
       for (const a of A) {
         let best = null, bestOv = 0;
         for (const e of E) {
@@ -4712,11 +4749,64 @@
         // English menus: the Arabic model invents letters on Latin text, so trust a confident English reading of real words
         const latinWords = best ? (best.text.match(/[A-Za-z]{3,}/g) || []).length : 0;
         const useAr = arabic >= 3 ? !(best && ((best.conf >= 85 && a.conf < 55) || (latinWords >= 2 && best.conf >= 70 && best.conf > a.conf + 5))) : (arabic > 0 && (!best || a.conf + 8 >= best.conf));
-        lines.push({ ar: useAr ? a.text : en, en, ink: Math.round(ink(a.x0, a.y0, a.x1, a.y1)) });
+        const line = { ar: useAr ? a.text : en, en, ink: Math.round(ink(a.x0, a.y0, a.x1, a.y1)), h: a.y1 - a.y0, x0: a.x0, x1: a.x1, y0: a.y0, y1: a.y1 };
+        // a short line with digits (a price): read just that strip again, digits only — far fewer misread prices
+        const letters = (C.latinDigits(a.text).replace(/ج\.?\s?م\.?|جم|جنيه/g, '').match(/[\u0621-\u064A]/g) || []).length;
+        if (S.ocrNum && (letters <= 4 || (letters <= 12 && /ج\.?\s?م/.test(a.text))) && /\d/.test(C.latinDigits(a.text) + en)) {
+          try {
+            // only the number: the word the English reading saw digits in (so «ج.م» is not read as a digit)
+            const dw = best && (best.words || []).filter(w => /\d/.test(C.latinDigits(w.text))).sort((p, q) => (/\d[.,]\d/.test(q.text) ? 1 : 0) - (/\d[.,]\d/.test(p.text) ? 1 : 0))[0];
+            const box = dw ? dw.b : a;
+            const pad = Math.round((a.y1 - a.y0) * 0.25);
+            const L = Math.max(0, box.x0 - pad), T = Math.max(0, Math.min(box.y0, a.y0) - pad);
+            const r = await S.ocrNum.recognize(canvas, { rectangle: { left: L, top: T, width: Math.min(canvas.width, box.x1 + pad) - L, height: Math.min(canvas.height, Math.max(box.y1, a.y1) + pad) - T } });
+            line.num = (r.data.text || '').trim(); line.numWord = !!dw;
+          } catch (e) { console.warn(e); }
+        }
+        fileLines.push(line);
       }
-      lines.push({ sep: true, ar: '', en: '' });
+      await rescueNames(fileLines, canvas, ink);
+      fileLines.scale = scale;
+      return fileLines;
     }
-    return { lines, thumbs };
+  }
+  /* A menu card is name (black) → description (gray) → price. When the reader skipped a name line, there is an empty
+     gap above the description: read that strip again on its own and put the line back where it belongs. */
+  async function rescueNames(fl, canvas, ink) {
+    const words = fl.filter(l => C.menuLinePrice(l) == null && (l.ar.match(/[\u0621-\u064A]/g) || []).length >= 3);
+    const split = C.inkSplit(words.map(l => l.ink));
+    if (!split || fl.filter(l => C.menuLinePrice(l) != null).length < 3) return;
+    const gray = l => C.menuLinePrice(l) == null && l.ink >= split.cut;
+    const hs = fl.filter(l => !gray(l) && C.menuLinePrice(l) == null).map(l => l.h).sort((a, b) => a - b);
+    const hMid = hs.length ? hs[hs.length >> 1] : 0;
+    if (!hMid) return;
+    const byY = fl.slice().sort((a, b) => a.y0 - b.y0);
+    for (let i = 1; i < byY.length; i++) {
+      const g = byY[i], p = byY[i - 1];
+      if (!gray(g) || gray(p)) continue;                 // only the first line of a description
+      const gap = g.y0 - p.y1;
+      if (gap < hMid * 0.8) continue;                    // the name sits right above: nothing missing
+      const T = Math.max(0, p.y1 + 2), B = Math.min(canvas.height, g.y0 - 1);
+      const L = Math.max(0, Math.min(g.x0, p.x0) - 4), R = Math.min(canvas.width, Math.max(g.x1, p.x1) + 4);
+      if (B - T < hMid * 0.6 || R - L < 20) continue;
+      try {
+        const r = await S.ocrAr.recognize(canvas, { rectangle: { left: L, top: T, width: R - L, height: B - T } }, { blocks: true });
+        for (const a of lineList(r.data)) {
+          const text = (a.text || '').trim();
+          if ((text.match(/[\u0621-\u064A]/g) || []).length < 3) continue;
+          const y0 = a.y0 + (a.y0 < T ? T : 0), y1 = a.y1 + (a.y1 < T ? T : 0);   // boxes may come back relative to the strip
+          // it sits where a name belongs (right above a description), so it counts as black even if the strip reads lighter
+          const nl = { ar: text, en: '', ink: Math.min(Math.round(ink(a.x0, y0, a.x1, y1)), Math.floor(split.cut) - 1), h: y1 - y0, x0: L, x1: R, y0, y1, rescued: true };
+          fl.splice(fl.indexOf(g), 0, nl);
+        }
+      } catch (e) { console.warn(e); }
+    }
+  }
+  // every item and section name already in the app: words to repair misread letters against (ق/ف, ت/ن …)
+  function knownNames() {
+    const out = [];
+    for (const r of [S.draft].concat(S.restaurants || [])) for (const it of (r && r.items) || []) { out.push(it.name); if (it.category) out.push(it.category); }
+    return out;
   }
   /* one readable line for the menu parser: the name as read, the price as the English model read it */
   function lineText(l) { const s = lineText0(l); return l.ink != null && l.ink < 60 && s && !/\d[.,]\d{2}/.test(C.latinDigits(s)) ? C.BOLD + s : s; }
@@ -4823,7 +4913,8 @@
           + (older ? ' ' + t('rcOlderN', { n: older }) : '')
           + (dup ? ' ' + t('receiptDup', { n: dup }) : '') + (unsure ? ' ' + t('receiptUnsure', { n: unsure }) : '') + (other.length ? ' ' + t('receiptOtherSkipped', { s: Array.from(new Set(other)).join(comma()) }) : '');
       } else {
-        const res = C.parseMenu(lines.map(lineText).join('\n'), { ocr: true });
+        // black names / gray descriptions / prices: read by how dark each line is; plain text reading when the picture has no such difference
+        const res = C.parseMenuLines(lines, { vocab: knownNames() }) || C.parseMenu(lines.map(lineText).join('\n'), { ocr: true });
         const added = await addMenuItems(res.items, { files, reimport: opts.reimport, status });
         S.ocr.busy = false; S.ocr.error = !added;
         S.ocr.msg = added ? t('shotsDone', { n: added, m: files.length }) + (res.skipped.length ? ' ' + t('skippedLines', { s: res.skipped.slice(0, 6).join(' / ') }) : '') : t('shotsNone') + ' ' + t('tryPaste');
@@ -4883,7 +4974,7 @@
           else for (const [n, u] of r.urls.slice(0, 6).entries()) { status(t('linkPics', { n: n + 1, m: Math.min(6, r.urls.length) })); const im = await menuFetch(u, true); if (im.kind === 'image') files.push(await dataUrlFile(im.dataUrl, 'menu-' + (n + 1) + '.jpg')); }
           if (files.length) {
             const { lines } = await ocrRead(files, status);
-            const res = C.parseMenu(lines.filter(l => !l.sep).map(lineText).join('\n'), { ocr: true });
+            const res = C.parseMenuLines(lines, { vocab: knownNames() }) || C.parseMenu(lines.filter(l => !l.sep).map(lineText).join('\n'), { ocr: true });
             if (res.items.length >= 3) { items = res.items; S.ocr.linkFiles = files; }
           }
         } catch (e) { console.warn(e); }

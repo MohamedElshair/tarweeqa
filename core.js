@@ -142,6 +142,122 @@
     return out;
   }
 
+  /* ---------------- menu screenshots, read line by line with how dark each line is ----------------
+     Talabat (and most delivery apps) print a card as: [section title] / NAME (black, bold) / description (gray) / price.
+     Input: lines from the screenshot reader, each { ar, en, ink (0 black … 255 white), h (line height) }.
+     The darkness decides what a line is, not its wording: a gray line is never taken as a name.
+     Returns null when the picture has no clear black/gray difference (then the text parser is used). */
+  function inkSplit(values) {
+    const v = values.filter(x => x != null).sort((a, b) => a - b);
+    if (v.length < 4) return null;
+    let best = null;
+    for (let i = 1; i < v.length; i++) {
+      const lo = v.slice(0, i), hi = v.slice(i);
+      const mLo = lo.reduce((a, b) => a + b, 0) / lo.length, mHi = hi.reduce((a, b) => a + b, 0) / hi.length;
+      const score = lo.length * hi.length * (mHi - mLo) * (mHi - mLo);   // Otsu: widest, best-balanced gap
+      if (!best || score > best.score) best = { score, cut: (v[i - 1] + v[i]) / 2, mLo, mHi };
+    }
+    return best && best.mHi - best.mLo >= 35 ? best : null;
+  }
+  function menuLinePrice(l) {
+    const en = latinDigits(l.en || ''), ar = latinDigits(l.ar || '');
+    const letters = (ar.replace(/ج\.?\s?م\.?|جم|جنيه|egp/gi, '').match(/[ء-ي]/g) || []).length;
+    const pick = t => (latinDigits(t || '').match(/\d{1,5}[.,]\d{2}(?!\d)/g) || []).pop();
+    const fromNum = pick(l.num), other = pick(en) || pick(ar);
+    // the digits-only reading wins, unless it only added a stray digit in front of what the other reading saw (227.00 vs 27.00)
+    let m = fromNum || other;
+    if (fromNum && other && fromNum !== other && fromNum.replace(',', '.').endsWith(other.replace(',', '.')) && !l.numWord) m = other;
+    // menu prices end in .00 / .25 / .50 / .75: «13.06» or «27.04» is a misread «.00»
+    if (m) { const v = num(m.replace(',', '.')); const q = Math.round(v * 4) / 4; if (Math.abs(v - q) > 0.001) m = String(Math.round(v)); }
+    const cur = /ج\.?\s?م|جم|جنيه|egp|\bp\.?[a-z2]\b/i.test(ar + ' ' + en);
+    // words around the number: a description, not a price — unless the line carries the currency and a clean «27.00» was read
+    if (letters > 4 && !(letters <= 12 && /ج\.?\s?م/.test(ar) && /\d{1,5}[.,]\d{2}/.test(latinDigits(l.num || '') + ' ' + en))) return null;
+    if (m) return num(m.replace(',', '.'));
+    if (cur) return 0;                            // a price line whose digits could not be read
+    return null;
+  }
+  function menuName(s) {
+    let w = String(s || '').replace(/[⁣‎‏]/g, '').replace(/[<>«»*|_=~^\[\]{}()"'`؛;:!?؟،,…]+/g, ' ').replace(/\d+(?:[.,]\d+)?/g, ' ')
+      .replace(/\.+/g, ' ').split(/\s+/).filter(Boolean);
+    while (w.length > 1 && letterCount(w[w.length - 1]) <= 1) w.pop();
+    while (w.length > 1 && letterCount(w[0]) <= 1) w.shift();
+    const name = w.join(' ').trim();
+    return letterCount(name) >= 3 && w.some(x => letterCount(x) >= 3) ? name : '';
+  }
+  /* Arabic letters that differ only by their dots are the reader's usual mistake (فول → قول / فقول, قرص → فرص).
+     A word is replaced by a known word with the same dotless shape (or one letter more/less). */
+  const MENU_WORDS = ('فول طعمية فلافل قرص أقراص ساندويتش ساندويتشات ساندوتش ساندوتشات سندوتش طبق أطباق بيض مسلوق مقلي أومليت عيون شكشوكة بسطرمة سجق ' +
+    'جبنة جبن رومي قريش بيضاء شيدر موتزاريلا كيري نستو بطاطس محمرة شيبسي باذنجان مخلل مخللات سلطة طحينة بابا غنوج حمص ' +
+    'زيت زيتون حار بالزيت بالخلطة خلطة إسكندراني اسكندراني بالحمص بالصلصة صلصة بالبيض بالسجق بالبسطرمة بالسمسم سمسم بالجبنة ' +
+    'بالطحينة بالزبدة زبدة بالسمن سمن بلدي عيش شامي فينو كايزر صمون مشروبات شاي قهوة عصير برتقال ليمون مانجو مياه كولا ' +
+    'كبدة سوسيس هوت دوج برجر فراخ شاورما كفتة ميكس عادي كبير صغير وسط دبل سوبر الفول الفلافل الطعمية الساندويتشات الأطباق ' +
+    'المشروبات الإضافات إضافات الطلبات ركن عرض عروض وجبة وجبات فطار إفطار مربى عسل حلاوة طحينية قشطة').split(' ');
+  const skel = w => String(w || '').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[فق]/g, 'ٯ').replace(/[بتثنيئ]/g, 'ٮ').replace(/[جحخ]/g, 'ح').replace(/[دذ]/g, 'د').replace(/[رز]/g, 'ر')
+    .replace(/[سش]/g, 'س').replace(/[صض]/g, 'ص').replace(/[طظ]/g, 'ط').replace(/[عغ]/g, 'ع');
+  function oneOff(a, b) {   // equal, or one letter inserted/removed
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) !== 1) return false;
+    const [s1, s2] = a.length < b.length ? [a, b] : [b, a];
+    for (let i = 0; i < s2.length; i++) if (s2.slice(0, i) + s2.slice(i + 1) === s1) return true;
+    return false;
+  }
+  function repairer(vocab) {
+    const known = new Map();   // dotless shape → word
+    const add = w => { w = String(w || '').trim(); if (letterCount(w) >= 3 && /^[\u0621-\u064A]+$/.test(w)) { const k = skel(w); if (!known.has(k)) known.set(k, w); } };
+    for (const n of vocab || []) for (const w of fixSpelling(String(n)).split(/\s+/)) add(w);
+    for (const w of MENU_WORDS) add(w);
+    const words = new Set(known.values());
+    const fixWord = w => {
+      if (words.has(w) || letterCount(w) < 3 || !/^[\u0621-\u064A]+$/.test(w)) return w;
+      const k = skel(w);
+      if (known.has(k)) return known.get(k);
+      for (let i = 1; i < k.length; i++) if (k[i] === k[i - 1] && known.has(k.slice(0, i) + k.slice(i + 1))) return known.get(k.slice(0, i) + k.slice(i + 1));   // a doubled letter (فقول)
+      if (k.length >= 5) for (const [kk, ww] of known) if (kk.length >= 5 && oneOff(k, kk) && kk[0] === k[0]) return ww;
+      return w;
+    };
+    return name => {
+      if (!name) return name;
+      const w = name.split(' '), out = [];
+      for (let i = 0; i < w.length; i++) {   // a word broken in two (اسكند راني)
+        if (i + 1 < w.length) { const j = fixWord(w[i] + w[i + 1]); if (words.has(j) && !words.has(fixWord(w[i]))) { out.push(j); i++; continue; } }
+        out.push(fixWord(w[i]));
+      }
+      return out.join(' ');
+    };
+  }
+  function parseMenuLines(lines, opts) {
+    opts = opts || {};
+    const fixWords = repairer(opts.vocab);
+    lines = (lines || []).filter(l => l && !l.sep && ((l.ar || '').trim() || (l.en || '').trim()));
+    const typed = lines.map(l => ({ l, price: menuLinePrice(l), text: (l.ar || '').replace(/\s+/g, ' ').trim() }));
+    const words = typed.filter(x => x.price == null && (x.text.match(/[ء-ي]/g) || []).length >= 3);
+    const split = inkSplit(words.map(x => x.l.ink));
+    if (!split || !typed.some(x => x.price)) return null;
+    const items = [], skipped = [];
+    let category = '', name = '', desc = false;
+    for (const x of typed) {
+      if (OCR_NOISE.test(x.text)) { name = ''; desc = false; continue; }
+      if (x.price != null) {                                   // a price closes the card above it
+        if (name && x.price > 0) items.push({ name, price: round2(x.price), category });
+        else if (name) skipped.push(name);
+        name = ''; desc = false;
+        continue;
+      }
+      const bold = x.l.ink != null && x.l.ink < split.cut;
+      if (!bold) { if (name) desc = true; continue; }        // gray: description of the name above
+      const nm = fixWords(menuName(x.text));
+      if (!nm) continue;
+      if (name && !desc) category = name;                      // two black lines in a row: the first was the section title
+      else if (name) skipped.push(name);                       // the card above lost its price
+      name = nm; desc = false;
+    }
+    if (name) skipped.push(name);
+    const seen = new Set();
+    const unique = items.filter(it => { it.name = fixSpelling(it.name); it.category = it.category ? fixSpelling(it.category) : ''; const k = it.name + '|' + it.price; if (seen.has(k)) return false; seen.add(k); return true; });
+    return { items: unique, skipped };
+  }
+
   function parseMenu(text, opts) {
     opts = opts || {};
     const items = [];
@@ -1127,7 +1243,7 @@
   }
 
   const api = { SOURCE_KINDS, sourcesOf, defaultSourceOf, sourceOrder, sourceById, pricesOf, itemPriceIn, viewItems, storeItems, menuFor, switchSource, priceSeries, priceCompareAll,
-    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
+    fixSpelling, spellData, SPELL, normPhone, isEgMobile, localMobile, groupsFor, optText, optDelta, itemNote, pickOptions, optKey, distanceKm, reach, withShared, parseReceipt, parseMenuLines, inkSplit, menuLinePrice, inferQty, sameItem, similarity, normName, latinDigits, num, round2, fmtMoney, waPhone, isValidPhone, parseMenu, memberSubtotal, eaters, estimateFor, BOLD, autoCategory, computeBill, balances, statement, payLog, addPayment, confirmPayment, rejectPayment, confirmedOf, prevFor, prevDetail, carriedKeys, aggregate, tallyVotes, DEFAULT_SPLIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TarweeqaCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
