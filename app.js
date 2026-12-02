@@ -3135,6 +3135,18 @@
       </div>
       ${S.confirmKey === 'srcDel' + x.id ? `<p class="muted small-text">${esc(t('srcDeleteHint'))}</p>` : ''}`;
   }
+  // the order of the sections: the order people see them in when they order. Moving a section moves its items as one block.
+  function catSortPanel(cats) {
+    const named = cats.filter(g => g.name), other = cats.find(g => !g.name);
+    return `<section class="panel cat-sort" aria-label="${esc(t('catSort'))}">
+      <p class="label">↕️ ${esc(t('catSort'))}</p>
+      <p class="muted small-text">${esc(t('catSortHint'))}</p>
+      <ol class="cat-sort-list">${named.map((g, i) => `<li><span class="cs-n tnum">${i + 1}</span><span class="cs-name">${catEmoji(g.name)} ${esc(g.name)} <small class="muted">(${g.items.length})</small></span>
+        <span class="cs-btns"><button class="ghost small" data-act="catMove" data-i="${i}" data-d="-1"${i === 0 ? ' disabled' : ''} aria-label="${esc(t('catUp'))}">▲</button><button class="ghost small" data-act="catMove" data-i="${i}" data-d="1"${i === named.length - 1 ? ' disabled' : ''} aria-label="${esc(t('catDown'))}">▼</button><button class="ghost small" data-act="catMove" data-i="${i}" data-d="top"${i === 0 ? ' disabled' : ''} aria-label="${esc(t('catTop'))}">⤒</button></span></li>`).join('')}</ol>
+      ${other ? `<p class="muted small-text">${esc(t('catSortOther', { c: t('otherCat') }))}</p>` : ''}
+      <button class="primary small" data-act="catSortToggle">${esc(t('catSortDone'))}</button>
+    </section>`;
+  }
   function viewRestaurantEdit() {
     const d = S.draft;
     if (!d) return viewRestaurants();
@@ -3221,7 +3233,8 @@
         <div class="section-head"><h2>${esc(d.sources && d.sources.length > 1 ? t('srcMenuOf', { s: srcName(curSrc(d)) }) : t('menu'))} <small class="muted">${esc(t('itemsCount', { n: d.items.filter(i => C.num(i.price) > 0).length }))}</small></h2>
           ${d.items.length && S.history[d.name] ? movesSummary(d) : ''}
           ${d.items.length ? `<button class="ghost small" data-act="clearMenu">${esc(S.confirmKey === 'clearMenu' ? t('confirmAgain') : t('clearMenu'))}</button>` : ''}</div>
-        ${d.items.length ? `<div class="sort-bar"><div class="btn-row tight"><button class="secondary small" data-act="autoSortMenu">🗂 ${esc(S.confirmKey === 'autoSort' ? t('confirmAgain') : t('autoSort'))}</button><button class="${S.pickMode ? 'primary' : 'secondary'} small" data-act="pickStart">☑️ ${esc(t('pickSome'))}</button></div><small class="muted">${esc(t('autoSortHint'))}</small></div>` : ''}
+        ${d.items.length ? `<div class="sort-bar"><div class="btn-row tight"><button class="secondary small" data-act="autoSortMenu">🗂 ${esc(S.confirmKey === 'autoSort' ? t('confirmAgain') : t('autoSort'))}</button><button class="${S.pickMode ? 'primary' : 'secondary'} small" data-act="pickStart">☑️ ${esc(t('pickSome'))}</button>${cats.filter(g => g.name).length > 1 ? `<button class="${S.catSort ? 'primary' : 'secondary'} small" data-act="catSortToggle">↕️ ${esc(t('catSort'))}</button>` : ''}</div><small class="muted">${esc(t('autoSortHint'))}</small></div>` : ''}
+        ${S.catSort ? catSortPanel(cats) : ''}
         ${d.items.length ? `<input type="search" id="ed-search" class="search" data-input="edSearch" placeholder="${esc(t('edSearchPh'))}" value="${esc(S.edQuery || '')}" autocomplete="off">
         <p class="ed-res small-text" id="ed-res" hidden></p>` : ''}
         ${catTabs(cats, 'ec')}
@@ -3954,6 +3967,19 @@
       // keep sections together: section order as the list goes, items in their old order inside it
       const groups = groupByCategory(S.draft.items); S.draft.items = groups.flatMap(g => g.items);
       render(true); toast(t('autoSorted', { n }));
+    },
+    catSortToggle: () => { syncDraft(); S.catSort = !S.catSort; render(true); },
+    catMove: el => {
+      syncDraft();
+      const groups = groupByCategory(S.draft.items), named = groups.filter(g => g.name), other = groups.filter(g => !g.name);
+      const i = +el.dataset.i, d = el.dataset.d;
+      const j = d === 'top' ? 0 : i + (+d);
+      if (j < 0 || j >= named.length || i === j) return;
+      const [g] = named.splice(i, 1); named.splice(j, 0, g);
+      S.draft.items = named.concat(other).flatMap(x => x.items);
+      render(true); saveBarState();
+      const btn = document.querySelector(`.cat-sort-list li:nth-child(${j + 1}) [data-d="${d === 'top' ? '1' : d}"]`) || document.querySelector(`.cat-sort-list li:nth-child(${j + 1}) button:not([disabled])`);
+      if (btn) btn.focus();
     },
     renameCat: el => {
       syncDraft();
