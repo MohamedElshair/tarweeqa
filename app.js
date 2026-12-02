@@ -5654,6 +5654,7 @@
     const shouldCollect = C.round2(paidTalabat - (host ? host.total : 0));
     return `<div class="collect">
       <p class="label">💰 ${esc(t('collectTitle'))}</p>
+      ${(() => { const un = unpaidRows(c); return un.length ? `<button class="primary block remind-btn" data-act="remindUnpaid">🔔 ${esc(t('remindUnpaid', { n: un.length }))}</button><p class="muted small-text">${esc(t('remindUnpaidHint', { s: un.map(r => r.name).join(comma()) }))}</p>` : ''; })()}
       <ul class="cs-list">${list}</ul>
       <div class="cs-sum tnum">
         <div><span>${esc(t('csDue'))}</span><b>${esc(money(due))}</b></div>
