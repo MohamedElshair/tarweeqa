@@ -1195,7 +1195,7 @@
   // an order that has been billed (invoices out, a receipt saved, or money paid) is a record now: view only, no reopening
   const billed = c => !!c && (stageOf(c) === 'settled' || (stageOf(c) === 'ordered' && (srcLocked(c) || Object.keys(c.invoices || {}).length > 0)));
   // charges can still follow the restaurant: nobody got an invoice or paid yet (a saved receipt alone doesn't stop it)
-  const feesOpen = c => !!c && stageOf(c) !== 'settled' && !Object.keys(c.invoices || {}).length && !Object.values(c.payments || {}).some(p => p && (p.status === 'confirmed' || p.status === 'reported'));
+  const feesOpen = c => !!c && stageOf(c) !== 'settled' && !Object.keys(c.invoices || {}).length;
   // the host may still fix items (a wrong item from the restaurant) until a receipt is saved or invoices go out — even if someone already paid
   // (their payment stays; any difference lands in their wallet or on their next bill)
   const hostCanFix = c => !!c && stageOf(c) !== 'settled' && !c.receiptAt && !Object.keys(c.invoices || {}).length;
@@ -1536,7 +1536,7 @@
   // the safety net: what Talabat actually took vs what the bill adds up to
   function feesSummary(c, bill, placed) {
     const list = (c.charges || []).filter(ch => C.num(ch.amount));
-    const actual = C.num(c.receiptTotal), diff = actual > 0 ? C.round2(actual - bill.grand) : 0, ok = actual > 0 && Math.abs(diff) < 0.05;
+    const actual = C.num(c.receiptTotal), diff = actual > 0 ? C.round2(actual - (bill.grand - restExtra(c))) : 0, ok = actual > 0 && Math.abs(diff) < 0.05;
     const rest = c.restaurantId && S.restaurants.find(r => r.id === c.restaurantId);
     return `<section class="fees-sum">
       <p class="fs-line"><span class="label">🧾 ${esc(t('feesFromRest'))}</span>
@@ -1547,9 +1547,11 @@
       ${rest && isAdmin() ? `<button class="ghost small fs-rest" data-act="editRestaurant" data-id="${esc(rest.id)}">${esc(t('feesRestLink', { r: rest.name }))} ›</button>` : ''}
     </section>`;
   }
+  // charges the people pay on top of the receipt (the restaurant's usual ones the host got free)
+  const restExtra = c => C.round2((c.charges || []).filter(ch => ch.fromRest).reduce((a, ch) => a + (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), 0));
   function paidCheck(c, bill) {
     const actual = C.num(c.receiptTotal);
-    const diff = actual > 0 ? C.round2(actual - bill.grand) : 0;
+    const diff = actual > 0 ? C.round2(actual - (bill.grand - restExtra(c))) : 0;
     const ok = actual > 0 && Math.abs(diff) < 0.05;
     return `<section class="panel paid-check ${actual > 0 ? (ok ? 'ok' : 'warn') : ''}">
       <label class="field inline-field"><span>${esc(t('paidActualLbl'))}</span><input id="paid-actual" class="tnum" inputmode="decimal" data-change="paidActual" value="${actual > 0 ? esc(C.fmtMoney(actual)) : ''}" placeholder="0"></label>
@@ -5033,7 +5035,7 @@
       if (C.normName(rc.items[j].name) !== C.normName(x.name)) x.receiptName = rc.items[j].name;
       pairs.push([x.name, rc.items[j]]);
     }
-    const kinds = new Set(rc.fees.filter((f, i) => R.fees[i]).map(f => f.kind));
+    const kinds = new Set(rc.fees.filter((f, i) => R.fees[i] && f.amount > 0).map(f => f.kind));
     const kept = (c.charges || []).filter(ch => !ch.adjust && (!kinds.has(ch.kind) || ch.kind === 'tip' || ch.kind === 'shortage'));
     const fromReceipt = rc.fees.filter((f, i) => R.fees[i] && f.amount > 0).map(f => ({ id: rid(6), kind: f.kind, label: f.label || t('kind_' + f.kind), amount: f.amount, split: C.DEFAULT_SPLIT[f.kind] || 'equal' }));
     // the money must add up to what was actually paid: any gap left after matching is shared by food share
@@ -5043,7 +5045,10 @@
     if (Math.abs(gap) >= 0.05) fromReceipt.push({ id: rid(6), kind: gap < 0 ? 'discount' : 'other', label: t('receiptAdjust'), amount: Math.abs(gap), split: 'share', adjust: true });
     // what the order looked like before the receipt, so the receipt can be undone or redone
     const backup = c.receiptBackup || { members: c.members || {}, shared: c.shared || [], charges: c.charges || [], stage: c.stage, closesAt: c.closesAt };
-    await patch(c, { receiptBackup: backup, stage: c.stage === 'settled' ? 'settled' : 'ordered', closesAt: Math.min(c.closesAt, Date.now()), members, shared, charges: [...fromReceipt, ...kept], receiptAt: Date.now(), receiptNo: rc.orderNo || '', receiptDate: rc.date || '', receiptTotal: rc.total != null ? rc.total : null });
+    // people pay the restaurant's usual charges even when the host's account made one free (e.g. Talabat Pro delivery)
+    const charges = [...fromReceipt, ...kept].map(ch => kinds.has(ch.kind) || ch.adjust ? ch : Object.assign({}, ch, { fromRest: true }));
+    for (const e of chargesFromEstimate(c)) if (!charges.some(x => x.kind === e.kind)) charges.push(Object.assign(e, { fromRest: true }));
+    await patch(c, { receiptBackup: backup, stage: c.stage === 'settled' ? 'settled' : 'ordered', closesAt: Math.min(c.closesAt, Date.now()), members, shared, charges, receiptAt: Date.now(), receiptNo: rc.orderNo || '', receiptDate: rc.date || '', receiptTotal: rc.total != null ? rc.total : null });
     // teach the restaurant: real prices, new items, usual charges
     const r = S.restaurants.find(x => x.id === c.restaurantId);
     const wrongRest = r && rc.restaurant && C.similarity(rc.restaurant, r.name) < 0.34;
@@ -5658,13 +5663,14 @@
       ${(() => {
         // how "due from people" is made: what was paid − my share = this order's bills; + rounding up; ± money from earlier orders
         const thisOrder = C.round2(others.reduce((a, r) => a + C.num(r.total), 0));
-        const old = C.round2(due - thisOrder), round = C.round2(thisOrder - shouldCollect);
+        const extra = restExtra(c), old = C.round2(due - thisOrder), round = C.round2(thisOrder - shouldCollect - extra);
         const sg = v => (v > 0 ? '+ ' : '− ') + money(Math.abs(v));
         const line = (lbl, v, cls) => `<li class="${cls || ''}"><span>${esc(lbl)}</span><b class="tnum">${v}</b></li>`;
         return `<details class="cs-why"><summary>${esc(t('csWhy'))}</summary><ul>
           ${line(t('csW1'), esc(money(paidTalabat)))}
           ${line(t('csW2'), esc('− ' + money(host ? host.total : 0)))}
           ${line(t('csW3'), esc(money(shouldCollect)), 'sub')}
+          ${Math.abs(extra) > 0.009 ? line(t('csWrest', { k: (c.charges || []).filter(ch => ch.fromRest).map(ch => ch.label).join('، ') }), esc(sg(extra))) : ''}
           ${Math.abs(round) > 0.009 ? line(t('csW4'), esc(sg(round))) : ''}
           ${Math.abs(old) > 0.009 ? line(old > 0 ? t('csW5') : t('csW5b'), esc(sg(old))) : ''}
           ${line(t('csDue'), esc(money(due)), 'total')}
