@@ -1499,3 +1499,17 @@ a.link { color: var(--accent); text-decoration: none; }
 .st-print .st-head { cursor: default; }
 .st-print-foot { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
 .steps.host.view-only button { cursor: default; pointer-events: none; }
+/* food on the way: counts down to the usual delivery time, then counts how late it is */
+.eta-box { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "lbl time" "sub time"; align-items: center; gap: 2px 12px; background: var(--surface); border: 1.5px solid var(--ok); border-radius: var(--r); padding: 12px 16px; }
+.eta-box span { grid-area: lbl; font-weight: 700; color: var(--ok); }
+.eta-box small { grid-area: sub; }
+.eta-box b { grid-area: time; font-size: 2.2rem; font-family: var(--f-display); direction: ltr; color: var(--ok); }
+.eta-box.late { border-color: var(--accent); background: var(--accent-soft); }
+.eta-box.late span, .eta-box.late b { color: var(--accent); }
+.page > .eta-box { margin: 0; }
+.steps.host { grid-template-columns: repeat(6, 1fr); }
+.steps.host button { font-size: .68rem; }
+.steps.host i { width: 26px; height: 26px; font-size: .8rem; }
+/* today card: the order has six stages now */
+.fc-steps { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.fc-steps li { font-size: .66rem; }

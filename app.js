@@ -713,13 +713,15 @@
     let step, names, btn, tab = '', status = '';
     if (host) {
       step = hostLife(c, st, waiting); names = hostStepNames();
-      btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHostDist', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
+      btn = t(['tdHost0', 'tdHost1', 'tdHostWay', 'tdHostDist', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
       if (st === 'ordering') status = t('fcDoneOf', { d: keys.length - waiting.length, n: keys.length });
       else if (st === 'closed') { const pk = stillPicking(c); status = pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
-      else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
+      else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = !arrived(c) ? (etaOf(c) > Date.now() ? t('fcOnWay', { t: fmtTime(etaOf(c)) }) : t('fcLate', { m: Math.ceil((Date.now() - etaOf(c)) / 60000) }))
+        : !allHanded(c) ? t('fcHandOut', { d: eaters(c).filter(k => (c.handed || {})[k]).length, n: eaters(c).length })
+        : c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
     } else {
-      step = memberStep(c, st); names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
-      btn = t(step < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(step, 3));
+      const ms = memberStep(c, st); names = hostStepNames(); step = ms < 0 ? -1 : hostLife(c, st, waiting);
+      btn = t(ms < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(ms, 3));
     }
     const ready = host && st === 'closed' && !stillPicking(c).length;
     return `<article class="focus-card${host && step === 0 ? ' live' : ''}">
@@ -772,9 +774,10 @@
       if (isHost(c)) {
         const keys = Object.keys(people(c)), waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
         step = hostLife(c, st, waiting); names = hostStepNames();
-        btn = t(['tdHost0', 'tdHost1', 'tdHost2', 'tdHostDist', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
+        btn = t(['tdHost0', 'tdHost1', 'tdHostWay', 'tdHostDist', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
       } else {
-        step = memberStep(c, st); names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
+        const ms = memberStep(c, st), w2 = Object.keys(people(c)).filter(k => ['none', 'picking'].includes(personStatus(c, k)));
+        step = ms < 0 ? -1 : hostLife(c, st, w2); names = hostStepNames();
         btn = t(step < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(step, 3)); tab = '';
       }
       total = names.length;
@@ -1039,7 +1042,7 @@
       ${banner}
       ${(st === 'ordered' || st === 'settled') && !c.solo ? (c.arrivedAt
         ? `<p class="banner ok"><span>${esc(t('foodArrivedAt', { t: fmtTime(c.arrivedAt) }))}</span></p>`
-        : host ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : '') : ''}
+        : '') : ''}
       ${c.solo ? `<p class="banner soft"><span>${esc(t('soloOrderedNote'))}</span></p>` : ''}
       ${''/* the restaurant of a group order is fixed once it opens: nobody changes it (a wrong pick: close it and open a new one) */}
       ${st !== 'voting' && !host ? sourceBar(c, st, host) : ''}`;
@@ -1078,14 +1081,22 @@
   }
   function memberFlow(c, st, alerts) {
     const step = memberStep(c, st);
-    const names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
+    const waiting = Object.keys(people(c)).filter(k => ['none', 'picking'].includes(personStatus(c, k)));
+    const life = hostLife(c, st, waiting);
     // members see the same stage bar as the host (where the whole order is), just not tappable
     const strip = c.solo ? '' : orderStageBar(c, st);
-    const next = `<p class="next-line">${esc(step < 0 ? t('mNextOut') : t('mNext' + step))}</p>`;
+    const host = c.ownerId === me() ? t('you') : (c.ownerName || '');
+    const say = step < 0 ? t('mNextOut')
+      : life <= 1 ? t('mNext' + Math.min(step, 1))
+      : life === 2 ? t('mNx2')
+      : life === 3 ? ((c.handed || {})[me()] ? t('mNx3got') : t('mNx3', { host }))
+      : life === 4 ? t('mNx4')
+      : step >= 4 ? t('mNext4') : t('mNext3');
+    const next = `<p class="next-line">${esc(say)}</p>`;
     const more = moreBox(c, st, false);
-    if (step <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${needEmail() && step === 0 ? emailGate() : tabMine(c, st, false)}</div>`;
-    // after the order is placed: the bill first, my items folded under it
-    return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${tabBill(c, st, false)}
+    if (life <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${needEmail() && step === 0 ? emailGate() : tabMine(c, st, false)}</div>`;
+    // after the order is placed: the delivery clock while it's on the way, then the bill, my items folded under it
+    return `${strip}${next}${life === 2 && !c.solo ? etaBox(c) : ''}${alerts || ''}${more}<div class="tab-body">${tabBill(c, st, false)}
       <details class="mine-fold"><summary>🧾 ${esc(t('myItemsTitle'))}</summary>${tabMine(c, st, false)}</details></div>`;
   }
 
@@ -1103,22 +1114,31 @@
 
   /* the host: one bar of stages instead of six tabs — collect → order → receipt → collect the money */
   function hostLife(c, st, waiting) {
-    if (st === 'settled') return 5;
-    if (st === 'ordered') return !c.receiptAt ? 2 : allHanded(c) ? 4 : 3;
+    if (st === 'settled') return 6;
+    if (st === 'ordered') return !arrived(c) ? 2 : !allHanded(c) ? 3 : !c.receiptAt ? 4 : 5;
     if (st === 'closed' || (st === 'ordering' && !waiting.length)) return 1;
     return 0;
   }
-  const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['dist'], ['sheet', 'bill', 'collect']];
+  const HOST_STEPS = [['people', 'mine'], ['order'], ['way'], ['dist'], ['receipt'], ['sheet', 'bill', 'collect']];
   function orderStageBar(c, st) {
     const keys = Object.keys(people(c)), waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
     const life = hostLife(c, st, waiting);
     return `<nav class="steps host view-only" aria-label="${esc(t('stagesLbl'))}">${hostStepNames().map((n, i) => `<button type="button" tabindex="-1" aria-current="${i === life ? 'step' : 'false'}" class="${i < life ? 'done' : i === life ? 'now sel' : ''}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}</span></button>`).join('')}</nav>`;
   }
   const LAST_STEP = HOST_STEPS.length - 1;
-  const hostStepNames = () => [t('hStep1'), t('hStep2'), t('hStep3'), t('hStepDist'), t('hStep4')];
+  const hostStepNames = () => [t('hStep1'), t('hStep2'), t('hStepWay'), t('hStepDist'), t('hStep3'), t('hStep4')];
+  const CUTOFF = 1796162400000;   // orders before 2 Dec 2026 had no on-the-way / hand-out stages
+  const arrived = c => !!c.arrivedAt || C.num(c.createdAt) < CUTOFF;
+  // when the food should be here: the restaurant's usual delivery time (default 45 minutes) from the moment it was ordered
+  const etaMinOf = c => C.num(c.etaMin) || C.num((S.restaurants.find(r => r.id === c.restaurantId) || {}).etaMin) || 45;
+  const etaOf = c => C.num(c.orderedAt || c.closesAt) + etaMinOf(c) * 60000;
+  function etaBox(c) {
+    const left = etaOf(c) - Date.now();
+    return `<div class="eta-box${left < 0 ? ' late' : ''}"><span data-eta-lbl>${esc(left < 0 ? t('etaLate') : t('etaLeft'))}</span><b class="tnum" data-eta="${etaOf(c)}">${esc(clockTxt(Math.abs(left)))}</b><small class="muted">${esc(t('etaAt', { t: fmtTime(etaOf(c)), m: etaMinOf(c) }))}</small></div>`;
+  }
   // food hand-out: the people who ordered something, and whether each got their food
   const eaters = c => Object.keys(people(c)).filter(k => personStatus(c, k) !== 'out' && ((c.members || {})[k] || {}).items && c.members[k].items.length);
-  const allHanded = c => { if (C.num(c.createdAt) < 1796162400000) return true;   // orders before the hand-out stage (2 Dec 2026) count as handed out
+  const allHanded = c => { if (C.num(c.createdAt) < CUTOFF) return true;   // orders before the hand-out stage (2 Dec 2026) count as handed out
     const e = eaters(c); return e.length > 0 && e.every(k => (c.handed || {})[k]); };
   function hostFlow(c, st, tab, keys, waiting, alerts) {
     const life = hostLife(c, st, waiting);
@@ -1131,7 +1151,7 @@
     const sel = Math.max(0, HOST_STEPS.findIndex(x => x.includes(tab)));
     const names = hostStepNames();
     const strip = `<nav class="steps host" role="tablist">${names.map((n, i) => `<button role="tab" aria-selected="${i === sel}" class="${i < life ? 'done' : i === life ? 'now' : ''}${i === sel ? ' sel' : ''}" data-act="hostStep" data-tab="${HOST_STEPS[i][0]}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}${i === 0 ? ` <small class="tnum">${keys.length - waiting.length}/${keys.length}</small>` : ''}</span></button>`).join('')}</nav>`;
-    const next = `<p class="next-line">${esc(t('hNext' + Math.min(life, 5)))}</p>`;
+    const next = `<p class="next-line">${esc(t('hNx' + Math.min(life, 6)))}</p>`;
     const seg = (pairs2) => `<div class="seg small step-seg">${pairs2.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>`;
     const ppl = people(c);
     let body = '';
@@ -1139,8 +1159,9 @@
       ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) : ''}
       ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
-    else if (sel === 2) body = tabBill(c, st, true);
+    else if (sel === 2) body = `${etaBox(c)}${!c.arrivedAt ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}${tabOrder(c, st, true)}`;
     else if (sel === 3) body = tabDist(c, st);
+    else if (sel === 4) body = tabBill(c, st, true);
     else body = `${seg([['sheet', esc(t('hSegSheet'))], ['bill', esc(t('hSegBill'))]])}${tabBill(c, st, true)}`;
     return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${next}${alerts || ''}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
   }
@@ -1165,7 +1186,7 @@
       <div class="dist-head"><strong class="tnum">${esc(t('distCount', { d: done, n: ks.length }))}</strong>
         <span class="dist-bar" aria-hidden="true"><i style="width:${Math.round(done / ks.length * 100)}%"></i></span></div>
       <ul class="dist-list">${order.map(row).join('')}</ul>
-      ${done === ks.length ? `<p class="banner ok"><span>${esc(t('distAll'))}</span><button class="primary small" data-act="hostStep" data-tab="sheet">${esc(t('distToMoney'))} ›</button></p>` : ''}`;
+      ${done === ks.length ? `<p class="banner ok"><span>${esc(t('distAll'))}</span><button class="primary small" data-act="hostStep" data-tab="receipt">${esc(t('distToReceipt'))} ›</button></p>` : ''}`;
   }
 
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
@@ -3102,6 +3123,7 @@
           <label class="field"><span>${esc(t('delivery'))}</span><input id="rf-del" class="tnum" inputmode="decimal" data-fee="delivery" value="${f.delivery ? esc(f.delivery) : ''}" placeholder="0"></label>
           <label class="field"><span>${esc(t('serviceAmt'))}</span><input id="rf-svc" class="tnum" inputmode="decimal" data-fee="service" value="${f.service ? esc(f.service) : ''}" placeholder="0">${!f.service && f.servicePct ? `<small>${esc(t('wasPct', { p: f.servicePct }))}</small>` : ''}</label>
           <label class="field"><span>${esc(t('taxAmt'))}</span><input id="rf-tax" class="tnum" inputmode="decimal" data-fee="tax" value="${f.tax ? esc(f.tax) : ''}" placeholder="0">${!f.tax && f.taxPct ? `<small>${esc(t('wasPct', { p: f.taxPct }))}</small>` : ''}</label>
+          <label class="field"><span>${esc(t('etaMinLbl'))}</span><input id="rf-eta" class="tnum" inputmode="numeric" data-draft="etaMin" value="${esc((S.draft && S.draft.etaMin) || '')}" placeholder="45"></label>
           <label class="field"><span>${esc(t('tipUsual'))}</span><input id="rf-tip" class="tnum" inputmode="decimal" data-fee="tip" value="${f.tip ? esc(f.tip) : ''}" placeholder="0"></label>
           ${isSiteAdmin() ? `<label class="field"><span>${esc(t('tqRestFee'))}</span><input id="rf-tq" class="tnum" inputmode="decimal" data-fee="tqFee" value="${f.tqFee ? esc(f.tqFee) : ''}" placeholder="0"></label>` : ''}
         </div>
@@ -3644,6 +3666,11 @@
   function tick() {
     document.querySelectorAll('[data-countdown]').forEach(el => {
       el.textContent = t('closesIn', { t: fmtLeft(+el.dataset.countdown - Date.now()) });
+    });
+    document.querySelectorAll('[data-eta]').forEach(el => {
+      const left = +el.dataset.eta - Date.now(), box = el.closest('.eta-box');
+      el.textContent = clockTxt(Math.abs(left));
+      if (box) { box.classList.toggle('late', left < 0); const l = box.querySelector('[data-eta-lbl]'); if (l) l.textContent = left < 0 ? t('etaLate') : t('etaLeft'); }
     });
     document.querySelectorAll('[data-bigclock]').forEach(el => {
       const left = +el.dataset.bigclock - Date.now();
@@ -4218,7 +4245,7 @@
     },
     markOrdered: async () => {
       const c = curCart();
-      const p = { stage: 'ordered', closesAt: Math.min(c.closesAt, Date.now()) };
+      const p = { stage: 'ordered', closesAt: Math.min(c.closesAt, Date.now()), orderedAt: Date.now(), etaMin: etaMinOf(c) };
       if (!(c.charges || []).length) p.charges = chargesFromEstimate(c);
       await patch(c, p);
       if (isAdmin() && c.restaurantId && S.restaurants.some(r => r.id === c.restaurantId)) guard(S.store.patchRestaurant(S.gid, c.restaurantId, { lastOrderedAt: Date.now() }));
