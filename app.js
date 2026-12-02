@@ -1392,7 +1392,8 @@
     if (!ppl[key] && !host) return `<p class="empty">${esc(t('notOrderingNote'))}</p>`;
     const m = (c.members || {})[key] || { items: [], status: null, done: false };
     const open = st === 'ordering' || inGrace(c, key);
-    const canEdit = !billed(c) && (open || (host && st === 'closed'));
+    // the host can still fix items after ordering (wrong item, swap) until the bill is final (receipt saved / paid)
+    const canEdit = !billed(c) && (open || (host && (st === 'closed' || st === 'ordered')));
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
