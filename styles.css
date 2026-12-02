@@ -1513,3 +1513,12 @@ a.link { color: var(--accent); text-decoration: none; }
 /* today card: the order has six stages now */
 .fc-steps { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
 .fc-steps li { font-size: .66rem; }
+/* collecting: the amount due, worked out line by line */
+.cs-why { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-top: 10px; }
+.cs-why > summary { cursor: pointer; padding: 10px 14px; font-weight: 700; color: var(--accent); }
+.cs-why ul { list-style: none; margin: 0; padding: 4px 14px 10px; }
+.cs-why li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+.cs-why li b { white-space: nowrap; unicode-bidi: isolate; }
+.cs-why li.sub { font-weight: 700; }
+.cs-why li.total { border-bottom: 0; border-top: 2px solid var(--fg); font-weight: 800; font-size: 1rem; }
+.cs-why p { padding: 0 14px 12px; margin: 0; }
