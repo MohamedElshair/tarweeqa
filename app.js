@@ -1982,11 +1982,30 @@
   /* site admin: every person's debt and wallet across every group (each group's bills follow that group's host) */
   async function loadLedger() {
     if (!isSiteAdmin() || !S.store.adminLedger) return;
+    if (S.ledger && S.ledger.busy) return;
     S.ledger = Object.assign({}, S.ledger, { busy: true });
     try { S.ledger = { groups: await S.store.adminLedger(), at: Date.now() }; }
-    catch (e) { console.warn(e); S.ledger = { error: true }; }
+    // a failed refresh keeps the last good numbers on screen (marked as not fresh) instead of blanking the list
+    catch (e) { console.warn(e); S.ledger = S.ledger && S.ledger.groups ? Object.assign({}, S.ledger, { busy: false, stale: true }) : { error: true }; }
     scheduleRender();
   }
+  /* "everyone" stays current by itself: the open group order's bills come live (every change shows at once),
+     and all the other group orders are fetched again every 15 seconds while the Money tab is open,
+     when the app comes back to the screen, and right after any bill or payment changes. */
+  const LEDGER_EVERY = 15000;
+  let ledgerSig = '', ledgerSoon = 0;
+  function ledgerTyping() { const a = document.activeElement; return !!(a && a.closest && a.closest('.ledger') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); }
+  function ledgerTick() {
+    if (!isSiteAdmin() || !S.route || (S.route.name !== 'money' && !(S.route.name === 'statement' && S.route.src === 'ledger'))) return;
+    if (document.visibilityState === 'hidden' || ledgerTyping()) return;
+    // any bill or payment change in the open group order → fetch everything again shortly (other groups' numbers too)
+    const sig = S.carts.map(c => c.id + ':' + (c.stage || '') + ':' + (c.updatedAt || c.ms || '') + ':' + JSON.stringify(c.payments || {}).length + ':' + JSON.stringify(c.charges || []).length).join('|');
+    if (sig !== ledgerSig) { if (ledgerSig) ledgerSoon = Date.now() + 1500; ledgerSig = sig; }
+    const L = S.ledger;
+    if (!L || L.busy) return;
+    if ((ledgerSoon && Date.now() >= ledgerSoon) || !L.at || Date.now() - L.at > LEDGER_EVERY) { ledgerSoon = 0; loadLedger(); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.ledger) { S.ledger.at = 0; ledgerTick(); } });
   /* everyone's money with me across ALL groups at once: one balance per person (a wallet left in one group
      pays a debt in another, exactly like the invoices do), plus which groups it comes from */
   function ledgerAll() {
@@ -1996,7 +2015,19 @@
     for (const g of groups) for (const [k, v] of Object.entries(g.roster || {})) if (v && !v.guest && v.phone) acct[C.normPhone(v.phone)] = k;
     for (const g of groups) for (const [k, v] of Object.entries(g.roster || {})) if (v && v.guest && v.phone) { const to = acct[C.normPhone(v.phone)]; if (to && to !== k) al[k] = to; }
     const carts = [], gOf = {};
-    for (const g of groups) for (const c0 of g.carts || []) { const c = Object.keys(al).length ? remapKeys(c0, al) : c0; carts.push(c); gOf[c.id] = g; }
+    // the group order open in the app is live: its bills replace the fetched copy, so a payment shows the moment it's saved
+    const live = {};
+    if (S.gid) for (const c of S.carts || []) if (c.stage === 'ordered' || c.stage === 'settled') live[c.id] = c;
+    for (const g of groups) {
+      const seen = {};
+      for (const c1 of g.carts || []) {
+        const c0 = g.gid === S.gid && live[c1.id] ? live[c1.id] : c1;
+        seen[c0.id] = 1;
+        const c = Object.keys(al).length ? remapKeys(c0, al) : c0; carts.push(c); gOf[c.id] = g;
+      }
+      // a bill that went out after the last fetch (open group order) counts right away
+      if (g.gid === S.gid) for (const id of Object.keys(live)) if (!seen[id]) { const c0 = live[id]; const c = Object.keys(al).length ? remapKeys(c0, al) : c0; carts.push(c); gOf[c.id] = g; }
+    }
     return { P: C.balances(carts)[me()] || {}, gOf, carts, al };
   }
   function ledgerPeople() {
@@ -2014,14 +2045,21 @@
     if (L.error) return `<section class="panel"><p class="label">${esc(t('ledgerTitle'))}</p><p class="empty small">${esc(t('errLoad'))}</p></section>`;
     const list = ledgerPeople();
     const owe = C.round2(list.reduce((s, p) => s + p.owe, 0)), cred = C.round2(list.reduce((s, p) => s + p.credit, 0));
+    // the check that nothing is lost: every invoice − everything collected = what people owe − what sits in wallets
+    const billed = C.round2(list.reduce((s, p) => s + p.lines.reduce((x, l) => x + C.num(l.total), 0), 0));
+    const got = C.round2(list.reduce((s, p) => s + p.lines.reduce((x, l) => x + C.num(l.paid), 0), 0));
+    const pend = C.round2(list.reduce((s, p) => s + p.lines.reduce((x, l) => x + C.num(l.reported || 0), 0), 0));
+    const fresh = L.stale ? `<small class="ledger-fresh off">⚠️ ${esc(t('ledgerStale'))}</small>` : `<small class="ledger-fresh"><i aria-hidden="true"></i>${esc(t('ledgerLive', { t: fmtTime(L.at || Date.now()) }))}</small>`;
     const myPI = { instapay: S.profile.instapay, wallet: S.profile.wallet };
     const state = x => x.state === 'paid' ? (x.paid - x.total > 0.009 ? 'over' : 'paid') : x.state;
     return `<section class="panel ledger">
-      <div class="section-head"><h2>${esc(t('ledgerTitle'))}</h2><button class="ghost small" data-act="ledgerRefresh">↻</button></div>
+      <div class="section-head"><h2>${esc(t('ledgerTitle'))}</h2><button class="ghost small" data-act="ledgerRefresh" aria-label="${esc(t('ledgerRefresh'))}">${L.busy ? '…' : '↻'}</button></div>
+      ${fresh}
       <div class="ledger-tot tnum">
         <span class="warn"><small>${esc(t('ledgerOwedAll'))}</small><b>${esc(money(owe))}</b></span>
         <span class="ok"><small>${esc(t('ledgerWallets'))}</small><b>${esc(money(cred))}</b></span>
       </div>
+      <p class="ledger-check tnum">${esc(t('ledgerCheck', { b: C.fmtMoney(billed), g: C.fmtMoney(got), d: C.fmtMoney(C.round2(billed - got)) }))}${pend > 0.009 ? ' · ' + esc(t('ledgerPendTot', { a: C.fmtMoney(pend) })) : ''}</p>
       ${list.length ? `<ul class="ledger-list">${list.map(p => {
         const open = S.ledgerOpen === p.key;
         const side = p.owe > 0.009 ? `<b class="tnum debt-amt">${esc(t('ledgerOwes', { a: money(p.owe) }))}</b>` : '';
@@ -3689,6 +3727,7 @@
     if (lastStates && states !== lastStates) scheduleRender();
     lastStates = states;
     if (Date.now() - lastSch > 5000) { lastSch = Date.now(); try { runScheduleLocal(); } catch (e) { console.warn(e); } }
+    try { ledgerTick(); } catch (e) { console.warn(e); }
   }
   let lastSch = 0;
   setInterval(tick, 1000);

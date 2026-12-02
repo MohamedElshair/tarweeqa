@@ -641,8 +641,9 @@
       r.net = round2(r.total - r.prev);                               // what to ask for now
       const p = payments[r.key];
       r.payment = p || null;
-      r.paid = p && p.status === 'confirmed' ? round2(num(p.amount)) : 0;
-      r.reported = p && p.status === 'reported' ? round2(num(p.amount)) : 0;
+      // money the host already confirmed always counts, even while a newer payment waits for his confirmation
+      r.paid = p ? confirmedOf(p) : 0;
+      r.reported = p && p.status === 'reported' ? round2(Math.max(0, num(p.amount) - r.paid)) : 0;
       r.remaining = round2(Math.max(0, r.net - r.paid));
       r.state = !p ? 'unpaid' : p.status === 'reported' ? 'reported' : (r.paid + 0.001 >= r.net ? 'paid' : 'partial');
       if (r.paidBy && r.net <= 0.009) { r.state = 'paidBy'; r.remaining = 0; continue; }   // someone else pays this one
