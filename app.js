@@ -4836,6 +4836,8 @@
       S.draft.items.push({ id: rid(8), name: it.name, price: it.price, category: it.category, fresh: true, at });
       added++;
     }
+    // every item gets a section by itself: the picture's section when it showed one, otherwise by what the item is (فول → «فول»)
+    if (added) for (const it of S.draft.items) if (!(it.category || '').trim()) { const c = C.autoCategory(it.name); if (c) it.category = c; }
     const name = S.draft.name;
     if (added && items.length) {
       const menuRec = { kind: 'menu', channel: S.draft._src || 'talabat', items: items.map(i => ({ name: i.name, unit: i.price, qty: 1 })) };

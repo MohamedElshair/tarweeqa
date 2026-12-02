@@ -226,6 +226,8 @@
       return out.join(' ');
     };
   }
+  // words that start a section title, not an item («ساندويتشات الفول», «أطباق», «مشروبات»)
+  const SECTION_WORD = /^(ساندويتشات|ساندوتشات|سندوتشات|سندويتشات|أطباق|اطباق|مشروبات|إضافات|اضافات|وجبات|عروض|حلويات|مقبلات|سلطات|فطائر|معجنات|أصناف|اصناف|ركن)(\s|$)/;
   function parseMenuLines(lines, opts) {
     opts = opts || {};
     const fixWords = repairer(opts.vocab);
@@ -235,7 +237,7 @@
     const split = inkSplit(words.map(x => x.l.ink));
     if (!split || !typed.some(x => x.price)) return null;
     const items = [], skipped = [];
-    let category = '', name = '', desc = false;
+    let category = '', name = '', desc = false, guessed = false;
     for (const x of typed) {
       if (OCR_NOISE.test(x.text)) { name = ''; desc = false; continue; }
       if (x.price != null) {                                   // a price closes the card above it
@@ -248,9 +250,16 @@
       if (!bold) { if (name) desc = true; continue; }        // gray: description of the name above
       const nm = fixWords(menuName(x.text));
       if (!nm) continue;
+      if (name && !desc && guessed) { name = nm; guessed = false; continue; }   // the real first item follows the title: drop the guess
       if (name && !desc) category = name;                      // two black lines in a row: the first was the section title
+      else if (!name && SECTION_WORD.test(nm)) {                // «ساندويتشات الفول»: a section title even when the line under it was missed
+        category = nm;
+        const rest = nm.replace(SECTION_WORD, '').trim().replace(/^ال/, '');
+        if (letterCount(rest) >= 3) { name = rest; desc = false; guessed = true; }   // its first card is usually the plain item («فول»)
+        continue;
+      }
       else if (name) skipped.push(name);                       // the card above lost its price
-      name = nm; desc = false;
+      name = nm; desc = false; guessed = false;
     }
     if (name) skipped.push(name);
     const seen = new Set();
