@@ -1527,3 +1527,17 @@ a.link { color: var(--accent); text-decoration: none; }
 .ledger-fresh i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .ledger-fresh.off { color: var(--danger); }
 .ledger-check { margin: 8px 0 4px; font-size: .78rem; color: var(--muted); text-align: center; }
+
+/* menu from screenshots (AI): ordered pictures, results table, JSON */
+.vx-files { list-style: none; margin: 8px 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
+.vx-files li { position: relative; flex: none; width: 84px; border: 1px solid var(--line, #e6d9c8); border-radius: 10px; overflow: hidden; background: #fff; }
+.vx-files img { display: block; width: 100%; height: 120px; object-fit: cover; object-position: top; }
+.vx-n { position: absolute; top: 4px; inset-inline-start: 4px; background: var(--brand, #c8372d); color: #fff; border-radius: 99px; min-width: 22px; height: 22px; font-size: .8rem; display: grid; place-items: center; }
+.vx-btns { display: flex; justify-content: space-between; }
+.vx-btns button { flex: 1; padding: 4px 0; min-width: 0; }
+.vx-table-wrap { overflow-x: auto; margin-top: 8px; }
+.vx-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.vx-table th, .vx-table td { padding: 6px; border-bottom: 1px solid var(--line, #eee); text-align: start; vertical-align: top; }
+.vx-table tr.vx-low td { background: #fff4cc; }
+.vx-table tr.vx-err td { background: #fde2df; color: #9b1c12; }
+.vx-json pre { max-height: 360px; overflow: auto; font-size: .75rem; background: #f7f3ee; padding: 8px; border-radius: 8px; }
