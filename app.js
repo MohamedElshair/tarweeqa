@@ -189,10 +189,11 @@
   function moneyCarts() {
     const ext = (S.store && S.store.extCarts && S.gid) ? S.store.extCarts(S.gid) : [];
     const al = Object.assign({}, (S.store && S.store.aliases && S.gid) ? S.store.aliases(S.gid) : {}, localAliases());
-    const key = S.carts.map(c => c.id + ':' + (c._v || '') + ':' + JSON.stringify([c.stage, c.payments, c.members && Object.keys(c.members)])).join('|') + '#' + ext.length + '#' + JSON.stringify(al);
+    const key = S.carts.concat(S.walletCarts || []).map(c => c.id + ':' + (c._v || '') + ':' + JSON.stringify([c.stage, c.payments, c.members && Object.keys(c.members)])).join('|') + '#' + ext.length + '#' + JSON.stringify(al);
     if (key === _mcKey && _mc) return _mc;
-    const have = new Set(S.carts.map(c => c.id));
-    let all = S.carts.concat(ext.filter(c => !have.has(c.id)));
+    const own = S.carts.concat(S.walletCarts || []);
+    const have = new Set(own.map(c => c.id));
+    let all = own.concat(ext.filter(c => !have.has(c.id)));
     if (Object.keys(al).length) all = all.map(c => remapKeys(c, al));
     _mc = all; _mcKey = key;
     return all;
@@ -265,7 +266,8 @@
     inp.addEventListener('change', ev => { const fn = changes[inp.dataset.change]; inp._handled = true; done(); if (fn && !document.body.contains(inp)) fn(inp); }, { once: true });
     inp.addEventListener('cancel', done, { once: true });
   }, true);
-  document.addEventListener('input', ev => { const el = ev.target; if (el && el.id && el.id.startsWith('lamt_')) (S.lamt = S.lamt || {})[el.id.slice(5)] = el.value; }, true);
+  document.addEventListener('input', ev => { const el = ev.target; if (el && el.id && el.id.startsWith('lamt_')) (S.lamt = S.lamt || {})[el.id.slice(5)] = el.value;
+    if (el && (el.id === 'walAmt' || el.id === 'walNote')) { S.wal = S.wal || {}; S.wal[el.id === 'walAmt' ? 'amt' : 'note'] = el.value; if (el.id === 'walAmt') { clearTimeout(S._walT); S._walT = setTimeout(() => { const b = document.querySelector('[data-act=walSave]'); if (b) b.disabled = !(C.num(el.value) > 0); }, 50); } } }, true);
   function render(force) {
     const app = $('#app');
     if (!force && picking && Date.now() - picking < 180000) { S.dirty = true; return; }
@@ -2145,6 +2147,38 @@
     return `<details class="panel st-pick"${openSet('stPick')} data-set="stPick"><summary><strong>📄 ${esc(t('stPeople'))}</strong> <small class="muted">${esc(t('peopleN', { n: list.length }))}</small></summary>
       <ul class="st-pick-list">${list.map(p => `<li><button class="row-link" data-act="statement" data-key="${esc(p.key)}" data-host="${esc(me())}"><span><strong>${esc(p.name)}</strong></span><span class="tnum ${stBalCls(p.balance)}">${esc(stBal(p.balance))}</span></button></li>`).join('')}</ul></details>`;
   }
+  /* the host puts money into someone's wallet (or takes it out): it pays his next orders, like money he paid ahead */
+  function walletBal(key) {
+    if (isSiteAdmin() && S.ledger && S.ledger.groups) { const P = ledgerAll().P; return P[key] ? C.round2(P[key].balance) : 0; }
+    const p = (pairs()[me()] || {})[key]; return p ? C.round2(p.balance) : 0;
+  }
+  function walletPanel() {
+    const ppl = Object.values(people(null) || {}).filter(p => p.key !== me()).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    if (!ppl.length) return '';
+    const W = S.wal = S.wal || { key: '', mode: 'add', amt: '', note: '' };
+    if (!ppl.some(p => p.key === W.key)) W.key = '';
+    const sel = W.key ? ppl.find(p => p.key === W.key) : null;
+    const bal = sel ? walletBal(sel.key) : 0;
+    const balTxt = bal > 0.009 ? t('walBalHas', { a: money(bal) }) : bal < -0.009 ? t('walBalOwes', { a: money(-bal) }) : t('walBalZero');
+    const amt = C.num(W.amt), after = C.round2(bal + (W.mode === 'add' ? amt : -amt));
+    const recent = (S.walletCarts || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+    return `<details class="panel wallet-panel set-det" data-set="walletPanel"${W.key ? ' open' : ''}>
+      <summary><strong>💰 ${esc(t('walTitle'))}</strong><small class="muted"> · ${esc(t('walSub'))}</small></summary>
+      <label class="wal-f"><span>${esc(t('walWho'))}</span>
+        <select data-change="walWho"><option value="">${esc(t('walPick'))}</option>${ppl.map(p => `<option value="${esc(p.key)}"${p.key === W.key ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      ${sel ? `<p class="wal-bal tnum ${bal > 0.009 ? 'pos' : bal < -0.009 ? 'neg' : ''}">${av(sel.name, sel.key)} ${esc(balTxt)}</p>
+      <div class="seg wal-mode">${['add', 'sub'].map(m => `<button class="${W.mode === m ? 'on' : ''}" data-act="walMode" data-m="${m}">${esc(t(m === 'add' ? 'walAdd' : 'walSub2'))}</button>`).join('')}</div>
+      <div class="ledger-pay">
+        <label><span>${esc(t('walAmt'))}</span><input type="number" inputmode="decimal" min="0" step="0.01" id="walAmt" value="${esc(W.amt)}" placeholder="0"></label>
+        <label><span>${esc(t('walNote'))}</span><input type="text" id="walNote" maxlength="60" value="${esc(W.note)}" placeholder="${esc(t('walNotePh'))}"></label>
+      </div>
+      ${amt > 0 ? `<p class="muted small-text tnum">${esc(t('walAfter', { a: after > 0.009 ? t('walBalHas', { a: money(after) }) : after < -0.009 ? t('walBalOwes', { a: money(-after) }) : t('walBalZero') }))}</p>` : ''}
+      <button class="primary block" data-act="walSave"${amt > 0 ? '' : ' disabled'}>${esc(t(W.mode === 'add' ? 'walSaveAdd' : 'walSaveSub', { a: amt > 0 ? C.fmtMoney(amt) : '' }))}</button>
+      <p class="muted small-text">${esc(t('walHint'))}</p>` : ''}
+      ${recent.length ? `<p class="label">${esc(t('walRecent'))}</p><ul class="wal-recent tnum">${recent.map(c => Object.entries(c.wallet || {}).map(([k, e]) => `<li><span>${esc(e.name || '')}${e.note ? ` <small class="muted">· ${esc(e.note)}</small>` : ''}<small class="muted"> · ${esc(fmtDate(c.createdAt))}</small></span><b class="${C.num(e.amount) < 0 ? 'neg' : 'pos'}">${C.num(e.amount) > 0 ? '+' : '−'}${esc(C.fmtMoney(Math.abs(C.num(e.amount))))}</b></li>`).join('')).join('')}</ul>` : ''}
+    </details>`;
+  }
+
   function viewMoney() {
     const toMe = owedToMe();
     const credits = Object.values(pairs()[me()] || {}).filter(p => p.balance > 0.009);
@@ -2211,6 +2245,7 @@
         ${stPeoplePicker()}
       </section>`}
 
+      ${isAdmin() && S.gid ? walletPanel() : ''}
       ${owe.length ? '' : `<p class="banner ok"><span>${esc(t('moneyAllClear'))}</span></p>`}
       ${stHosts(me(), moneyCarts()).length ? `<button class="row-link st-link" data-act="statement" data-key="${esc(me())}"><span><strong>📄 ${esc(t('stMine'))}</strong><small class="muted">${esc(t('stMineHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
       <button class="row-link" data-act="nav" data-to="profile"><span><strong>🧾 ${esc(t('moneyHistory'))}</strong></span><span class="chev" aria-hidden="true">›</span></button>`;
@@ -3759,7 +3794,7 @@
     if (isLocal() || !S.store.history) return;
     S.hist = Object.assign({ list: [] }, S.hist, { loading: !(S.hist && S.hist.list && S.hist.list.length), error: false });
     render(true);
-    try { S.hist = { list: (await S.store.history()) || [], at: Date.now() }; }
+    try { S.hist = { list: ((await S.store.history()) || []).filter(x => x.kind !== 'wallet'), at: Date.now() }; }
     catch (e) { console.warn(e); S.hist = { list: [], error: true }; }
     if (S.route.name === 'profile') render(true);
   }
@@ -4428,6 +4463,27 @@
       if (!keys || !keys.length) return toast(t('noOneElse'), 'warn');
       startSending(c, keys);
       setTimeout(() => { const el = document.querySelector('.sender'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+    },
+    walMode: el => { S.wal = Object.assign(S.wal || {}, { mode: el.dataset.m }); render(true); },
+    walSave: async el => {
+      const W = S.wal || {}; const amt = C.round2(C.num(W.amt));
+      const p = (people(null) || {})[W.key];
+      if (!p || !(amt > 0) || !isAdmin() || !S.gid) return toast(t('lpNeedAmt'), 'warn');
+      const a = W.mode === 'sub' ? -amt : amt;
+      const base = newCartBase(Date.now(), '');
+      const cart = Object.assign(base, {
+        kind: 'wallet', stage: 'settled', restaurant: { name: t(a > 0 ? 'walRestAdd' : 'walRestSub') }, hostFee: 0, tqFee: { mode: 'fixed', value: 0 }, roundUp: false,
+        wallet: { [p.key]: { amount: a, name: p.name, phone: p.phone || '', note: String(W.note || '').trim().slice(0, 60), by: me() } }
+      });
+      el.disabled = true;
+      const before = walletBal(p.key);
+      try { await S.store.createCart(S.gid, cart); }
+      catch (e) { console.warn(e); el.disabled = false; return toast(t('errSave'), 'error'); }
+      S.wal = { key: p.key, mode: W.mode, amt: '', note: '' };
+      const after = C.round2(before + a);
+      toast(after > 0.009 ? t('walDoneHas', { name: p.name, a: money(after) }) : after < -0.009 ? t('walDoneOwes', { name: p.name, a: money(-after) }) : t('walDoneZero', { name: p.name }));
+      if (isSiteAdmin()) loadLedger();
+      render(true);
     },
     remindOrderAll: () => {
       const c = curCart(); if (!c) return;
@@ -6242,6 +6298,7 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    walWho: el => { S.wal = Object.assign(S.wal || {}, { key: el.value }); render(true); },
     // the order list reads clean (items only); names under each line only when asked for
     aggNames: el => { S.aggNames = el.checked; LS.set('tarweeqa.aggNames', el.checked ? '1' : ''); render(true); },
     // this person's bill goes to someone else (or back to himself)
@@ -6939,7 +6996,7 @@
   let groupUnsubs = [];
   function setGroup(gid, silent) {
     groupUnsubs.forEach(u => u && u()); groupUnsubs = [];
-    S.gid = gid; S.group = null; S.restaurants = []; S.carts = [];
+    S.gid = gid; S.group = null; S.restaurants = []; S.carts = []; S.walletCarts = [];
     LS.set('tarweeqa.gid', gid);
     const err = e => console.warn(e);
     groupUnsubs.push(S.store.onGroup(gid, g => {
@@ -6952,7 +7009,7 @@
       scheduleRender();
     }, err));
     groupUnsubs.push(S.store.onRestaurants(gid, list => { S.restaurants = list; scheduleRender(); }, err));
-    groupUnsubs.push(S.store.onGroupCarts(gid, list => { S.carts = list; openFromLink(); scheduleRender(); }, err));
+    groupUnsubs.push(S.store.onGroupCarts(gid, list => { S.carts = list.filter(c => c.kind !== 'wallet'); S.walletCarts = list.filter(c => c.kind === 'wallet'); openFromLink(); scheduleRender(); }, err));
     if (!silent) go('home');
   }
 
