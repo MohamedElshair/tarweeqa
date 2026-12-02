@@ -2180,6 +2180,68 @@
     if (st.closing < -0.009 && st.host === me()) L.push(payLines({ instapay: (S.profile || {}).instapay, instapayLink: (S.profile || {}).instapayLink }).trim());
     return L.filter(x => x != null).join('\n');
   }
+  const stChargeName = x => x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind));
+  // one order as a small receipt: the items, the food, each charge, the rounding, people paid for → what this order asks of him
+  function stBreakdown(l, screen) {
+    const R2 = [];
+    for (const it of l.items) R2.push(`<tr><td>${esc(stItemTxt(it))}${it.note ? `<small> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`);
+    if (l.items.length && (l.charges.length || l.covers.length || l.roundUp > 0.009)) R2.push(`<tr class="sb-sum"><td>${esc(t('stFood'))}</td><td>${esc(C.fmtMoney(l.sub))}</td></tr>`);
+    for (const x of l.charges) R2.push(`<tr class="sb-ch"><td>${esc(stChargeName(x))}${x.pct ? ` <small>${esc(x.pct)}%</small>` : ''}</td><td dir="ltr">${x.value < 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(x.value)))}</td></tr>`);
+    for (const cv of l.covers) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stCovered', { name: cv.name }))}${cv.items.length ? `<small> · ${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</td><td dir="ltr">+${esc(C.fmtMoney(cv.amount))}</td></tr>`);
+    if (l.roundUp > 0.009) R2.push(`<tr class="sb-ch"><td>${esc(t('stRoundShort'))}</td><td dir="ltr">+${esc(C.fmtMoney(l.roundUp))}</td></tr>`);
+    if (l.paidBy) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stPaidByTxt', { a: C.fmtMoney(l.share), name: l.paidBy.name }))}</td><td dir="ltr">−${esc(C.fmtMoney(l.share))}</td></tr>`);
+    R2.push(`<tr class="sb-tot"><td>${esc(t('stShare'))}</td><td>${esc(screen ? money(l.debit) : C.fmtMoney(l.debit))}</td></tr>`);
+    return `<table class="st-bd tnum"><tbody>${R2.join('')}</tbody></table>`;
+  }
+  /* the printed / PDF statement: an A4 page like a bank statement — header, summary, then one table
+     (date · details · due · paid · balance), with each order's receipt under its name */
+  function stPaperHtml() {
+    const { st, per } = stData();
+    const R = S.route;
+    const bal = b => `<span class="${stBalCls(b)}">${esc(C.fmtMoney(Math.abs(b)))}</span><small>${esc(b < -0.009 ? t('stDr') : b > 0.009 ? t('stCr') : '')}</small>`;
+    const rows = st.lines.map((l, i) => {
+      if (l.type === 'order') return `<tr class="pp-order">
+          <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
+          <td class="pp-x"><b>${esc(l.rest)}</b>${l.title ? ` <small>· ${esc(l.title)}</small>` : ''}${R.src === 'ledger' ? `<small> · ${esc(l.hostName)}</small>` : ''}${stBreakdown(l, false)}</td>
+          <td class="pp-n pp-dr">${l.debit > 0.009 ? esc(C.fmtMoney(l.debit)) : '—'}</td><td class="pp-n"></td><td class="pp-n pp-b">${bal(l.balance)}</td></tr>`;
+      if (l.type === 'payment') return `<tr class="pp-pay">
+          <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
+          <td class="pp-x"><b>${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</b><small> · ${esc(t('stOnOrder', { r: l.rest }))}</small></td>
+          <td class="pp-n"></td><td class="pp-n pp-cr" dir="ltr">${l.credit < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(l.credit)))}</td><td class="pp-n pp-b">${bal(l.balance)}</td></tr>`;
+      return `<tr class="pp-pend"><td class="pp-d">${esc(stDate(l.at))}</td><td class="pp-x"><b>⏳ ${esc(t('stPending'))}</b><small> · ${esc(t('method_' + (l.method || 'cash')))} · ${esc(t('stPendingHint'))}</small></td><td class="pp-n"></td><td class="pp-n">(${esc(C.fmtMoney(l.amount))})</td><td class="pp-n"></td></tr>`;
+    }).join('');
+    const closeLbl = st.closing < -0.009 ? t('stHeOwes') : st.closing > 0.009 ? t('stWallet') : t('stSquare');
+    return `<article class="st-paper" dir="${S.lang === 'ar' ? 'rtl' : 'ltr'}" lang="${S.lang}">
+      <header class="pp-head">
+        <div class="pp-brand">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>tarweaqa.com</small></div></div>
+        <div class="pp-title"><h1>${esc(t('stTitle'))}</h1><small>${esc(t('stIssued', { d: stDateY(Date.now()) }))}</small></div>
+      </header>
+      <section class="pp-meta">
+        <div><span>${esc(t('stFor'))}</span><b>${esc(st.name)}</b>${st.phone ? `<small dir="ltr">${esc(localPhone(st.phone))}</small>` : ''}</div>
+        <div><span>${esc(t('stAccountWith'))}</span><b>${esc(R.src === 'ledger' ? (S.profile || {}).name || '' : st.hostName)}</b><small>${esc(R.src === 'ledger' ? t('stAllGroups') : (S.group || {}).name || '')}</small></div>
+        <div><span>${esc(t('stPeriod'))}</span><b>${esc(stPerLabel(per, st))}</b></div>
+      </section>
+      <section class="pp-sum tnum">
+        <div><span>${esc(t('stOpening'))}</span><b>${bal(st.opening)}</b></div>
+        <div><span>${esc(t('stOrdersN', { n: st.orders }))}</span><b>${esc(C.fmtMoney(st.billed))}</b></div>
+        <div><span>${esc(t('stPaidTot'))}</span><b>${esc(C.fmtMoney(st.paid))}</b></div>
+        <div class="pp-close ${stBalCls(st.closing)}"><span>${esc(closeLbl)}</span><b>${esc(C.fmtMoney(Math.abs(st.closing)))} ${esc(cur())}</b></div>
+      </section>
+      <table class="pp-table tnum">
+        <thead><tr><th>${esc(t('invDate'))}</th><th>${esc(t('stDetails'))}</th><th>${esc(t('stColDue'))}</th><th>${esc(t('stColPaid'))}</th><th>${esc(t('stColBal'))}</th></tr></thead>
+        <tbody>
+          <tr class="pp-edge"><td></td><td><b>${esc(t('stOpening'))}</b></td><td></td><td></td><td class="pp-n pp-b">${bal(st.opening)}</td></tr>
+          ${rows || `<tr><td></td><td colspan="4">${esc(t('stEmpty'))}</td></tr>`}
+        </tbody>
+        <tfoot>
+          <tr><td></td><td>${esc(t('stTotals'))}</td><td class="pp-n">${esc(C.fmtMoney(st.billed))}</td><td class="pp-n">${esc(C.fmtMoney(st.paid))}</td><td class="pp-n pp-b">${bal(st.closing)}</td></tr>
+        </tfoot>
+      </table>
+      ${st.pending > 0.009 ? `<p class="pp-note">⏳ ${esc(t('stPendingBanner', { a: money(st.pending) }))}</p>` : ''}
+      <p class="pp-note">${esc(t('stLegend'))}</p>
+      <footer class="pp-foot">${esc(t('appName'))} · tarweaqa.com · ${esc(t('stIssued', { d: stDateY(Date.now()) + ' ' + fmtTime(Date.now()) }))}</footer>
+    </article>`;
+  }
   function viewStatement() {
     const { st, hosts, host, key, per } = stData();
     const mine = key === me();
@@ -2196,8 +2258,7 @@
           <span class="st-desc"><strong>💵 ${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</strong><small class="muted">${esc(t('stOnOrder', { r: l.rest }))}</small></span>
           <span class="st-amt tnum"><b dir="ltr" class="${l.credit < 0 ? 'neg' : 'pos'}">${l.credit < 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(l.credit)))}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
       const id = l.cartId;
-      const open = S.stOpen === id || S.stPrintAll;
-      const ch = C.round2(l.charges.reduce((s2, x) => s2 + x.value, 0));
+      const open = S.stOpen === id;
       const canOpen = !!S.carts.find(c => c.id === id);
       return `<li class="st-line st-order${open ? ' open' : ''}">
           <button class="st-head" data-act="stToggle" data-id="${esc(id)}" aria-expanded="${open}">
@@ -2206,16 +2267,8 @@
               <small class="muted">${esc(l.paidBy ? t('stPaidBy', { name: l.paidBy.name }) : l.items.length ? t('stItemsN', { n: l.items.reduce((s2, x) => s2 + x.qty, 0) }) + (l.covers.length ? ' · ' + t('stCoversN', { n: l.covers.length }) : '') : l.covers.length ? t('stCoversN', { n: l.covers.length }) : '')}${R.src === 'ledger' || !host ? ' · ' + esc(l.hostName) : ''}</small></span>
             <span class="st-amt tnum"><b dir="ltr" class="${l.debit > 0.009 ? 'neg' : 'muted'}">${l.debit > 0.009 ? '−' + esc(C.fmtMoney(l.debit)) : '0'}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span>
           </button>
-          ${open ? `<div class="st-detail">
-            ${l.items.length ? `<table class="st-items tnum"><tbody>${l.items.map(it => `<tr><td>${esc(stItemTxt(it))}${it.note ? `<small class="muted"> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`).join('')}
-              <tr class="st-sub"><td>${esc(t('stFood'))}</td><td>${esc(C.fmtMoney(l.sub))}</td></tr></tbody></table>` : ''}
-            ${l.charges.length ? `<table class="st-items tnum"><tbody>${l.charges.map(x => `<tr><td>${esc(x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind)))}${x.pct ? ` <small class="muted">${esc(x.pct)}%</small>` : ''}</td><td>${x.value < 0 ? '−' : ''}${esc(C.fmtMoney(Math.abs(x.value)))}</td></tr>`).join('')}
-              ${l.charges.length > 1 ? `<tr class="st-sub"><td>${esc(t('stChargesTot'))}</td><td>${esc(C.fmtMoney(ch))}</td></tr>` : ''}</tbody></table>` : ''}
-            ${l.covers.map(cv => `<p class="st-cover"><b>🤝 ${esc(t('stCovered', { name: cv.name }))}</b> <span class="tnum">${esc(C.fmtMoney(cv.amount))}</span>${cv.items.length ? `<small class="muted">${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</p>`).join('')}
-            ${l.roundUp > 0.009 ? `<p class="muted small-text">${esc(t('stRoundNote', { a: C.fmtMoney(l.roundUp) }))}</p>` : ''}
-            ${l.paidBy ? `<p class="banner soft"><span>🤝 ${esc(t('stPaidByTxt', { a: money(l.share), name: l.paidBy.name }))}</span></p>` : ''}
-            <div class="st-total tnum"><span>${esc(t('stShare'))}</span><b>${esc(money(l.debit))}</b></div>
-            ${canOpen ? `<button class="ghost small" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
+          ${open ? `<div class="st-detail">${stBreakdown(l, true)}
+            ${canOpen ? `<button class="ghost small st-open" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
           </div>` : ''}
         </li>`;
     };
@@ -3860,13 +3913,16 @@
     stToggle: el => { S.stOpen = S.stOpen === el.dataset.id ? null : el.dataset.id; render(true); },
     stOpenOrder: el => go('cart', { id: el.dataset.id }),
     stPrint: () => {
-      // open every order's details so the printed / PDF copy is complete
-      const all = S.stOpen; S.stPrintAll = true; render(true);
-      setTimeout(() => {
-        document.body.classList.add('printing-st');
-        try { window.print(); } catch (e) { }
-        document.body.classList.remove('printing-st'); S.stPrintAll = false; S.stOpen = all; render(true);
-      }, 120);
+      let root = document.getElementById('print-root');
+      if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
+      root.innerHTML = stPaperHtml();
+      const old = document.title;
+      const { st } = stData();
+      document.title = t('stTitle') + ' - ' + st.name + ' - ' + new Date().toISOString().slice(0, 10);   // the PDF's file name
+      document.body.classList.add('printing-st');
+      const done = () => { document.body.classList.remove('printing-st'); document.title = old; window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      setTimeout(() => { try { window.print(); } catch (e) { done(); } }, 60);
     },
     nav: el => {
       const to = el.dataset.to;
