@@ -1417,3 +1417,19 @@ a.link { color: var(--accent); text-decoration: none; }
   body.printing-st .st-line, body.printing-st .st-head { break-inside: avoid; }
   body.printing-st .st-pay { background: none; }
 }
+/* host stage bar: a line joining the stages (green up to where we are) and an arrow over the current one */
+.steps.host { padding-top: 18px; }
+.steps.host button { position: relative; overflow: visible; }
+.steps.host button i { position: relative; z-index: 1; }
+.steps.host button:not(:last-child)::after {
+  content: ""; position: absolute; top: 19px; inset-inline-start: calc(50% + 16px); width: calc(100% - 32px); height: 3px;
+  border-radius: 99px; background: var(--line); z-index: 0;
+}
+.steps.host button.done:not(:last-child)::after { background: var(--ok); }
+.steps.host button.now::before {
+  content: "▼"; position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
+  color: var(--accent); font-size: .8rem; line-height: 1; animation: stepPoint 1.4s ease-in-out infinite;
+}
+@keyframes stepPoint { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 4px); } }
+.steps.host button.now i { box-shadow: 0 0 0 4px var(--accent-soft); }
+@media (prefers-reduced-motion: reduce) { .steps.host button.now::before { animation: none; } }
