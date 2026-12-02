@@ -1079,7 +1079,8 @@
   function memberFlow(c, st, alerts) {
     const step = memberStep(c, st);
     const names = [t('mStepPick'), t('mStepDone'), t('mStepFood'), t('mStepPay')];
-    const strip = step < 0 || c.solo ? '' : `<ol class="steps member">${names.map((n, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(n)}</span></li>`).join('')}</ol>`;
+    // members see the same stage bar as the host (where the whole order is), just not tappable
+    const strip = c.solo ? '' : orderStageBar(c, st);
     const next = `<p class="next-line">${esc(step < 0 ? t('mNextOut') : t('mNext' + step))}</p>`;
     const more = moreBox(c, st, false);
     if (step <= 1) return `${strip}${next}${alerts || ''}${more}<div class="tab-body">${needEmail() && step === 0 ? emailGate() : tabMine(c, st, false)}</div>`;
@@ -1108,6 +1109,11 @@
     return 0;
   }
   const HOST_STEPS = [['people', 'mine'], ['order'], ['receipt'], ['dist'], ['sheet', 'bill', 'collect']];
+  function orderStageBar(c, st) {
+    const keys = Object.keys(people(c)), waiting = keys.filter(k => ['none', 'picking'].includes(personStatus(c, k)));
+    const life = hostLife(c, st, waiting);
+    return `<nav class="steps host view-only" aria-label="${esc(t('stagesLbl'))}">${hostStepNames().map((n, i) => `<button type="button" tabindex="-1" aria-current="${i === life ? 'step' : 'false'}" class="${i < life ? 'done' : i === life ? 'now sel' : ''}"><i>${i < life ? '✓' : i + 1}</i><span>${esc(n)}</span></button>`).join('')}</nav>`;
+  }
   const LAST_STEP = HOST_STEPS.length - 1;
   const hostStepNames = () => [t('hStep1'), t('hStep2'), t('hStep3'), t('hStepDist'), t('hStep4')];
   // food hand-out: the people who ordered something, and whether each got their food

@@ -1498,3 +1498,4 @@ a.link { color: var(--accent); text-decoration: none; }
 .st-print .st-line, .st-print .st-head, .st-print .st-detail, .st-print .money-tiles { break-inside: avoid; }
 .st-print .st-head { cursor: default; }
 .st-print-foot { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+.steps.host.view-only button { cursor: default; pointer-events: none; }
