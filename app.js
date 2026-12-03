@@ -1216,14 +1216,15 @@
   function tabDist(c, st) {
     const miss = k => ((c.members || {})[k] || {}).missing || [];
     const ks = eaters(c).concat(Object.keys(c.members || {}).filter(k => miss(k).length && !eaters(c).includes(k))), H = c.handed || {}, ppl = people(c);
-    const canMiss = hostCanFix(c);
+    // a missing item can be marked any time before the account is closed; sent invoices update themselves
+    const canMiss = isHost(c) && stageOf(c) !== 'settled';
     if (!ks.length) return `<p class="empty">${esc(t('distEmpty'))}</p>`;
     const done = ks.filter(k => H[k]).length;
     const nameOf = k => k === me() ? t('you') : ((ppl[k] || {}).name || (c.members[k] || {}).name || '—');
     const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
     const row = k => {
       const m = c.members[k], got = !!H[k], ms = m.missing || [];
-      const lines = (m.items || []).map((it, i) => `<li>${!got && canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}</li>`).join('');
+      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}</li>`).join('');
       return `<li class="dist-row${got ? ' got' : ''}">
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
         <ul class="dist-items">${lines}${ms.map((it, i) => `<li class="missing">${canMiss ? `<button class="miss-btn back" data-act="missBack" data-k="${esc(k)}" data-i="${i}">${esc(t('missBack'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> <s>${esc(C.fixSpelling(it.name))}</s> <small class="miss-tag">${esc(t('missTag'))}</small></li>`).join('')}</ul>
@@ -3882,8 +3883,8 @@
     return { name: p.name || S.profile.name, phone: p.phone || '', status: 'in', items: [], done: false, guest: !!p.guest, at: Date.now() };
   }
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
-  async function saveMember(c, key, m) {
-    if (billed(c) && !(isHost(c) && hostCanFix(c))) { toast(t('billedLocked'), 'warn'); return render(true); }
+  async function saveMember(c, key, m, force) {
+    if (!force && billed(c) && !(isHost(c) && hostCanFix(c))) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; delete m.added; }
     m.at = Date.now();
     await guard(S.store.setMember(S.gid, c.id, key, m));
@@ -4442,17 +4443,17 @@
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
     // one unit of an item didn't come: out of his items (and his bill) into "missing"; missBack undoes it
     missOne: async el => {
-      const c = curCart(); if (!c || !hostCanFix(c)) return toast(t('billedLocked'), 'warn');
+      const c = curCart(); if (!c || !isHost(c) || stageOf(c) === 'settled') return toast(t('billedLocked'), 'warn');
       const k = el.dataset.k, m = memberFor(c, k), i = +el.dataset.i, it = (m.items || [])[i]; if (!it) return;
       const unit = Object.assign(clone(it), { qty: 1, missingOf: it.missingOf || it.id || ('i' + i), id: (it.id || 'i' + i) + '_m' + Date.now().toString(36) });
       if (C.num(it.qty) > 1) it.qty = C.num(it.qty) - 1; else m.items.splice(i, 1);
       m.missing = m.missing || [];
       const same = m.missing.find(x => x.missingOf === unit.missingOf && x.name === unit.name && C.optText(x) === C.optText(unit));
       if (same) same.qty = C.num(same.qty) + 1; else m.missing.push(unit);
-      await saveMember(c, k, m); toast(t('missDone', { name: C.fixSpelling(it.name) }));
+      await saveMember(c, k, m, true); toast(t('missDone', { name: C.fixSpelling(it.name) }));
     },
     missBack: async el => {
-      const c = curCart(); if (!c || !hostCanFix(c)) return toast(t('billedLocked'), 'warn');
+      const c = curCart(); if (!c || !isHost(c) || stageOf(c) === 'settled') return toast(t('billedLocked'), 'warn');
       const k = el.dataset.k, m = memberFor(c, k), i = +el.dataset.i, ms = (m.missing || [])[i]; if (!ms) return;
       m.items = m.items || [];
       const back = m.items.find(x => (x.id === ms.missingOf || x.missingOf === ms.missingOf) && x.name === ms.name && C.optText(x) === C.optText(ms));
@@ -4460,7 +4461,7 @@
       else { const it = Object.assign(clone(ms), { qty: 1, id: ms.missingOf }); delete it.missingOf; m.items.push(it); }
       if (C.num(ms.qty) > 1) ms.qty = C.num(ms.qty) - 1; else m.missing.splice(i, 1);
       if (!m.missing.length) delete m.missing;
-      await saveMember(c, k, m);
+      await saveMember(c, k, m, true);
     },
     handOut: async el => {
       const c = curCart(); if (!c) return;
