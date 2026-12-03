@@ -1590,3 +1590,11 @@ a.link { color: var(--accent); text-decoration: none; }
 .close-box .cb-list li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #eadfce; }
 .close-box .cb-list b { color: #9b1c3c; }
 .close-box .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* host: orders started for others and not finished */
+.pending-for { background: #fff4e0; border: 1.5px solid #f0c987; border-radius: 16px; padding: 10px 12px; margin-bottom: 10px; }
+.pending-for .label { margin: 0 0 8px; font-weight: 800; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pf-chip { display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid #e6b768; border-radius: 999px; padding: 6px 12px 6px 6px; font: inherit; cursor: pointer; text-align: start; }
+.pf-chip span { display: flex; flex-direction: column; line-height: 1.2; }
+.pf-chip small { color: #8a6a3a; }
