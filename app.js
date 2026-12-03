@@ -1447,7 +1447,13 @@
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
 
-    const picker = host && !c.solo ? `<label class="for-who"><span>${esc(t('orderingFor'))}</span>
+    // orders the host started for someone and didn't finish: one tap back to them
+    const unfinished = host && !c.solo ? Object.keys(ppl).filter(k => k !== me() && k !== key && ((c.members || {})[k] || {}).items && c.members[k].items.length && !c.members[k].done && c.members[k].status !== 'out') : [];
+    const pendingStrip = unfinished.length ? `<div class="pending-for">
+        <p class="label">✏️ ${esc(t('pendingForT'))}</p>
+        <div class="pf-chips">${unfinished.map(k => `<button class="pf-chip" data-act="orderFor" data-key="${esc(k)}">${av(ppl[k].name, k)}<span><b>${esc(ppl[k].name)}</b><small>${esc(t('basketCount', { n: c.members[k].items.reduce((x, i) => x + (i.qty || 1), 0) }))} · ${esc(t('psPicking'))}</small></span></button>`).join('')}</div>
+      </div>` : '';
+    const picker = host && !c.solo ? pendingStrip + `<label class="for-who"><span>${esc(t('orderingFor'))}</span>
       <select id="act-for" data-change="actFor">${Object.keys(ppl).map(k => `<option value="${esc(k)}"${k === key ? ' selected' : ''}>${esc(ppl[k].name)}${k === me() ? ' (' + esc(t('you')) + ')' : ''}</option>`).join('')}</select></label>` : '';
 
     const attend = canEdit && !c.solo ? `<div class="attend" role="group" aria-label="${esc(t('attendQ'))}">
@@ -1705,7 +1711,11 @@
       if (host && open && k !== me() && (s === 'none' || s === 'picking') && p.phone) {
         actions += waRemind(c, k, waLink(p.phone, t(s === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: p.name, rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), link: cartLink(c) })), t('remind'));
       }
-      if (host && (open || st === 'closed' || (st === 'ordered' && hostCanFix(c))) && k !== me()) actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(st === 'ordered' ? t('editHisOrder') : t('orderForBtn'))}</button>`;
+      if (host && (open || st === 'closed' || (st === 'ordered' && hostCanFix(c))) && k !== me()) {
+        const mk = (c.members || {})[k] || {}, has = (mk.items || []).length > 0;
+        actions += `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">${esc(st === 'ordered' || has ? '✎ ' + t('editHisOrder') : t('orderForBtn'))}</button>`;
+        if (has && !mk.done && mk.status !== 'out' && (open || st === 'closed')) actions += `<button class="secondary small" data-act="doneOther" data-key="${esc(k)}">✓ ${esc(t('finishForHim'))}</button>`;
+      }
       if (host && (open || st === 'closed') && !billed(c) && k !== me() && k !== c.ownerId) {
         const rk = 'rmo_' + k;
         actions += `<button class="danger-ghost small" data-act="removeFromOrder" data-key="${esc(k)}" aria-label="${esc(t('rmFromOrder'))}">${S.confirmKey === rk ? esc(t('rmSure')) : '✕ ' + esc(t('rmoShort'))}</button>`;
@@ -4382,6 +4392,7 @@
     },
     // "I'm done" first shows the basket: the person checks every item, then confirms
     done: () => { const c = curCart(); if (!c) return; S.basket = { cid: c.id, key: actKey(c), ask: true }; render(true); },
+    doneOther: el => { const c = curCart(); if (!c) return; const k = el.dataset.key; S.actFor = k; S.basket = { cid: c.id, key: k, ask: true }; render(true); },
     doneFor: el => { const c = cartById(el.dataset.id); if (!c) return; const m = memberFor(c, me()); if (!(m.items || []).length) return go('cart', { id: c.id, tab: 'mine' }); S.basket = { cid: c.id, key: me(), ask: true }; render(true); },
     basketOpen: el => { const c = cartById(el.dataset.id) || curCart(); if (!c) return; S.basket = { cid: c.id, key: el.dataset.key || actKey(c), ask: false }; render(true); },
     basketClose: () => { S.basket = null; render(true); },
