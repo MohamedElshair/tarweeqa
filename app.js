@@ -1240,15 +1240,52 @@
       ${done === ks.length ? `<p class="banner ok"><span>${esc(t('distAll'))}</span><button class="primary small" data-act="hostStep" data-tab="receipt">${esc(t('distToReceipt'))} ›</button></p>` : ''}`;
   }
 
-  // items the restaurant didn't send: listed together (to call the restaurant), and nobody pays for them
-  function missSummary(c, ks, nameOf) {
+  // items the restaurant didn't send → the refund list: what to complain about, a ready complaint text, and where the refund stands
+  function missingOf(c) {
     const all = [];
-    for (const k of ks) for (const it of (((c.members || {})[k] || {}).missing || [])) all.push({ k, it });
-    if (!all.length) return '';
+    for (const k of Object.keys(c.members || {})) for (const it of ((c.members[k] || {}).missing || [])) all.push({ k, it });
+    return all;
+  }
+  function refundInfo(c) {
+    const all = missingOf(c);
     const n = all.reduce((x, a) => x + C.num(a.it.qty), 0), val = C.round2(all.reduce((x, a) => x + C.num(a.it.price) * C.num(a.it.qty), 0));
-    return `<section class="panel miss-sum"><p class="label">⚠ ${esc(t('missSumT', { n, a: money(val) }))}</p>
-      <ul class="plain tnum">${all.map(a => `<li><b>${esc(a.it.qty)}×</b> ${esc(C.fixSpelling(a.it.name))} <small class="muted">— ${esc(nameOf(a.k))}</small></li>`).join('')}</ul>
-      <p class="muted small-text">${esc(t('missSumHint'))}</p></section>`;
+    return { all, n, val, R: c.refund || {} };
+  }
+  function complaintText(c, info) {
+    const agg = {};
+    for (const a of info.all) { const nm = C.fixSpelling(a.it.name) + (C.optText(a.it) ? ' (' + C.optText(a.it) + ')' : ''); agg[nm] = (agg[nm] || 0) + C.num(a.it.qty); }
+    return t('rfText', { rest: (c.restaurant && c.restaurant.name) || '', date: fmtDate(c.createdAt), time: fmtTime(c.orderedAt || c.createdAt),
+      items: Object.entries(agg).map(([nm, q]) => '• ' + q + '× ' + nm).join('\n'), a: money(info.val) });
+  }
+  function missSummary(c, ks, nameOf) {
+    const info = refundInfo(c); if (!info.all.length) return '';
+    const R = info.R, host = isHost(c);
+    const status = R.refundedAt ? 'done' : R.filedAt ? 'filed' : 'open';
+    const txt = complaintText(c, info);
+    return `<section class="panel refund-box rf-${status}">
+      <div class="rf-head"><strong>🧾 ${esc(t('rfTitle'))}</strong><span class="rf-st">${esc(t('rfSt_' + status))}</span></div>
+      <p class="muted small-text">${esc(t('rfSub', { n: info.n, a: money(info.val) }))}</p>
+      <ul class="plain tnum rf-list">${info.all.map(a => `<li><span><b>${esc(a.it.qty)}×</b> ${esc(C.fixSpelling(a.it.name))} <small class="muted">— ${esc(nameOf ? nameOf(a.k) : ((c.members[a.k] || {}).name || ''))}</small></span><b>${esc(C.fmtMoney(C.num(a.it.price) * C.num(a.it.qty)))}</b></li>`).join('')}
+        <li class="rf-total"><span>${esc(t('rfTotal'))}</span><b>${esc(money(info.val))}</b></li></ul>
+      ${R.refundedAt ? `<p class="rf-note ok">✓ ${esc(t('rfDoneAt', { a: money(C.num(R.amount)), d: fmtDate(R.refundedAt) }))}</p>` : R.filedAt ? `<p class="rf-note">📨 ${esc(t('rfFiledAt', { d: fmtDate(R.filedAt), t: fmtTime(R.filedAt) }))}</p>` : ''}
+      ${host ? `<div class="btn-row rf-btns">
+        <button class="secondary small" data-act="copyInvoiceLink" data-text="${esc(txt)}">📋 ${esc(t('rfCopy'))}</button>
+        ${wa(waLink('', txt), t('rfShare'))}
+        ${!R.filedAt && !R.refundedAt ? `<button class="ghost small" data-act="rfFiled">📨 ${esc(t('rfMarkFiled'))}</button>` : ''}
+      </div>
+      ${R.refundedAt ? `<button class="ghost small" data-act="rfUndo">${esc(t('rfUndo'))}</button>` : `<div class="ledger-pay rf-pay">
+        <label><span>💵 ${esc(t('rfGot'))}</span><input type="number" inputmode="decimal" min="0" step="0.01" id="rfAmt" value="${esc(String(info.val))}"></label>
+        <button class="primary small" data-act="rfDone">${esc(t('rfMarkDone'))}</button>
+      </div>`}` : ''}
+    </section>`;
+  }
+  // the host's open refunds across this group's orders (money view)
+  function refundsPanel() {
+    const list = (S.carts || []).filter(c => isHost(c) && missingOf(c).length && !(c.refund || {}).refundedAt).sort((a, b) => b.createdAt - a.createdAt);
+    if (!list.length) return '';
+    return `<section class="panel refund-box rf-open"><div class="rf-head"><strong>🧾 ${esc(t('rfOpenT', { n: list.length }))}</strong></div>
+      <ul class="plain tnum rf-list">${list.map(c => { const i = refundInfo(c); return `<li><span>${esc((c.restaurant && c.restaurant.name) || '')} <small class="muted">· ${esc(fmtDate(c.createdAt))} · ${esc(t((c.refund || {}).filedAt ? 'rfSt_filed' : 'rfSt_open'))}</small></span>
+        <button class="ghost small" data-act="openCart" data-id="${esc(c.id)}" data-tab="dist">${esc(money(i.val))} ›</button></li>`; }).join('')}</ul></section>`;
   }
 
   /* where this order is placed from; the host switches it when the restaurant doesn't answer or won't deliver */
@@ -2041,6 +2078,7 @@
       ${before}
       ${placed || st === 'closed' ? collectSheet(c, bill) || `<p class="empty">${esc(t('noBill'))}</p>` : ''}
       ${payBox}
+      ${missSummary(c, null, null)}
       ${closeBox(c, st, settledAll)}
     </section>`;
     if (host && S.route.tab === 'collect') {
@@ -2056,6 +2094,7 @@
       </section>` : ''}
       ${placed ? `<ul class="bills collect">${rows.map(r => billCard(c, r, host, st, 'collect')).join('')}</ul>` : ''}
       ${payBox}
+      ${missSummary(c, null, null)}
       ${closeBox(c, st, settledAll)}
     </section>`;
     }
@@ -2295,6 +2334,7 @@
         ${stPeoplePicker()}
       </section>`}
 
+      ${refundsPanel()}
       ${isAdmin() && S.gid ? walletPanel() : ''}
       ${owe.length ? '' : `<p class="banner ok"><span>${esc(t('moneyAllClear'))}</span></p>`}
       ${stHosts(me(), moneyCarts()).length ? `<button class="row-link st-link" data-act="statement" data-key="${esc(me())}"><span><strong>📄 ${esc(t('stMine'))}</strong><small class="muted">${esc(t('stMineHint'))}</small></span><span class="chev" aria-hidden="true">›</span></button>` : ''}
@@ -4452,6 +4492,13 @@
       if (same) same.qty = C.num(same.qty) + 1; else m.missing.push(unit);
       await saveMember(c, k, m, true); toast(t('missDone', { name: C.fixSpelling(it.name) }));
     },
+    rfFiled: () => { const c = curCart(); if (!c || !isHost(c)) return; patch(c, { 'refund.filedAt': Date.now() }); toast(t('rfFiledOk')); },
+    rfDone: () => {
+      const c = curCart(); if (!c || !isHost(c)) return;
+      const inp = document.getElementById('rfAmt'); const a = C.round2(C.num(inp ? inp.value : refundInfo(c).val));
+      patch(c, { 'refund.refundedAt': Date.now(), 'refund.amount': a, 'refund.filedAt': (c.refund || {}).filedAt || Date.now() }); toast(t('rfDoneOk', { a: money(a) }));
+    },
+    rfUndo: () => { const c = curCart(); if (!c || !isHost(c)) return; patch(c, { 'refund.refundedAt': null, 'refund.amount': null }); },
     missBack: async el => {
       const c = curCart(); if (!c || !isHost(c) || stageOf(c) === 'settled') return toast(t('billedLocked'), 'warn');
       const k = el.dataset.k, m = memberFor(c, k), i = +el.dataset.i, ms = (m.missing || [])[i]; if (!ms) return;
