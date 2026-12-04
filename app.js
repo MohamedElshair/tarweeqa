@@ -1668,7 +1668,10 @@
     </section>`;
   }
   // charges the people pay on top of the receipt (the restaurant's usual ones the host got free)
-  const restExtra = c => C.round2((c.charges || []).filter(ch => ch.fromRest).reduce((a, ch) => a + (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), 0));
+  // a charge marked "profit" was charged to people but never actually paid (e.g. delivery free with Talabat Pro).
+  // Unset → follows the old rule: the restaurant's usual charges added after the receipt (fromRest).
+  const isProfit = ch => ch.profit != null ? !!ch.profit : !!ch.fromRest;
+  const restExtra = c => C.round2((c.charges || []).filter(isProfit).reduce((a, ch) => a + (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), 0));
   function paidCheck(c, bill) {
     const actual = C.num(c.receiptTotal);
     const diff = actual > 0 ? C.round2(actual - (bill.grand - restExtra(c))) : 0;
@@ -1964,6 +1967,7 @@
         </select>
         ${(ch.split === 'person') ? `<select id="ch-p-${esc(ch.id)}" data-change="chPerson" data-i="${i}" aria-label="${esc(t('splitPerson'))}">${eaters.map(k => `<option value="${esc(k)}"${ch.person === k ? ' selected' : ''}>${esc(ppl[k].name)}</option>`).join('')}</select>` : ''}
         <button type="button" class="icon-btn" data-act="delCharge" data-i="${i}" aria-label="${esc(t('delete'))}">×</button>
+        <label class="check ch-profit"><input type="checkbox" data-change="chProfit" data-i="${i}"${isProfit(ch) ? ' checked' : ''}><span>${esc(t('pfIsProfitQ'))}</span></label>
         ${ch.kind === 'discount' ? `<small class="ch-note">${esc(t('discountNote'))}</small>` : ''}
       </li>`).join('')}</ul>` : ''}
       <div class="quick-add">${KINDS.map(k => `<button type="button" class="chip-btn" data-act="addCharge" data-kind="${k}">+ ${esc(t('kind_' + k))}</button>`).join('')}</div>
@@ -2064,48 +2068,57 @@
     const host = bill.rows.find(r => r.isHost);
     const myShare = host ? C.num(host.total) : 0, myFood = host ? C.num(host.subtotal) : 0;
     const charged = C.round2(bill.grand + bill.tqFees + bill.hostFees);
-    const typed = C.num(c.receiptTotal) > 0;
-    const receipt = typed ? C.round2(C.num(c.receiptTotal)) : C.round2(bill.grand - restExtra(c));
-    const profit = C.round2(bill.collected - receipt);
-    const restFree = restExtra(c), fees = C.round2(bill.tqFees + bill.hostFees), round = C.round2(bill.collected - charged);
-    const other = C.round2(profit - restFree - fees - round);
-    const fromOthers = C.round2(bill.collected - myShare);
-    const outOfPocket = C.round2(receipt - myShare);          // what I paid for the others
-    const got = C.round2(bill.paidSum);
+    const marked = restExtra(c);                                   // charges people paid that I didn't
+    const realPaid = C.round2(bill.grand - marked);                // food + the charges really paid
+    const profit = C.round2(bill.collected - realPaid);
+    const fees = C.round2(bill.tqFees + bill.hostFees), round = C.round2(bill.collected - charged);
+    const typed = C.num(c.receiptTotal) > 0 ? C.round2(C.num(c.receiptTotal)) : 0;
+    const typedDiff = typed ? C.round2(typed - realPaid) : 0;
+    const fromOthers = C.round2(bill.collected - myShare), got = C.round2(bill.paidSum);
     const sg = v => (v > 0 ? '+ ' : v < 0 ? '− ' : '') + money(Math.abs(v));
     const sgn = v => (v < 0 ? '−' : '+') + C.fmtMoney(Math.abs(v));
-    const line = (lbl, v, cls) => `<li class="${cls || ''}"><span>${esc(lbl)}</span><b class="tnum">${v}</b></li>`;
-    const restNames = (c.charges || []).filter(ch => ch.fromRest).map(ch => ch.label).join('، ');
     const tile = (lbl, v, note, cls) => `<div class="${cls || ''}"><span>${esc(lbl)}</span><strong>${esc(money(v))}</strong>${note ? `<small class="muted">${esc(note)}</small>` : ''}</div>`;
+    const line = (lbl, v, cls) => `<li class="${cls || ''}"><span>${esc(lbl)}</span><b class="tnum">${v}</b></li>`;
+    const list = (c.charges || []).map((ch, i) => ({ ch, i })).filter(x => C.num(x.ch.amount));
+    const chRow = ({ ch, i }) => { const v = (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), on = isProfit(ch);
+      return `<li class="pf-ch${on ? ' on' : ''}"><label class="pf-chk"><input type="checkbox" data-change="chProfit" data-i="${i}"${on ? ' checked' : ''}><span>${esc(ch.label)}</span></label>
+        <b class="tnum">${esc(sgn(v))}</b><small class="${on ? 'pf-tag-p' : 'muted'}">${esc(on ? t('pfIsProfit') : t('pfIsPaid'))}</small></li>`; };
     return `<section class="panel profit-box">
       <p class="label">📊 ${esc(t('pfTitle'))}</p>
       <div class="pf-grid tnum">
         ${tile(t('pfFood'), bill.food, t('pfFoodN', { n: bill.rows.filter(r => r.subtotal > 0).length }))}
         ${tile(t('pfCharged'), charged, t('chargesN', { a: sgn(C.round2(charged - bill.food)) }))}
         ${tile(t('pfCollected'), bill.collected, round ? t('roundExtra') + ' ' + sgn(round) : '')}
-        ${tile(t('pfReceipt'), receipt, typed ? t('pfReceiptTyped') : t('pfReceiptEst'))}
+        ${tile(t('pfPaid'), realPaid, t('pfPaidN'))}
         ${tile(t('pfMine'), myShare, Math.abs(myShare - myFood) > 0.009 ? t('pfMineCh', { a: money(myFood) }) : t('pfMineFood'))}
         ${tile(t('pfProfit'), profit, '', 'pf-profit ' + (profit < -0.009 ? 'neg' : 'pos'))}
       </div>
+      <div class="pf-charges">
+        <p class="label">${esc(t('pfMarkT'))}</p>
+        <p class="muted small-text">${esc(t('pfMarkHint'))}</p>
+        <ul>${list.map(chRow).join('')}
+          ${fees ? `<li class="pf-ch on fixed"><span>${esc(t('pfWtq'))}</span><b class="tnum">${esc(sgn(fees))}</b><small class="pf-tag-p">${esc(t('pfIsProfit'))}</small></li>` : ''}
+          ${round ? `<li class="pf-ch on fixed"><span>${esc(t('pfWround'))}</span><b class="tnum">${esc(sgn(round))}</b><small class="pf-tag-p">${esc(t('pfIsProfit'))}</small></li>` : ''}
+        </ul>
+      </div>
+      ${typed && Math.abs(typedDiff) >= 0.05 ? `<p class="small-text pc-warn">⚠ ${esc(t('pfTypedOff', { a: money(typed), b: money(realPaid), d: sgn(typedDiff) }))}</p>` : typed ? `<p class="small-text pc-ok">✓ ${esc(t('pfTypedOk', { a: money(typed) }))}</p>` : ''}
       <details class="cs-why pf-why"${openSet('pfwhy_' + c.id)} data-set="pfwhy_${esc(c.id)}"><summary>${esc(t('pfWhy'))}</summary><ul>
         ${line(t('pfW1'), esc(money(bill.collected)))}
-        ${line(t('pfW2'), esc('− ' + money(receipt)))}
+        ${line(t('pfW2'), esc('− ' + money(realPaid)))}
         ${line(t('pfProfit'), esc(sg(profit)), 'sub')}
-        ${Math.abs(restFree) > 0.009 ? line(t('pfWrest', { k: restNames }), esc(sg(restFree))) : ''}
+        ${list.filter(x => isProfit(x.ch)).map(({ ch }) => line(ch.label, esc(sg((ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount))))).join('')}
         ${Math.abs(fees) > 0.009 ? line(t('pfWtq'), esc(sg(fees))) : ''}
         ${Math.abs(round) > 0.009 ? line(t('pfWround'), esc(sg(round))) : ''}
-        ${Math.abs(other) > 0.009 ? line(t('pfWother'), esc(sg(other))) : ''}
       </ul><ul>
-        ${line(t('pfWpaid'), esc(money(receipt)))}
+        ${line(t('pfWpaid'), esc(money(realPaid)))}
         ${line(t('pfWmine'), esc('− ' + money(myShare)))}
-        ${line(t('pfWout'), esc(money(outOfPocket)), 'sub')}
+        ${line(t('pfWout'), esc(money(C.round2(realPaid - myShare))), 'sub')}
         ${line(t('pfWothers'), esc(money(fromOthers)))}
         ${line(t('pfWgot'), esc(money(got)))}
         ${line(got + 0.009 >= fromOthers ? t('pfWdone') : t('pfWleft'), esc(money(Math.max(0, C.round2(fromOthers - got)))), 'total')}
-      </ul>${typed ? '' : `<p class="muted small-text">${esc(t('pfEstHint'))}</p>`}</details>
+      </ul></details>
     </section>`;
   }
-
   function tabBill(c, st, host) {
     const placed = st === 'ordered' || st === 'settled';
     const bill = billFor(c);
@@ -6599,7 +6612,7 @@
           ${line(t('csW1'), esc(money(paidTalabat)))}
           ${line(t('csW2'), esc('− ' + money(host ? host.total : 0)))}
           ${line(t('csW3'), esc(money(shouldCollect)), 'sub')}
-          ${Math.abs(extra) > 0.009 ? line(t('csWrest', { k: (c.charges || []).filter(ch => ch.fromRest).map(ch => ch.label).join('، ') }), esc(sg(extra))) : ''}
+          ${Math.abs(extra) > 0.009 ? line(t('csWrest', { k: (c.charges || []).filter(isProfit).map(ch => ch.label).join('، ') }), esc(sg(extra))) : ''}
           ${Math.abs(round) > 0.009 ? line(t('csW4'), esc(sg(round))) : ''}
           ${Math.abs(old) > 0.009 ? line(old > 0 ? t('csW5') : t('csW5b'), esc(sg(old))) : ''}
           ${line(t('csDue'), esc(money(due)), 'total')}
@@ -6813,6 +6826,7 @@
       it.note = el.value.trim(); saveMember(c, key, m);
     },
     chLabel: el => { const c = curCart(); const list = clone(c.charges); list[+el.dataset.i].label = el.value.trim() || list[+el.dataset.i].label; patch(c, { charges: list }); },
+    chProfit: el => { const c = curCart(); const list = clone(c.charges); list[+el.dataset.i].profit = el.checked; patch(c, { charges: list }); },
     chAmount: el => { const c = curCart(); const list = clone(c.charges); list[+el.dataset.i].amount = C.round2(Math.abs(C.num(el.value))); patch(c, { charges: list }); },
     chSplit: el => {
       const c = curCart(); const list = clone(c.charges); const ch = list[+el.dataset.i];

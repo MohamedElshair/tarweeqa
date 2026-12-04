@@ -1678,3 +1678,14 @@ html, body { overflow-x: clip; }
 .pf-grid .pf-profit.neg { border-color: var(--danger, #c0392b); }
 .pf-grid .pf-profit.neg strong { color: var(--danger, #c0392b); }
 .pf-why ul + ul { border-top: 1px solid var(--line); }
+
+.pf-charges { margin-top: 12px; }
+.pf-charges ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.pf-ch { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); margin-bottom: 6px; background: var(--surface); }
+.pf-ch.on { border-color: var(--ok); background: var(--ok-soft); }
+.pf-ch small { grid-column: 1 / -1; font-size: .74rem; }
+.pf-ch .pf-tag-p { color: var(--ok); font-weight: 700; }
+.pf-chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.pf-chk input { width: 20px; height: 20px; accent-color: var(--ok); }
+.pf-ch.fixed span { padding-inline-start: 28px; }
+.ch-profit { flex-basis: 100%; font-size: .82rem; }
