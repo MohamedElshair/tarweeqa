@@ -434,6 +434,20 @@
     spyT = setTimeout(() => { spyT = 0; spyCats(); }, 80);
   }, { passive: true });
 
+  // «back to the top»: shows once the page is scrolled down a screen
+  function toTopState() {
+    let b = document.getElementById('to-top');
+    if (!b) {
+      b = document.createElement('button');
+      b.id = 'to-top'; b.className = 'to-top'; b.type = 'button'; b.hidden = true;
+      b.setAttribute('aria-label', t('toTop')); b.title = t('toTop'); b.textContent = '↑';
+      b.addEventListener('click', () => { const fast = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; window.scrollTo({ top: 0, behavior: fast ? 'auto' : 'smooth' }); });
+      document.body.appendChild(b);
+    }
+    b.setAttribute('aria-label', t('toTop')); b.title = t('toTop');
+    b.hidden = window.scrollY < Math.max(500, window.innerHeight * 0.8);
+  }
+  window.addEventListener('scroll', () => { if (!S._ttT) S._ttT = requestAnimationFrame(() => { S._ttT = 0; toTopState(); }); }, { passive: true });
   function shell(body) {
     const demo = isLocal();
     let acting = '';
@@ -3177,7 +3191,17 @@
     syncDraft();
     return draftSig() !== S.draftBase;
   }
+  // a Save button right in the section being edited (no need to go to the bottom); shown only when something changed
+  function secSave() {
+    const on = S.savedFlash || S.saving || (!S.pickMode && draftDirty());
+    return `<div class="sec-save-row"${on ? '' : ' hidden'}><button class="primary small sec-save" data-act="saveRestaurant"${S.savedFlash || S.saving ? ' disabled' : ''}>${esc(S.savedFlash ? '✓ ' + t('savedDone') : S.saving ? t('savingNow') : '💾 ' + t('save'))}</button></div>`;
+  }
   function saveBarState() {
+    document.querySelectorAll('.sec-save-row').forEach(row => {
+      const b = row.querySelector('button'), on = S.savedFlash || S.saving || (!S.pickMode && draftDirty());
+      row.hidden = !on; b.disabled = !!(S.savedFlash || S.saving); b.classList.toggle('ok', !!S.savedFlash);
+      b.textContent = S.savedFlash ? '✓ ' + t('savedDone') : S.saving ? t('savingNow') : '💾 ' + t('save');
+    });
     const bar = document.querySelector('.save-bar'); if (!bar) return;
     const btn = bar.querySelector('[data-act="saveRestaurant"]');
     bar.classList.remove('bye');
@@ -3340,6 +3364,7 @@
         ${linkField('r-talabat', 'talabatUrl', t('talabatLink'), d.talabatUrl, 'https://www.talabat.com/egypt/…')}
         ${linkField('r-web', 'webUrl', t('restLink'), d.webUrl, 'https://…', t('restLinkHint'))}
         ${linkField('r-menu', 'menuUrl', t('menuLink'), d.menuUrl, 'https://…', t('menuLinkHint'))}
+        ${secSave()}
       </section>
       ${placePanel(d)}
       <section class="panel form src-panel">
@@ -3358,6 +3383,7 @@
           ${isSiteAdmin() ? `<label class="field"><span>${esc(t('tqRestFee'))}</span><input id="rf-tq" class="tnum" inputmode="decimal" data-fee="tqFee" value="${f.tqFee ? esc(f.tqFee) : ''}" placeholder="0"></label>` : ''}
         </div>
         <small class="muted">${esc(t('feesAmtHint'))}</small>
+        ${secSave()}
       </section>
 
       ${!d.items.length ? `<section class="panel setup">

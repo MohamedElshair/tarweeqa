@@ -1646,3 +1646,20 @@ a.link { color: var(--accent); text-decoration: none; }
 /* the whole description, never cut */
 .dish-desc { display: block; font-size: .8rem; line-height: 1.5; color: var(--muted, #6b7a72); font-weight: 400; white-space: normal; overflow-wrap: anywhere; margin-top: 2px; }
 .ed-desc { display: block; font-size: .78rem; line-height: 1.5; color: var(--muted, #6b7a72); font-weight: 400; white-space: normal; overflow-wrap: anywhere; margin-top: 2px; }
+
+/* Save stays above the bottom navigation bar (it used to sit right behind it) */
+body:has(.bottom-nav) .sticky-actions.save-bar { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+/* Save inside the section being edited */
+.sec-save-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+.sec-save-row[hidden] { display: none; }
+.sec-save { min-width: 9em; }
+.sec-save.ok, .sec-save.ok:disabled { background: var(--ok); border-color: var(--ok); color: var(--bg); opacity: 1; }
+/* back to the top */
+.to-top { position: fixed; inset-inline-end: 16px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 31; width: 46px; height: 46px; border-radius: 50%;
+  border: 1px solid var(--line, #eadfce); background: var(--card, #fff); color: var(--accent); font-size: 1.4rem; font-weight: 700; line-height: 1;
+  box-shadow: 0 4px 14px rgba(0,0,0,.14); display: grid; place-items: center; cursor: pointer; }
+.to-top[hidden] { display: none; }
+body:has(.save-bar:not(.away)) .to-top { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+body:not(:has(.bottom-nav)) .to-top { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+/* the page never scrolls sideways, whatever is inside it */
+html, body { overflow-x: clip; }
