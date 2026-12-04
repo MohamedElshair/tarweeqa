@@ -7252,7 +7252,7 @@
     return {
       title: title || '', ownerId: me(), ownerName: p.name, ownerPhone: p.phone,
       createdAt: Date.now(), closesAt,
-      candidates: [], candidateInfo: {}, votes: {}, members: {}, payments: {}, charges: [], roundUp: true,
+      candidates: [], candidateInfo: {}, votes: {}, members: {}, payments: {}, charges: [], roundUp: false,
       payInfo: payInfo || { instapay: p.instapay || '', instapayLink: p.instapayLink || '', wallet: p.wallet || '' },
       hostExempt: !!p.hostExempt, hostFee: 0, hostFeeLabel: t('hostFeeLabel'),
       tqFee: { mode: p.tqFeeMode || 'pct', value: C.num(p.tqFeeValue) || 0 }, tqFeeLabel: t('tqFeeLabel')
@@ -7473,6 +7473,9 @@
     const err = e => console.warn(e);
     groupUnsubs.push(S.store.onGroup(gid, g => {
       S.group = g;
+      // bills are exact to the piaster now (overpaid → wallet, underpaid → debt): the daily order stops rounding up too
+      const sb = g && g.schedule && g.schedule.base;
+      if (sb && sb.roundUp && (isAdmin() || g.ownerId === me())) S.store.patchGroup(gid, { 'schedule.base.roundUp': false }).catch(() => { });
       if (!g) {   // deleted (or gone): drop it, its orders and reminders, and move to another group if there is one
         S.gid = null; S.carts = []; S.restaurants = []; LS.del('tarweeqa.gid');
         const next = (S.groups || []).find(x => x.id !== gid && !x.deletedAt);
