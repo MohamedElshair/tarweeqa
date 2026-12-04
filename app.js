@@ -1194,6 +1194,11 @@
   const etaMinOf = c => C.num(c.etaMin) || C.num((S.restaurants.find(r => r.id === c.restaurantId) || {}).etaMin) || 45;
   const etaOf = c => C.num(c.orderedAt || c.closesAt) + etaMinOf(c) * 60000;
   function etaBox(c) {
+    // the food came: the clock stops and says how long it took (and how early/late against the usual time)
+    if (c.arrivedAt) {
+      const took = Math.max(0, Math.round((C.num(c.arrivedAt) - C.num(c.orderedAt || c.closesAt)) / 60000)), off = Math.round((C.num(c.arrivedAt) - etaOf(c)) / 60000);
+      return `<div class="eta-box done${off > 0 ? ' late' : ''}"><span>${esc(t('etaCame'))}</span><b class="tnum">${esc(t('etaMin', { m: took }))}</b><small class="muted">${esc(off > 0 ? t('etaCameLate', { m: off, e: etaMinOf(c) }) : off < 0 ? t('etaCameEarly', { m: -off, e: etaMinOf(c) }) : t('etaCameOnTime', { e: etaMinOf(c) }))}</small></div>`;
+    }
     const left = etaOf(c) - Date.now();
     return `<div class="eta-box${left < 0 ? ' late' : ''}"><span data-eta-lbl>${esc(left < 0 ? t('etaLate') : t('etaLeft'))}</span><b class="tnum" data-eta="${etaOf(c)}">${esc(clockTxt(Math.abs(left)))}</b><small class="muted">${esc(t('etaAt', { t: fmtTime(etaOf(c)), m: etaMinOf(c) }))}</small></div>`;
   }
@@ -1668,7 +1673,12 @@
     </section>`;
   }
   // charges the people pay on top of the receipt (the restaurant's usual ones the host got free)
-  const restExtra = c => C.round2((c.charges || []).filter(ch => ch.fromRest).reduce((a, ch) => a + (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), 0));
+  // a charge marked "profit" was charged to people but never actually paid (e.g. delivery free with Talabat Pro).
+  // Unset → follows the old rule: the restaurant's usual charges added after the receipt (fromRest).
+  // Talabat Pro: the host never pays Talabat's delivery, so on a Talabat order delivery is profit unless he unticks it
+  const talabatOrder = c => { try { const s = srcInfo(c), x = (s.list || []).find(y => y.id === s.cur); return (x && x.kind ? x.kind : s.cur) === 'talabat'; } catch (e) { return false; } };
+  const isProfit = (ch, c) => ch.profit != null ? !!ch.profit : !!ch.fromRest || (ch.kind === 'delivery' && !!c && talabatOrder(c));
+  const restExtra = c => C.round2((c.charges || []).filter(ch => isProfit(ch, c)).reduce((a, ch) => a + (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), 0));
   function paidCheck(c, bill) {
     const actual = C.num(c.receiptTotal);
     const diff = actual > 0 ? C.round2(actual - (bill.grand - restExtra(c))) : 0;
@@ -1964,6 +1974,7 @@
         </select>
         ${(ch.split === 'person') ? `<select id="ch-p-${esc(ch.id)}" data-change="chPerson" data-i="${i}" aria-label="${esc(t('splitPerson'))}">${eaters.map(k => `<option value="${esc(k)}"${ch.person === k ? ' selected' : ''}>${esc(ppl[k].name)}</option>`).join('')}</select>` : ''}
         <button type="button" class="icon-btn" data-act="delCharge" data-i="${i}" aria-label="${esc(t('delete'))}">×</button>
+        <label class="check ch-profit"><input type="checkbox" data-change="chProfit" data-i="${i}"${isProfit(ch, c) ? ' checked' : ''}><span>${esc(t('pfIsProfitQ'))}</span></label>
         ${ch.kind === 'discount' ? `<small class="ch-note">${esc(t('discountNote'))}</small>` : ''}
       </li>`).join('')}</ul>` : ''}
       <div class="quick-add">${KINDS.map(k => `<button type="button" class="chip-btn" data-act="addCharge" data-kind="${k}">+ ${esc(t('kind_' + k))}</button>`).join('')}</div>
@@ -2057,6 +2068,64 @@
     </div>`;
   }
 
+  /* the host's own numbers for one order: what people ordered, what they're charged, what the receipt says,
+     the host's own share, and what he keeps. Profit = everything collected (his own share included) − what he paid. */
+  function profitBox(c, bill) {
+    if (!isHost(c) || !bill.rows.length) return '';
+    const host = bill.rows.find(r => r.isHost);
+    const myShare = host ? C.num(host.total) : 0, myFood = host ? C.num(host.subtotal) : 0;
+    const charged = C.round2(bill.grand + bill.tqFees + bill.hostFees);
+    const marked = restExtra(c);                                   // charges people paid that I didn't
+    const realPaid = C.round2(bill.grand - marked);                // food + the charges really paid
+    const profit = C.round2(bill.collected - realPaid);
+    const fees = C.round2(bill.tqFees + bill.hostFees), round = C.round2(bill.collected - charged);
+    const typed = C.num(c.receiptTotal) > 0 ? C.round2(C.num(c.receiptTotal)) : 0;
+    const typedDiff = typed ? C.round2(typed - realPaid) : 0;
+    const fromOthers = C.round2(bill.collected - myShare), got = C.round2(bill.paidSum);
+    const sg = v => (v > 0 ? '+ ' : v < 0 ? '− ' : '') + money(Math.abs(v));
+    const sgn = v => (v < 0 ? '−' : '+') + C.fmtMoney(Math.abs(v));
+    const tile = (lbl, v, note, cls) => `<div class="${cls || ''}"><span>${esc(lbl)}</span><strong>${esc(money(v))}</strong>${note ? `<small class="muted">${esc(note)}</small>` : ''}</div>`;
+    const line = (lbl, v, cls) => `<li class="${cls || ''}"><span>${esc(lbl)}</span><b class="tnum">${v}</b></li>`;
+    const list = (c.charges || []).map((ch, i) => ({ ch, i })).filter(x => C.num(x.ch.amount));
+    const chRow = ({ ch, i }) => { const v = (ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount), on = isProfit(ch, c);
+      return `<li class="pf-ch${on ? ' on' : ''}"><label class="pf-chk"><input type="checkbox" data-change="chProfit" data-i="${i}"${on ? ' checked' : ''}><span>${esc(ch.label)}</span></label>
+        <b class="tnum">${esc(sgn(v))}</b><small class="${on ? 'pf-tag-p' : 'muted'}">${esc(on ? t('pfIsProfit') : t('pfIsPaid'))}</small></li>`; };
+    return `<section class="panel profit-box">
+      <p class="label">📊 ${esc(t('pfTitle'))}</p>
+      <div class="pf-grid tnum">
+        ${tile(t('pfFood'), bill.food, t('pfFoodN', { n: bill.rows.filter(r => r.subtotal > 0).length }))}
+        ${tile(t('pfCharged'), charged, t('chargesN', { a: sgn(C.round2(charged - bill.food)) }))}
+        ${tile(t('pfCollected'), bill.collected, round ? t('roundExtra') + ' ' + sgn(round) : '')}
+        ${tile(t('pfPaid'), realPaid, t('pfPaidN'))}
+        ${tile(t('pfMine'), myShare, Math.abs(myShare - myFood) > 0.009 ? t('pfMineCh', { a: money(myFood) }) : t('pfMineFood'))}
+        ${tile(t('pfProfit'), profit, '', 'pf-profit ' + (profit < -0.009 ? 'neg' : 'pos'))}
+      </div>
+      <div class="pf-charges">
+        <p class="label">${esc(t('pfMarkT'))}</p>
+        <p class="muted small-text">${esc(t('pfMarkHint'))}</p>
+        <ul>${list.map(chRow).join('')}
+          ${fees ? `<li class="pf-ch on fixed"><span>${esc(t('pfWtq'))}</span><b class="tnum">${esc(sgn(fees))}</b><small class="pf-tag-p">${esc(t('pfIsProfit'))}</small></li>` : ''}
+          ${round ? `<li class="pf-ch on fixed"><span>${esc(t('pfWround'))}</span><b class="tnum">${esc(sgn(round))}</b><small class="pf-tag-p">${esc(t('pfIsProfit'))}</small></li>` : ''}
+        </ul>
+      </div>
+      ${typed && Math.abs(typedDiff) >= 0.05 ? `<p class="small-text pc-warn">⚠ ${esc(t('pfTypedOff', { a: money(typed), b: money(realPaid), d: sgn(typedDiff) }))}</p>` : typed ? `<p class="small-text pc-ok">✓ ${esc(t('pfTypedOk', { a: money(typed) }))}</p>` : ''}
+      <details class="cs-why pf-why"${openSet('pfwhy_' + c.id)} data-set="pfwhy_${esc(c.id)}"><summary>${esc(t('pfWhy'))}</summary><ul>
+        ${line(t('pfW1'), esc(money(bill.collected)))}
+        ${line(t('pfW2'), esc('− ' + money(realPaid)))}
+        ${line(t('pfProfit'), esc(sg(profit)), 'sub')}
+        ${list.filter(x => isProfit(x.ch, c)).map(({ ch }) => line(ch.label, esc(sg((ch.kind === 'discount' ? -1 : 1) * C.num(ch.amount))))).join('')}
+        ${Math.abs(fees) > 0.009 ? line(t('pfWtq'), esc(sg(fees))) : ''}
+        ${Math.abs(round) > 0.009 ? line(t('pfWround'), esc(sg(round))) : ''}
+      </ul><ul>
+        ${line(t('pfWpaid'), esc(money(realPaid)))}
+        ${line(t('pfWmine'), esc('− ' + money(myShare)))}
+        ${line(t('pfWout'), esc(money(C.round2(realPaid - myShare))), 'sub')}
+        ${line(t('pfWothers'), esc(money(fromOthers)))}
+        ${line(t('pfWgot'), esc(money(got)))}
+        ${line(got + 0.009 >= fromOthers ? t('pfWdone') : t('pfWleft'), esc(money(Math.max(0, C.round2(fromOthers - got)))), 'total')}
+      </ul></details>
+    </section>`;
+  }
   function tabBill(c, st, host) {
     const placed = st === 'ordered' || st === 'settled';
     const bill = billFor(c);
@@ -2094,6 +2163,7 @@
     if (host && (S.route.tab === 'sheet' || S.route.tab === 'collect')) return `<section class="stack">
       ${before}
       ${placed || st === 'closed' ? collectSheet(c, bill) || `<p class="empty">${esc(t('noBill'))}</p>` : ''}
+      ${placed || st === 'closed' ? profitBox(c, bill) : ''}
       ${payBox}
       ${missSummary(c, null, null)}
       ${closeBox(c, st, settledAll)}
@@ -2120,6 +2190,7 @@
       ${host && (placed || st === 'closed') && others.length && !(S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode !== 'remindOrder') ? `<button class="wa big block send-top" data-act="issueInvoices">${waIcon()} ${esc(t('sendInvoicesTop', { n: others.length }))}</button>
         <p class="muted small-text center">${esc(t('sendInvoicesTopHint'))}</p>` : ''}
       ${host ? summary.replace(/<div class="paid-bar">[\s\S]*?<\/span><\/div>/, '') : ''}
+      ${host && (placed || st === 'closed') ? profitBox(c, bill) : ''}
       ${host && (placed || st === 'closed') ? combinedInvoice(c, bill) : ''}
       ${!host && placed && c.invoices && c.invoices[me()] ? `<button class="secondary block" data-act="previewInvoice" data-key="${esc(me())}">${esc(t('viewMyInvoice'))}</button>` : ''}
       ${host && placed ? `<p class="muted small-text">${esc(t('sendAllHint'))}</p>` : ''}
@@ -6548,7 +6619,7 @@
           ${line(t('csW1'), esc(money(paidTalabat)))}
           ${line(t('csW2'), esc('− ' + money(host ? host.total : 0)))}
           ${line(t('csW3'), esc(money(shouldCollect)), 'sub')}
-          ${Math.abs(extra) > 0.009 ? line(t('csWrest', { k: (c.charges || []).filter(ch => ch.fromRest).map(ch => ch.label).join('، ') }), esc(sg(extra))) : ''}
+          ${Math.abs(extra) > 0.009 ? line(t('csWrest', { k: (c.charges || []).filter(ch => isProfit(ch, c)).map(ch => ch.label).join('، ') }), esc(sg(extra))) : ''}
           ${Math.abs(round) > 0.009 ? line(t('csW4'), esc(sg(round))) : ''}
           ${Math.abs(old) > 0.009 ? line(old > 0 ? t('csW5') : t('csW5b'), esc(sg(old))) : ''}
           ${line(t('csDue'), esc(money(due)), 'total')}
@@ -6762,6 +6833,7 @@
       it.note = el.value.trim(); saveMember(c, key, m);
     },
     chLabel: el => { const c = curCart(); const list = clone(c.charges); list[+el.dataset.i].label = el.value.trim() || list[+el.dataset.i].label; patch(c, { charges: list }); },
+    chProfit: el => { const c = curCart(); const list = clone(c.charges); list[+el.dataset.i].profit = el.checked; patch(c, { charges: list }); },
     chAmount: el => { const c = curCart(); const list = clone(c.charges); list[+el.dataset.i].amount = C.round2(Math.abs(C.num(el.value))); patch(c, { charges: list }); },
     chSplit: el => {
       const c = curCart(); const list = clone(c.charges); const ch = list[+el.dataset.i];
@@ -7187,7 +7259,7 @@
     return {
       title: title || '', ownerId: me(), ownerName: p.name, ownerPhone: p.phone,
       createdAt: Date.now(), closesAt,
-      candidates: [], candidateInfo: {}, votes: {}, members: {}, payments: {}, charges: [], roundUp: true,
+      candidates: [], candidateInfo: {}, votes: {}, members: {}, payments: {}, charges: [], roundUp: false,
       payInfo: payInfo || { instapay: p.instapay || '', instapayLink: p.instapayLink || '', wallet: p.wallet || '' },
       hostExempt: !!p.hostExempt, hostFee: 0, hostFeeLabel: t('hostFeeLabel'),
       tqFee: { mode: p.tqFeeMode || 'pct', value: C.num(p.tqFeeValue) || 0 }, tqFeeLabel: t('tqFeeLabel')
@@ -7408,6 +7480,9 @@
     const err = e => console.warn(e);
     groupUnsubs.push(S.store.onGroup(gid, g => {
       S.group = g;
+      // bills are exact to the piaster now (overpaid → wallet, underpaid → debt): the daily order stops rounding up too
+      const sb = g && g.schedule && g.schedule.base;
+      if (sb && sb.roundUp && (isAdmin() || g.ownerId === me())) S.store.patchGroup(gid, { 'schedule.base.roundUp': false }).catch(() => { });
       if (!g) {   // deleted (or gone): drop it, its orders and reminders, and move to another group if there is one
         S.gid = null; S.carts = []; S.restaurants = []; LS.del('tarweeqa.gid');
         const next = (S.groups || []).find(x => x.id !== gid && !x.deletedAt);
