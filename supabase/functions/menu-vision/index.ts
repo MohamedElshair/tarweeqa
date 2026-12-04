@@ -13,9 +13,10 @@
 // If both are set, MENU_VISION_PROVIDER = 'gemini' | 'anthropic' picks one (default: gemini).
 //
 // Jobs (the normal way): POST { token, action: 'run', jobId, meta? } — the pictures were stored with tq_import_put_images.
-//   The answer comes at once ({ ok: true }); the reading goes on here in the background and its result is written
-//   into tq_import_jobs, so any device can follow it, and the phone can be put away. 'run' again retries a failed
-//   or stalled job (its pictures are kept until the job is saved or cancelled).
+//   The answer comes at once ({ ok: true }); the reading goes on in the background, BATCH pieces per run of this
+//   function (each run saves its batch into tq_import_jobs.result and starts the next run), so a long menu never hits
+//   the time limit, and any device can follow the progress. 'run' again on a failed or stalled job goes on from the
+//   first batch not read (its pictures are kept until the job is saved or cancelled).
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -96,7 +97,7 @@ type Img = { mime: string; data: string };
 async function viaGemini(key: string, imgs: Img[]) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
     method: 'POST',
-    signal: AbortSignal.timeout(140000),
+    signal: AbortSignal.timeout(110000),
     headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: PROMPT }, ...imgs.flatMap((im, i) => [{ text: `Piece ${i + 1} of ${imgs.length}:` }, { inline_data: { mime_type: im.mime, data: im.data } }])] }],
@@ -112,7 +113,7 @@ async function viaGemini(key: string, imgs: Img[]) {
 async function viaClaude(key: string, imgs: Img[]) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    signal: AbortSignal.timeout(140000),
+    signal: AbortSignal.timeout(110000),
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
@@ -159,11 +160,6 @@ async function patchJob(id: string, fields: Record<string, unknown>) {
     body: JSON.stringify(Object.assign({ ms: Date.now() }, fields)),
   });
 }
-async function jobImages(id: string): Promise<string[]> {
-  const r = await fetch(SB_URL() + '/rest/v1/tq_import_images?select=idx,data&order=idx.asc&job_id=eq.' + encodeURIComponent(id), { headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE() } });
-  const d = await r.json();
-  return Array.isArray(d) ? d.map((x: any) => x.data) : [];
-}
 function provider() {
   const gem = Deno.env.get('GEMINI_API_KEY'), ant = Deno.env.get('ANTHROPIC_API_KEY');
   const pref = (Deno.env.get('MENU_VISION_PROVIDER') || 'gemini').toLowerCase();
@@ -175,65 +171,106 @@ function toImgs(list: string[]): Img[] | null {
   for (const u of list) { const m = String(u || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/); if (!m) return null; out.push({ mime: m[1], data: m[2] }); }
   return out;
 }
-async function readAll(imgs: Img[]) {
-  const P = provider();
-  // up to MAX_PIECES pieces per request; two requests at a time at most (free tiers count requests per minute)
-  const batches: number[][] = [];
-  for (let i = 0; i < imgs.length; i++) { const b = batches[batches.length - 1]; if (!b || b.length >= MAX_PIECES || b.reduce((a, k) => a + imgs[k].data.length, 0) + imgs[i].data.length > MAX_TOTAL) batches.push([i]); else b.push(i); }
-  const pages: any[] = imgs.map((_, i) => ({ page: i + 1, raw: [] as any[] }));
-  let model = '', prov = '';
-  const one = async (batch: number[]) => {
-    let last: any = null;
-    for (let tryN = 0; tryN < 3; tryN++) {
-      try {
-        const sub = batch.map(k => imgs[k]);
-        const r = P.use === 'gemini' ? await viaGemini(P.gem!, sub) : await viaClaude(P.ant!, sub);
-        model = r.model; prov = r.provider;
-        for (const it of strict(r.out, sub.length)) { const { piece, ...rest } = it; pages[batch[piece - 1]].raw.push(rest); }
-        return;
-      } catch (e) {
-        last = e;
-        const busy = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(String((e as Error).message || ''));
-        await new Promise(r => setTimeout(r, busy ? 12000 * (tryN + 1) : 2000));
-      }
-    }
-    for (const k of batch) { pages[k].error = 'model'; pages[k].detail = String((last as Error)?.message || last).slice(0, 300); }
-  };
-  for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(one));
-  return { pages, model, provider: prov };
+// ---------- a job is read in small batches, one batch per run of this function ----------
+// The free plan stops a function after ~150 s, so a long menu is never read in one go: each run reads BATCH pieces,
+// saves them into the job, then starts the next run itself. A stopped run is picked up again ("run" on a stalled job)
+// from the first batch not read yet — nothing read is lost.
+const BATCH = 8;
+async function getJob(id: string): Promise<any> {
+  const r = await fetch(SB_URL() + '/rest/v1/tq_import_jobs?select=id,status,pieces,result,started_ms&id=eq.' + encodeURIComponent(id), { headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE() } });
+  const d = await r.json(); return Array.isArray(d) ? d[0] : null;
 }
-async function runJob(id: string, meta: any[]) {
-  try {
-    const list = await jobImages(id);
-    const imgs = toImgs(list);
-    if (!imgs || !imgs.length) { await patchJob(id, { status: 'error', error: 'noImages' }); return; }
-    const r = await readAll(imgs);
-    r.pages.forEach((p, i) => { const m = meta && meta[i]; if (m) { p.img = m.img; p.part = m.part; } });
-    const failed = r.pages.filter(p => p.error).length;
-    if (failed === r.pages.length) await patchJob(id, { status: 'error', error: r.pages[0].detail || 'model', result: { pages: r.pages, model: r.model, provider: r.provider } });
-    else await patchJob(id, { status: 'done', error: null, review: null, hints: null, result: { pages: r.pages, model: r.model, provider: r.provider } });
-  } catch (e) {
-    await patchJob(id, { status: 'error', error: String((e as Error).message || e).slice(0, 300) });
+async function batchImages(id: string, from: number, to: number): Promise<string[]> {
+  const r = await fetch(SB_URL() + `/rest/v1/tq_import_images?select=idx,data&order=idx.asc&job_id=eq.${encodeURIComponent(id)}&idx=gte.${from}&idx=lt.${to}`, { headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE() } });
+  const d = await r.json(); return Array.isArray(d) ? d.map((x: any) => x.data) : [];
+}
+async function readBatch(imgs: Img[]) {
+  const P = provider();
+  let last: any = null;
+  for (let tryN = 0; tryN < 2; tryN++) {
+    try {
+      const r = P.use === 'gemini' ? await viaGemini(P.gem!, imgs) : await viaClaude(P.ant!, imgs);
+      return { ok: true, items: strict(r.out, imgs.length), model: r.model, provider: r.provider };
+    } catch (e) {
+      last = e;
+      const busy = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(String((e as Error).message || ''));
+      await new Promise(r => setTimeout(r, busy ? 8000 : 1500));
+    }
   }
+  return { ok: false, detail: String((last as Error)?.message || last).slice(0, 300) };
+}
+// one run: the first batch not read yet
+async function runBatch(id: string) {
+  const job = await getJob(id);
+  if (!job || job.status !== 'reading') return;
+  const R = job.result;
+  const b = (R.batches || []).findIndex((x: any) => !x.done);
+  if (b < 0) return finish(id, R);
+  const from = b * BATCH, to = Math.min(job.pieces, from + BATCH);
+  await patchJob(id, { started_ms: Date.now() });   // heartbeat: this batch is being read now
+  let res: any;
+  try {
+    const imgs = toImgs(await batchImages(id, from, to));
+    res = imgs && imgs.length ? await readBatch(imgs) : { ok: false, detail: 'noImages' };
+  } catch (e) { res = { ok: false, detail: String((e as Error).message || e).slice(0, 300) }; }
+  // fresh copy (another run may have touched other batches), then this batch's pages
+  const cur = (await getJob(id)) || job;
+  if (cur.status !== 'reading') return;
+  const R2 = cur.result;
+  for (let k = from; k < to; k++) { R2.pages[k] = Object.assign({ page: k + 1 }, R2.meta && R2.meta[k] ? { img: R2.meta[k].img, part: R2.meta[k].part } : {}, res.ok ? { raw: [] } : { error: 'model', detail: res.detail }); }
+  if (res.ok) { for (const it of res.items) { const { piece, ...rest } = it; const k = from + piece - 1; if (k < to) R2.pages[k].raw.push(rest); } R2.model = res.model; R2.provider = res.provider; }
+  R2.batches[b] = { done: true, ok: !!res.ok };
+  R2.read = R2.batches.reduce((a: number, x: any, i: number) => a + (x.done ? Math.min(job.pieces, (i + 1) * BATCH) - i * BATCH : 0), 0);
+  await patchJob(id, { result: R2 });
+  if (R2.batches.some((x: any) => !x.done)) await nextRun(id);
+  else await finish(id, R2);
+}
+async function finish(id: string, R: any) {
+  const ok = (R.pages || []).some((p: any) => p && p.raw);
+  if (ok) await patchJob(id, { status: 'done', error: null, review: null, hints: null, result: R });
+  else await patchJob(id, { status: 'error', error: ((R.pages || []).find((p: any) => p && p.detail) || {}).detail || 'model', result: R });
+}
+// the next run of this same function, started from here (answers at once; it works in its own background)
+async function nextRun(id: string) {
+  try {
+    await fetch(SB_URL() + '/functions/v1/menu-vision', {
+      method: 'POST', headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'continue', jobId: id, key: SERVICE() }),
+    });
+  } catch (e) { console.warn('next run', e); }   // if this fails, the job looks stalled and any device can press "try again"
+}
+function later(p: Promise<unknown>) {
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt && rt.waitUntil) rt.waitUntil(p); else return p;
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, reason: 'method' }, 405);
   let body: any; try { body = await req.json(); } catch { return json({ ok: false, reason: 'badRequest' }, 400); }
+  if (body.action === 'continue') {   // the next batch, started by the previous run (server only)
+    if (!body.key || body.key !== SERVICE()) return json({ ok: false, reason: 'adminsOnly' }, 403);
+    await later(runBatch(String(body.jobId || '')).catch(e => console.warn(e)));
+    return json({ ok: true });
+  }
   if (body.action === 'run') {
-    // a job: checked against the group's admins by the database, then read in the background
+    // a job: checked against the group's admins by the database, then read in the background, batch after batch
     let job: any;
     try { job = await rpcAnon('tq_import_check', { p_token: String(body.token || ''), p_id: String(body.jobId || '') }); }
     catch (e) { return json({ ok: false, reason: 'adminsOnly', detail: String((e as Error).message) }, 403); }
     if (!provider().use) return json({ ok: false, reason: 'noKey' });
-    const stalled = job.status === 'reading' && (!job.startedMs || job.now - job.startedMs > 4 * 60000);
+    const stalled = job.status === 'reading' && (!job.startedMs || job.now - job.startedMs > 3.5 * 60000);
     if (!['uploading', 'error'].includes(job.status) && !stalled) return json({ ok: true, already: job.status });
-    await patchJob(job.id, { status: 'reading', started_ms: Date.now(), error: null });
-    const work = runJob(job.id, Array.isArray(body.meta) ? body.meta : []);
-    // keep working after the answer has gone (the phone may close the page now)
-    const rt = (globalThis as any).EdgeRuntime;
-    if (rt && rt.waitUntil) rt.waitUntil(work); else await work;
+    // keep what was read already (a retry goes on from the first batch not read); a new job starts the list
+    const n = job.pieces, nb = Math.ceil(n / BATCH);
+    let R = job.result && Array.isArray(job.result.batches) && job.result.batches.length === nb ? job.result : null;
+    if (R) R.batches = R.batches.map((x: any) => x.done && x.ok ? x : { done: false });
+    else R = { pages: Array.from({ length: n }, (_, k) => ({ page: k + 1, pending: true })), batches: Array.from({ length: nb }, () => ({ done: false })), read: 0, t0: Date.now() };
+    if (Array.isArray(body.meta) && body.meta.length) R.meta = body.meta;
+    for (let k = 0; k < n; k++) if (R.meta && R.meta[k] && R.pages[k]) { R.pages[k].img = R.meta[k].img; R.pages[k].part = R.meta[k].part; }
+    if (job.status !== 'reading') R.t0 = R.t0 || Date.now();
+    await patchJob(job.id, { status: 'reading', started_ms: Date.now(), error: null, result: R });
+    await later(runBatch(job.id).catch(e => console.warn(e)));
     return json({ ok: true, jobId: job.id });
   }
 
