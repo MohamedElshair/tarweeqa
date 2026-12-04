@@ -300,6 +300,12 @@
     receipts(gid, restName) { return this.rpc('tq_receipts_list', { p_gid: gid, p_rest_name: restName }); }
     receipt(gid, id) { return this.rpc('tq_receipt_get', { p_gid: gid, p_id: id }); }
     deleteReceipt(gid, id) { return this.rpc('tq_delete_receipt', { p_gid: gid, p_id: id }); }
+    // menu import jobs: started on one device, read on the server, followed and finished from any device
+    importCreate(gid, restName, pieces) { return this.rpc('tq_import_create', { p_gid: gid, p_rest_name: restName, p_pieces: pieces }); }
+    importPut(id, from, images) { return this.rpc('tq_import_put_images', { p_id: id, p_from: from, p_images: images }); }
+    importGet(gid, restName) { return this.rpc('tq_import_get', { p_gid: gid, p_rest_name: restName }); }
+    importReview(id, review, hints, baseMs) { return this.rpc('tq_import_review', { p_id: id, p_review: review, p_hints: hints || null, p_base_ms: baseMs == null ? null : baseMs }); }
+    importClose(id, status) { return this.rpc('tq_import_close', { p_id: id, p_status: status }); }
     invoice(gid, cid, key, secret) { return this.rpc('tq_invoice', { p_gid: gid, p_cid: cid, p_key: key, p_secret: secret }, true); }
     static nulls(patch) { const o = {}; for (const k of Object.keys(patch)) o[k] = patch[k] === undefined ? null : patch[k]; return o; }
 
