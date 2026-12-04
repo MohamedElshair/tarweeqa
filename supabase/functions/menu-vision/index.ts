@@ -11,6 +11,11 @@
 //   GEMINI_API_KEY    → Google Gemini (has a free tier). Model: GEMINI_MODEL (default below).
 //   ANTHROPIC_API_KEY → Claude. Model: ANTHROPIC_MODEL (default below).
 // If both are set, MENU_VISION_PROVIDER = 'gemini' | 'anthropic' picks one (default: gemini).
+//
+// Jobs (the normal way): POST { token, action: 'run', jobId, meta? } — the pictures were stored with tq_import_put_images.
+//   The answer comes at once ({ ok: true }); the reading goes on here in the background and its result is written
+//   into tq_import_jobs, so any device can follow it, and the phone can be put away. 'run' again retries a failed
+//   or stalled job (its pictures are kept until the job is saved or cancelled).
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -138,10 +143,100 @@ function strict(out: any, pieces: number) {
   }));
 }
 
+// ---------- jobs ----------
+const SB_URL = () => Deno.env.get('SUPABASE_URL')!;
+const SERVICE = () => Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+async function rpcAnon(fn: string, args: unknown) {
+  const key = Deno.env.get('SUPABASE_ANON_KEY')!;
+  const r = await fetch(SB_URL() + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((d && (d.message || d.hint)) || 'rpc ' + r.status);
+  return d;
+}
+async function patchJob(id: string, fields: Record<string, unknown>) {
+  await fetch(SB_URL() + '/rest/v1/tq_import_jobs?id=eq.' + encodeURIComponent(id), {
+    method: 'PATCH', headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify(Object.assign({ ms: Date.now() }, fields)),
+  });
+}
+async function jobImages(id: string): Promise<string[]> {
+  const r = await fetch(SB_URL() + '/rest/v1/tq_import_images?select=idx,data&order=idx.asc&job_id=eq.' + encodeURIComponent(id), { headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE() } });
+  const d = await r.json();
+  return Array.isArray(d) ? d.map((x: any) => x.data) : [];
+}
+function provider() {
+  const gem = Deno.env.get('GEMINI_API_KEY'), ant = Deno.env.get('ANTHROPIC_API_KEY');
+  const pref = (Deno.env.get('MENU_VISION_PROVIDER') || 'gemini').toLowerCase();
+  const use = gem && (pref !== 'anthropic' || !ant) ? 'gemini' : ant ? 'anthropic' : '';
+  return { use, gem, ant };
+}
+function toImgs(list: string[]): Img[] | null {
+  const out: Img[] = [];
+  for (const u of list) { const m = String(u || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/); if (!m) return null; out.push({ mime: m[1], data: m[2] }); }
+  return out;
+}
+async function readAll(imgs: Img[]) {
+  const P = provider();
+  // up to MAX_PIECES pieces per request; two requests at a time at most (free tiers count requests per minute)
+  const batches: number[][] = [];
+  for (let i = 0; i < imgs.length; i++) { const b = batches[batches.length - 1]; if (!b || b.length >= MAX_PIECES || b.reduce((a, k) => a + imgs[k].data.length, 0) + imgs[i].data.length > MAX_TOTAL) batches.push([i]); else b.push(i); }
+  const pages: any[] = imgs.map((_, i) => ({ page: i + 1, raw: [] as any[] }));
+  let model = '', prov = '';
+  const one = async (batch: number[]) => {
+    let last: any = null;
+    for (let tryN = 0; tryN < 3; tryN++) {
+      try {
+        const sub = batch.map(k => imgs[k]);
+        const r = P.use === 'gemini' ? await viaGemini(P.gem!, sub) : await viaClaude(P.ant!, sub);
+        model = r.model; prov = r.provider;
+        for (const it of strict(r.out, sub.length)) { const { piece, ...rest } = it; pages[batch[piece - 1]].raw.push(rest); }
+        return;
+      } catch (e) {
+        last = e;
+        const busy = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(String((e as Error).message || ''));
+        await new Promise(r => setTimeout(r, busy ? 12000 * (tryN + 1) : 2000));
+      }
+    }
+    for (const k of batch) { pages[k].error = 'model'; pages[k].detail = String((last as Error)?.message || last).slice(0, 300); }
+  };
+  for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(one));
+  return { pages, model, provider: prov };
+}
+async function runJob(id: string, meta: any[]) {
+  try {
+    const list = await jobImages(id);
+    const imgs = toImgs(list);
+    if (!imgs || !imgs.length) { await patchJob(id, { status: 'error', error: 'noImages' }); return; }
+    const r = await readAll(imgs);
+    r.pages.forEach((p, i) => { const m = meta && meta[i]; if (m) { p.img = m.img; p.part = m.part; } });
+    const failed = r.pages.filter(p => p.error).length;
+    if (failed === r.pages.length) await patchJob(id, { status: 'error', error: r.pages[0].detail || 'model', result: { pages: r.pages, model: r.model, provider: r.provider } });
+    else await patchJob(id, { status: 'done', error: null, review: null, hints: null, result: { pages: r.pages, model: r.model, provider: r.provider } });
+  } catch (e) {
+    await patchJob(id, { status: 'error', error: String((e as Error).message || e).slice(0, 300) });
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, reason: 'method' }, 405);
   let body: any; try { body = await req.json(); } catch { return json({ ok: false, reason: 'badRequest' }, 400); }
+  if (body.action === 'run') {
+    // a job: checked against the group's admins by the database, then read in the background
+    let job: any;
+    try { job = await rpcAnon('tq_import_check', { p_token: String(body.token || ''), p_id: String(body.jobId || '') }); }
+    catch (e) { return json({ ok: false, reason: 'adminsOnly', detail: String((e as Error).message) }, 403); }
+    if (!provider().use) return json({ ok: false, reason: 'noKey' });
+    const stalled = job.status === 'reading' && (!job.startedMs || job.now - job.startedMs > 4 * 60000);
+    if (!['uploading', 'error'].includes(job.status) && !stalled) return json({ ok: true, already: job.status });
+    await patchJob(job.id, { status: 'reading', started_ms: Date.now(), error: null });
+    const work = runJob(job.id, Array.isArray(body.meta) ? body.meta : []);
+    // keep working after the answer has gone (the phone may close the page now)
+    const rt = (globalThis as any).EdgeRuntime;
+    if (rt && rt.waitUntil) rt.waitUntil(work); else await work;
+    return json({ ok: true, jobId: job.id });
+  }
+
   if (!await isAdmin(String(body.token || ''))) return json({ ok: false, reason: 'adminsOnly' }, 403);
 
   const list = Array.isArray(body.images) ? body.images : body.image ? [body.image] : [];

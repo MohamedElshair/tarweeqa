@@ -345,6 +345,7 @@
     }
     const { name, ...extra } = r;
     go(name, extra);
+    if (name === 'restaurant') jobLoad();
     // back to the same spot once the page has its data (it can grow as lists load)
     if (p.y > 0) {
       let touched = false;
@@ -4233,12 +4234,14 @@
     joinGroup: () => joinPending(),
 
     /* restaurants */
-    newRestaurant: () => { const from = S.route.name; syncNewOrder(); S.draft = draftOpen({ name: '', phone: '', talabatUrl: '', webUrl: '', menuUrl: '', fees: {}, items: [], sources: [{ id: 'talabat', kind: 'talabat', fees: {} }, { id: 'direct', kind: 'direct', fees: {} }], defaultSource: 'talabat' }); S.draftBase = null; S.edQuery = ''; S.savedFlash = false; S.ocr = null; S.pl = null; S.placeEdit = false; S.pendingMenu = null; go('restaurant', { from: from === 'newOrder' ? 'newOrder' : from === 'admin' ? 'admin' : 'restaurants' }); },
+    newRestaurant: () => { const from = S.route.name; syncNewOrder(); S.draft = draftOpen({ name: '', phone: '', talabatUrl: '', webUrl: '', menuUrl: '', fees: {}, items: [], sources: [{ id: 'talabat', kind: 'talabat', fees: {} }, { id: 'direct', kind: 'direct', fees: {} }], defaultSource: 'talabat' }); S.draftBase = null; S.edQuery = ''; S.savedFlash = false; S.ocr = null; S.pl = null; S.placeEdit = false; S.pendingMenu = null; vxDrop(); S.imp = null; go('restaurant', { from: from === 'newOrder' ? 'newOrder' : from === 'admin' ? 'admin' : 'restaurants' }); },
     editRestaurant: el => {
       const r = S.restaurants.find(x => x.id === el.dataset.id); if (!r) return;
       S.draft = draftOpen(clone(r)); S.draftBase = null; S.edQuery = ''; S.savedFlash = false; S.ocr = null; S.pl = null; S.placeEdit = false;
+      vxDrop(); S.imp = null;
       loadHistory(r.name, true); loadReceipts(r.name);
       go('restaurant', { from: S.route.name === 'admin' ? 'admin' : 'restaurants' });
+      jobLoad();   // an import of this restaurant started here or on another device
     },
     /* order sources (restaurant page) */
     edSrc: el => { draftSwitchSrc(el.dataset.id); S.confirmKey = null; render(true); },
@@ -4302,10 +4305,17 @@
     linkImport: () => importFromLinks(),
     vxUp: el => vxMove(+el.dataset.i, -1), vxDown: el => vxMove(+el.dataset.i, 1),
     vxDel: el => { const V = S.vx; if (!V || V.busy) return; const [f] = V.files.splice(+el.dataset.i, 1); if (f) URL.revokeObjectURL(f.url); if (!V.files.length) S.vx = null; else V.result = null; render(true); },
-    vxCancel: () => { if (S.vx && S.vx.busy) return; for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url); S.vx = null; render(true); },
+    vxCancel: () => {
+      if (S.vx && S.vx.busy) return;
+      const id = S.vx && S.vx.jobId;
+      for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url);
+      S.vx = null; render(true);
+      if (id) S.store.importClose(id, 'cancelled').catch(e => console.warn(e));
+    },
     vxRun: () => vxRun(),
     vxSave: () => vxSave(),
-    vxDelRow: el => { const V = S.vx; if (!V || !V.review) return; V.review = V.review.filter(it => it.id !== el.dataset.id); vxReflag(); render(true); },
+    vxDelRow: el => { const V = S.vx; if (!V || !V.review) return; V.review = V.review.filter(it => it.id !== el.dataset.id); vxReflag(); render(true); vxPush(); },
+    vxRetry: () => vxRetry(),
     vxOnlyFlags: () => { if (S.vx) { S.vx.onlyFlags = !S.vx.onlyFlags; render(true); } },
     vxCopy: async () => { try { await navigator.clipboard.writeText(JSON.stringify(vxJson(), null, 2)); toast(t('copied')); } catch (e) { toast(t('copyFail'), 'warn'); } },
     parseMenu: () => {
@@ -5190,7 +5200,7 @@
     files = files.filter(f => f && /^image\//.test(f.type || 'image/'));
     if (!files.length && !videos.length) return;
     files.sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0));
-    if (!S.vx || S.vx.source !== 'shots') S.vx = { files: [], source: 'shots' };
+    if (!S.vx || S.vx.source !== 'shots' || S.vx.jobId) { vxDrop(); S.vx = { files: [], source: 'shots' }; }   // new pictures: a new import
     S.imp = null;
     for (const f of files) S.vx.files.push({ file: f, url: URL.createObjectURL(f), name: f.name || '' });
     S.vx.result = null;
@@ -5341,51 +5351,121 @@
     let d = null; try { d = await res.json(); } catch (e) { }
     return d || { ok: false, reason: 'http' + res.status };
   }
+  /* The reading is a job kept on the server: this device only prepares the pictures and sends them (seconds);
+     the server reads them in the background, and any device that opens the restaurant follows the job,
+     sees the result, edits the review (kept on the server too) and saves — or picks up where another left off. */
   async function vxRun() {
     const V = S.vx;
     if (!V || V.busy || !V.files.length) return;
-    if (!(S.store && S.store.url && S.store.token)) return toast(t('linkNeedsLive'), 'warn');
-    V.busy = true; V.result = null; V.msg = t('vxCutting'); render(true);
-    const say = m => { V.msg = m; const el = $('#vx-status'); if (el) el.textContent = m; };
+    if (!(S.store && S.store.importCreate && S.store.token)) return toast(t('linkNeedsLive'), 'warn');
+    syncDraft();
+    const restName = (S.draft && S.draft.name || '').trim();
+    if (!restName) return toast(t('errRestName'), 'warn');
+    V.busy = true; V.result = null; V.review = null; V.error = false; V.msg = t('vxCutting'); render(true);
+    const say = m => { V.msg = m; const el = $('#vx-status'); if (el) { el.hidden = false; el.textContent = m; } };
     try {
       // step 1: pieces, in order
       const pieces = [];
       for (let i = 0; i < V.files.length; i++) for (const [j, p] of (await vxPieces(V.files[i].file)).entries()) pieces.push(Object.assign(p, { img: i + 1, part: j + 1 }));
-      // step 2: the whole menu goes to the model in ONE request (free tiers count requests per day);
-      // only a menu of more than 16 pieces (or ~11 MB) is split into a few requests
-      const pages = pieces.map((p, n) => ({ page: n + 1, img: p.img, part: p.part, y: p.y, h: p.h, raw: [] }));
-      const batches = [];
-      for (let n = 0; n < pieces.length; n++) {
-        const last = batches[batches.length - 1];
-        if (!last || last.length >= 16 || last.reduce((a, k) => a + pieces[k].dataUrl.length, 0) + pieces[n].dataUrl.length > 11e6) batches.push([n]); else last.push(n);
-      }
-      for (const [b, batch] of batches.entries()) {
-        say(batches.length > 1 ? t('vxReadingBatch', { d: b + 1, n: batches.length, p: pieces.length }) : t('vxReadingAll', { p: pieces.length }));
-        let r;
-        // a model error is tried again; «too many requests» waits longer each time
-        for (let tryN = 0; tryN < 3; tryN++) {
-          try { r = await vxCall(batch.map(k => pieces[k].dataUrl)); } catch (e) { r = { ok: false, reason: 'net' }; }
-          if (r.ok !== false || !/^(model|net)$/.test(r.reason) || tryN === 2) break;
-          const busyModel = /\b(429|503|RESOURCE_EXHAUSTED|overloaded|rate)/i.test(r.detail || '');
-          await new Promise(res => setTimeout(res, busyModel ? 15000 * (tryN + 1) : 2000));
+      // the job and its pictures (a few at a time, so a weak connection doesn't fail on one huge upload)
+      const job = await S.store.importCreate(S.gid, restName, pieces.length);
+      V.jobId = job.id; V.status = 'uploading';
+      for (let k = 0; k < pieces.length; k += 3) {
+        say(t('jobUploading', { d: Math.min(k + 3, pieces.length), n: pieces.length }));
+        let tries = 0;
+        for (;;) {
+          try { await S.store.importPut(job.id, k, pieces.slice(k, k + 3).map(p => p.dataUrl)); break; }
+          catch (e) { if (++tries >= 3) throw e; await new Promise(r => setTimeout(r, 2000 * tries)); }
         }
-        for (const k of batch) Object.assign(pages[k], r.ok ? { provider: r.provider, model: r.model, ms: r.ms } : { error: r.reason || 'error', detail: r.detail || '' });
-        if (r.ok) for (const it of r.items || []) { const k = batch[(it.piece || 1) - 1]; if (k != null) { const { piece, ...rest } = it; pages[k].raw.push(rest); } }
       }
-      // step 3: clean the Arabic and the prices
-      const vocab = knownNames();
-      for (const pg of pages) if (pg.raw) pg.items = C.visionClean(pg.raw, { vocab });
-      V.result = { pages, at: Date.now() };
-      // step 4: one list — sections carried across pages, the same card seen twice kept once; step 5: flags
-      vxBuildReview(V, pages);
-      const fail = pages.filter(p => p.error);
-      V.msg = fail.length === pages.length ? t('vx_' + fail[0].error, {}) !== 'vx_' + fail[0].error ? t('vx_' + fail[0].error) : t('vxFailAll', { r: fail[0].error })
-        : t('vxDone', { n: pages.reduce((a, p) => a + ((p.items || []).length), 0), p: pages.length }) + (fail.length ? ' ' + t('vxSomeFailed', { n: fail.length }) : '');
-      V.error = fail.length === pages.length;
+      // step 2 starts on the server; from here this page can be closed
+      const r = await vxStart(pieces.map(p => ({ img: p.img, part: p.part })));
+      if (!r.ok) { V.status = 'error'; V.error = true; V.msg = t('vx_' + r.reason) !== 'vx_' + r.reason ? t('vx_' + r.reason) : t('vxFailAll', { r: r.reason }); }
+      else { V.status = 'reading'; V.startedMs = Date.now(); V.msg = t('jobSent'); jobPoll(true); }
     } catch (e) {
-      console.warn(e); V.msg = t('shotsFail'); V.error = true;
+      console.warn(e); V.error = true; V.msg = t('jobUploadFail');
     }
     V.busy = false; render(true);
+  }
+  async function vxStart(meta) {
+    const st = S.store, V = S.vx;
+    try {
+      const res = await fetch(st.url + '/functions/v1/menu-vision', {
+        method: 'POST', headers: { apikey: st.key, Authorization: 'Bearer ' + st.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: st.token, action: 'run', jobId: V.jobId, meta: meta || undefined })
+      });
+      return (await res.json().catch(() => null)) || { ok: false, reason: 'http' + res.status };
+    } catch (e) { return { ok: false, reason: 'net' }; }
+  }
+  // a job as it stands on the server → what this screen shows (steps 3–5 are worked out here from the model's reading)
+  function vxFromJob(job) {
+    const old = S.vx && S.vx.jobId === job.id ? S.vx : null;
+    const V = { source: 'shots', jobId: job.id, status: job.status, files: old ? old.files : [], busy: false, startedMs: job.startedMs, serverNow: job.now, ms: job.ms, error: job.status === 'error' };
+    if (job.result && job.result.pages) {
+      const vocab = knownNames();
+      const pages = job.result.pages.map(p => Object.assign({}, p, { items: p.raw ? C.visionClean(p.raw, { vocab }) : [] }));
+      V.result = { pages, at: job.ms, provider: job.result.provider, model: job.result.model };
+      if (job.status === 'done') {
+        if (Array.isArray(job.review)) { V.review = job.review; V.hints = job.hints || []; }
+        else { vxBuildReview(V, pages); V.needsPush = true; }   // first device to see the result shares the list
+      }
+    }
+    if (job.status === 'uploading') V.msg = t('jobUploadingElse');
+    else if (job.status === 'reading') V.msg = jobStalled(V) ? t('jobStalled') : t('jobReading', { s: Math.max(0, Math.round((job.now - (job.startedMs || job.now)) / 1000)) });
+    else if (job.status === 'error') V.msg = t('jobError', { r: String(job.error || '').slice(0, 80) });
+    else if (job.status === 'done') {
+      const n = V.result ? V.result.pages.reduce((a, p) => a + (p.items || []).length, 0) : 0, f = V.result ? V.result.pages.filter(p => p.error).length : 0;
+      V.msg = t('vxDone', { n, p: V.result ? V.result.pages.length : 0 }) + (f ? ' ' + t('vxSomeFailed', { n: f }) : '');
+    }
+    if (old && old.onlyFlags) V.onlyFlags = true;
+    return V;
+  }
+  // leaving an import on screen (another restaurant opened): local pictures are let go; a server job stays on the server
+  function vxDrop() { for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url); clearTimeout(S._jobT); clearTimeout(S._pushT); S.vx = null; }
+  function jobStalled(V) { return V.status === 'reading' && V.serverNow && V.startedMs && V.serverNow - V.startedMs > 4 * 60000; }
+  // the restaurant's import, from the server: on opening the restaurant, while it is being read, and when the page comes back
+  async function jobLoad() {
+    if (!(S.store && S.store.importGet) || S.route.name !== 'restaurant' || !S.draft || !(S.draft.name || '').trim() || !S.gid) return;
+    if (S.vx && (S.vx.busy || (S.vx.source && S.vx.source !== 'shots') || (!S.vx.jobId && S.vx.files.length))) return;   // something local in progress
+    let job = null;
+    try { job = await S.store.importGet(S.gid, S.draft.name.trim()); } catch (e) { return; }
+    if (S.route.name !== 'restaurant') return;
+    if (!job) { if (S.vx && S.vx.jobId) { S.vx = null; render(true); } return; }
+    if (S.vx && S.vx.jobId === job.id && S.vx.ms === job.ms && S.vx.status === job.status) { jobPoll(); return; }
+    if (S.vx && S.vx.jobId === job.id && S.vx.dirty) { vxPush(true); return; }   // this device has edits not sent yet: send them first (they win)
+    S.vx = vxFromJob(job);
+    render(true);
+    if (S.vx.needsPush) { S.vx.needsPush = false; vxPush(true); }
+    jobPoll();
+  }
+  function jobPoll(soon) {
+    clearTimeout(S._jobT);
+    const V = S.vx;
+    if (!V || !V.jobId || !['uploading', 'reading'].includes(V.status) || document.visibilityState === 'hidden') return;
+    S._jobT = setTimeout(jobLoad, soon ? 3000 : 4000);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') jobLoad(); });
+  // review edits go to the server (shortly after the last change), so another device continues from them
+  function vxPush(now) {
+    const V = S.vx; if (!V || !V.jobId || !V.review || V.status !== 'done') return;
+    V.dirty = true;
+    clearTimeout(S._pushT);
+    S._pushT = setTimeout(async () => {
+      const W = S.vx; if (!W || W.jobId !== V.jobId) return;
+      try {
+        const r = await S.store.importReview(W.jobId, W.review, W.hints || [], W.ms);
+        if (r && r.stale) { S.vx = vxFromJob(r.job); toast(t('jobOtherDevice')); render(true); return; }
+        if (r && r.job) { W.ms = r.job.ms; }
+        W.dirty = false;
+      } catch (e) { console.warn(e); }
+    }, now ? 0 : 800);
+  }
+  async function vxRetry() {
+    const V = S.vx; if (!V || !V.jobId) return;
+    V.msg = t('jobRetrying'); V.error = false; render(true);
+    const r = await vxStart();
+    if (!r.ok) { V.error = true; V.msg = t('vx_' + r.reason) !== 'vx_' + r.reason ? t('vx_' + r.reason) : t('vxFailAll', { r: r.reason }); render(true); return; }
+    V.status = 'reading'; V.startedMs = Date.now(); V.serverNow = Date.now(); V.msg = t('jobSent'); render(true); jobPoll(true);
   }
   // what the pipeline produced so far: the JSON shown and copied
   function vxJson() {
@@ -5424,9 +5504,12 @@
       }
     }
     for (const f of V.files) URL.revokeObjectURL(f.url);
+    const jobId = V.jobId;
+    clearTimeout(S._pushT);
     S.vx = null;
     toast(t('vxSaved', { a: added, c: changed, s: same }));
     await actions.saveRestaurant();
+    if (jobId) S.store.importClose(jobId, 'saved').catch(e => console.warn(e));
   }
   /* One place to bring a menu in. Three ways, and every one ends in the same review list (steps 4–6) —
      nothing reaches the menu before «Confirm and save». */
@@ -5522,10 +5605,12 @@
     return `<section class="panel vx" id="vx-panel">
         <p class="label">📸 ${esc(t('vxTitle'))}</p>
         <p class="muted small-text">${esc(t('vxOrderHint'))}</p>
-        <ol class="vx-files">${V.files.map((f, i) => `<li><img src="${esc(f.url)}" alt=""><span class="vx-n">${i + 1}</span>
-          <span class="vx-btns"><button class="ghost small" data-act="vxUp" data-i="${i}"${i === 0 || busy ? ' disabled' : ''} aria-label="${esc(t('vxUp'))}">${S.lang === 'ar' ? '▶' : '◀'}</button><button class="ghost small" data-act="vxDown" data-i="${i}"${i === V.files.length - 1 || busy ? ' disabled' : ''} aria-label="${esc(t('vxDown'))}">${S.lang === 'ar' ? '◀' : '▶'}</button><button class="ghost small" data-act="vxDel" data-i="${i}"${busy ? ' disabled' : ''} aria-label="${esc(t('delete'))}">✕</button></span></li>`).join('')}</ol>
+        ${V.jobId && ['uploading', 'reading'].includes(V.status) && !V.busy ? `<p class="job-live"><span class="dot-pulse"></span>${esc(t('jobBg'))}</p>` : ''}
+        ${V.jobId && (V.status === 'error' || jobStalled(V)) && !V.busy ? `<button class="primary block" data-act="vxRetry">${esc(t('jobRetry'))}</button>` : ''}
+        ${V.files.length ? `<ol class="vx-files">${V.files.map((f, i) => `<li><img src="${esc(f.url)}" alt=""><span class="vx-n">${i + 1}</span>
+          <span class="vx-btns"><button class="ghost small" data-act="vxUp" data-i="${i}"${i === 0 || busy ? ' disabled' : ''} aria-label="${esc(t('vxUp'))}">${S.lang === 'ar' ? '▶' : '◀'}</button><button class="ghost small" data-act="vxDown" data-i="${i}"${i === V.files.length - 1 || busy ? ' disabled' : ''} aria-label="${esc(t('vxDown'))}">${S.lang === 'ar' ? '◀' : '▶'}</button><button class="ghost small" data-act="vxDel" data-i="${i}"${busy ? ' disabled' : ''} aria-label="${esc(t('delete'))}">✕</button></span></li>`).join('')}</ol>` : ''}
         <div class="btn-row">
-          <button class="primary" data-act="vxRun"${busy ? ' disabled' : ''}>${esc(busy ? t('vxBusy') : R ? t('vxAgain') : t('vxRun'))}</button>
+          ${V.files.length && !(V.jobId && ['uploading', 'reading'].includes(V.status)) ? `<button class="primary" data-act="vxRun"${busy ? ' disabled' : ''}>${esc(busy ? t('vxBusy') : R ? t('vxAgain') : t('vxRun'))}</button>` : ''}
           <label class="secondary file-btn${busy ? ' busy' : ''}"><input type="file" accept="video/*,image/*" multiple data-change="vxPick">${esc(t('vxMore'))}</label>
           <button class="ghost" data-act="vxCancel"${busy ? ' disabled' : ''}>${esc(t('cancel'))}</button>
         </div>
@@ -6671,7 +6756,7 @@
       else if (f === 'category') { it.category = C.fixSpelling(C.cleanArabic(v)); it.guessed = false; }
       else it.name = C.fixSpelling(C.cleanArabic(v));
       it.edited = true;   // a value the admin typed is trusted: no low-confidence flag for it any more
-      vxReflag(); render(true);
+      vxReflag(); render(true); vxPush();
     },
     myPhoto: async el => {
       const f = el.files && el.files[0]; if (!f) return;

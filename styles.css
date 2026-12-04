@@ -1624,3 +1624,9 @@ a.link { color: var(--accent); text-decoration: none; }
 .import .imp-h { font-weight: 700; margin: 0 0 6px; }
 .import summary.imp-h { cursor: pointer; margin: 0; }
 .import .link-row input { direction: ltr; }
+
+/* an import running on the server */
+.job-live { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-weight: 600; color: var(--accent, #c8372d); }
+.dot-pulse { width: 10px; height: 10px; border-radius: 50%; background: currentColor; animation: dotp 1.2s ease-in-out infinite; flex: none; }
+@keyframes dotp { 50% { opacity: .25; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .dot-pulse { animation: none; } }
