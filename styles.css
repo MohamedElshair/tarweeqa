@@ -1651,7 +1651,6 @@ a.link { color: var(--accent); text-decoration: none; }
 body:has(.bottom-nav) .sticky-actions.save-bar { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
 /* Save inside the section being edited */
 .sec-save-row { display: flex; justify-content: flex-end; margin-top: 10px; }
-.sec-save-row[hidden] { display: none; }
 .sec-save { min-width: 9em; }
 .sec-save.ok, .sec-save.ok:disabled { background: var(--ok); border-color: var(--ok); color: var(--bg); opacity: 1; }
 /* back to the top */
@@ -1663,3 +1662,4 @@ body:has(.save-bar:not(.away)) .to-top { bottom: calc(150px + env(safe-area-inse
 body:not(:has(.bottom-nav)) .to-top { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 /* the page never scrolls sideways, whatever is inside it */
 html, body { overflow-x: clip; }
+.sec-save.idle, .sec-save.idle:disabled { background: transparent; color: var(--muted, #6b7a72); border: 1px solid var(--line, #eadfce); opacity: 1; }

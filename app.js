@@ -3192,15 +3192,21 @@
     return draftSig() !== S.draftBase;
   }
   // a Save button right in the section being edited (no need to go to the bottom); shown only when something changed
+  // always there (it never disappears while typing): active when something changed, «✓ saved» when not
+  function secSaveLook() {
+    const dirty = !S.pickMode && draftDirty();
+    if (S.saving) return { text: t('savingNow'), off: true, ok: false };
+    if (S.savedFlash || !dirty) return { text: '✓ ' + t(S.savedFlash ? 'savedDone' : 'allSaved'), off: true, ok: !!S.savedFlash };
+    return { text: '💾 ' + t('save'), off: false, ok: false };
+  }
   function secSave() {
-    const on = S.savedFlash || S.saving || (!S.pickMode && draftDirty());
-    return `<div class="sec-save-row"${on ? '' : ' hidden'}><button class="primary small sec-save" data-act="saveRestaurant"${S.savedFlash || S.saving ? ' disabled' : ''}>${esc(S.savedFlash ? '✓ ' + t('savedDone') : S.saving ? t('savingNow') : '💾 ' + t('save'))}</button></div>`;
+    const L = secSaveLook();
+    return `<div class="sec-save-row"><button class="primary small sec-save${L.ok ? ' ok' : ''}${L.off && !L.ok ? ' idle' : ''}" data-act="saveRestaurant"${L.off ? ' disabled' : ''}>${esc(L.text)}</button></div>`;
   }
   function saveBarState() {
     document.querySelectorAll('.sec-save-row').forEach(row => {
-      const b = row.querySelector('button'), on = S.savedFlash || S.saving || (!S.pickMode && draftDirty());
-      row.hidden = !on; b.disabled = !!(S.savedFlash || S.saving); b.classList.toggle('ok', !!S.savedFlash);
-      b.textContent = S.savedFlash ? '✓ ' + t('savedDone') : S.saving ? t('savingNow') : '💾 ' + t('save');
+      const b = row.querySelector('button'), L = secSaveLook();
+      b.disabled = L.off; b.classList.toggle('ok', L.ok); b.classList.toggle('idle', L.off && !L.ok); b.textContent = L.text;
     });
     const bar = document.querySelector('.save-bar'); if (!bar) return;
     const btn = bar.querySelector('[data-act="saveRestaurant"]');
