@@ -1632,6 +1632,6 @@ a.link { color: var(--accent); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .dot-pulse { animation: none; } }
 
 /* item descriptions under the name */
-.dish-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .8rem; line-height: 1.45; color: var(--muted, #6b7a72); font-weight: 400; white-space: normal; margin-top: 2px; }
-.ed-desc { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: .78rem; color: var(--muted, #6b7a72); font-weight: 400; margin-top: 2px; }
-.ed-name .ed-desc { display: -webkit-box; }
+/* the whole description, never cut */
+.dish-desc { display: block; font-size: .8rem; line-height: 1.5; color: var(--muted, #6b7a72); font-weight: 400; white-space: normal; overflow-wrap: anywhere; margin-top: 2px; }
+.ed-desc { display: block; font-size: .78rem; line-height: 1.5; color: var(--muted, #6b7a72); font-weight: 400; white-space: normal; overflow-wrap: anywhere; margin-top: 2px; }
