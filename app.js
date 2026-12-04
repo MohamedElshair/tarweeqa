@@ -3360,20 +3360,18 @@
         <p class="label">${esc(t('setupTitle'))}</p>
         <ol class="steps-mini"><li>${esc(t('setupStep1'))}</li><li>${esc(t('setupStep2'))}</li><li>${esc(t('setupStep3'))}</li><li>${esc(t('setupStep4'))}</li></ol>
       </section>` : ''}
-      ${vxPanel()}
-      <section class="panel shots">
-        <p class="label">${esc(d.items.length ? t('updateTitle') : t('shotsTitle'))}</p>
-        <p class="muted small-text">${esc(d.items.length ? t('updateHint') : t('menuShotsHint'))}</p>
-        ${menuLinks(d).length ? `<button class="primary block${S.ocr && S.ocr.busy ? ' busy' : ''}" data-act="linkImport"${S.ocr && S.ocr.busy ? ' disabled' : ''}>🔗 ${esc(S.ocr && S.ocr.busy && S.ocr.link ? t('linkBusy') : t('linkImport'))}</button>
-        <small class="muted">${esc(t('linkImportHint'))}</small>` : ''}
-        <label class="${menuLinks(d).length && !(S.ocr && S.ocr.step === 'shots') ? 'secondary' : 'primary'} block file-btn${S.ocr && S.ocr.busy ? ' busy' : ''}${S.ocr && S.ocr.step === 'shots' ? ' nudge' : ''}" id="shots-btn">
+      ${importPanel(d)}
+      ${S.vx ? vxPanel() : ''}
+      ${d.items.length ? `<section class="panel shots">
+        <p class="label">📄 ${esc(t('updateTitle'))}</p>
+        <p class="muted small-text">${esc(t('updateHint'))}</p>
+        <label class="secondary block file-btn${S.ocr && S.ocr.busy ? ' busy' : ''}" id="shots-btn">
           <input type="file" id="shots" accept="image/*" multiple data-change="shots">
-          ${esc(S.ocr && S.ocr.busy ? t('shotsBusy') : d.items.length ? t('shotsPick') : '📷 ' + t('pickMenuShots'))}
+          ${esc(S.ocr && S.ocr.busy ? t('shotsBusy') : t('rcptPick'))}
         </label>
-        ${!d.items.length ? `<button class="secondary block" data-act="manualMenu">✍️ ${esc(t('manualMenu'))}</button>` : ''}
         <p class="ocr-status small-text${S.ocr && S.ocr.error ? ' err' : ''}" id="ocr-status"${S.ocr && S.ocr.msg ? '' : ' hidden'}>${esc(S.ocr ? S.ocr.msg : '')}</p>
         ${savedReceipts(d.name)}
-      </section>
+      </section>` : ''}
       ${priceCompare(d)}
 
       ${S.restaurants.filter(r => r.id !== d.id && (r.items || []).length).length ? `<section class="panel copy-items">
@@ -3383,16 +3381,6 @@
         <button class="secondary small" data-act="copyItems">${esc(t('copyItemsBtn'))}</button></div>
       </section>` : ''}
 
-      <details class="panel paste${S.ocr && S.ocr.step === 'paste' ? ' nudge' : ''}" id="paste-panel"${S.ocr && S.ocr.step === 'paste' ? ' open' : ''}>
-        <summary>${esc(t('pasteMenu'))}</summary>
-        <ol class="steps-mini">
-          <li>${esc(t('pasteStep1'))}</li><li>${esc(t('pasteStep2'))}</li><li>${esc(t('pasteStep3'))}</li>
-        </ol>
-        <p class="muted small-text">${esc(t('pasteHint'))}</p>
-        <textarea id="paste-menu" rows="7" placeholder="${esc(t('pastePh'))}"></textarea>
-        <button class="secondary" data-act="parseMenu">${esc(t('parseBtn'))}</button>
-        <p class="muted small-text" id="parse-result" hidden></p>
-      </details>
 
       ${optGroupsPanel(d)}
       <section class="ed-menu">
@@ -4323,18 +4311,13 @@
     parseMenu: () => {
       syncDraft();
       const ta = $('#paste-menu');
-      const res = C.parseMenu(ta.value);
-      const have = new Set(S.draft.items.map(i => i.name + '|' + i.price));
-      let added = 0;
-      for (const it of res.items) { if (have.has(it.name + '|' + it.price)) continue; S.draft.items.push({ id: rid(8), name: it.name, price: it.price, category: it.category }); added++; }
-      render(true);
-      const out = $('#parse-result');
-      if (out) {
-        out.hidden = false;
-        out.textContent = t('parsed', { n: added }) + (res.skipped.length ? ' — ' + t('skippedLines', { s: res.skipped.slice(0, 8).join(' / ') }) : '');
-        const det = out.closest('details'); if (det) det.open = true;
-      }
+      const res = C.parseMenu(ta ? ta.value : '');
+      if (!res.items.length) { S.imp = { msg: t('impPasteNone'), error: true, step: 'paste' }; return render(true); }
+      S.imp = { msg: res.skipped.length ? t('skippedLines', { s: res.skipped.slice(0, 8).join(' / ') }) : '' };
+      vxFromItems(res.items, 'paste', t('impSrcPaste'), 1);   // typed by you: trusted reading
+      render(true); goReview();
     },
+    impLinkSet: el => { S.imp = Object.assign({}, S.imp, { link: el.value.trim() }); },
     saveRestaurant: async () => {
       syncDraft();
       const d = S.draft;
@@ -5206,10 +5189,11 @@
     files = files.filter(f => f && /^image\//.test(f.type || 'image/'));
     if (!files.length) return;
     files.sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0));
-    S.vx = S.vx || { files: [] };
+    if (!S.vx || S.vx.source !== 'shots') S.vx = { files: [], source: 'shots' };
+    S.imp = null;
     for (const f of files) S.vx.files.push({ file: f, url: URL.createObjectURL(f), name: f.name || '' });
     S.vx.result = null;
-    render(true);
+    render(true); goReview();
   }
   function vxMove(i, d) {
     const V = S.vx; if (!V || V.busy) return;
@@ -5288,9 +5272,7 @@
       for (const pg of pages) if (pg.raw) pg.items = C.visionClean(pg.raw, { vocab });
       V.result = { pages, at: Date.now() };
       // step 4: one list — sections carried across pages, the same card seen twice kept once; step 5: flags
-      const st = C.visionStitch(pages.filter(p => !p.error));
-      V.hints = st.hints;
-      V.review = C.visionFlags(st.items).map(it => ({ id: rid(6), name: it.name, price: it.price, category: it.category || '', guessed: it.how === 'guessed', description: it.description || '', confidence: it.confidence, prices: it.prices, seen: it.seen.map(x => x.page), flags: it.flags }));
+      vxBuildReview(V, pages);
       const fail = pages.filter(p => p.error);
       V.msg = fail.length === pages.length ? t('vx_' + fail[0].error, {}) !== 'vx_' + fail[0].error ? t('vx_' + fail[0].error) : t('vxFailAll', { r: fail[0].error })
         : t('vxDone', { n: pages.reduce((a, p) => a + ((p.items || []).length), 0), p: pages.length }) + (fail.length ? ' ' + t('vxSomeFailed', { n: fail.length }) : '');
@@ -5341,6 +5323,51 @@
     toast(t('vxSaved', { a: added, c: changed, s: same }));
     await actions.saveRestaurant();
   }
+  /* One place to bring a menu in. Three ways, and every one ends in the same review list (steps 4–6) —
+     nothing reaches the menu before «Confirm and save». */
+  function importPanel(d) {
+    const busy = S.imp && S.imp.busy, step = S.imp && S.imp.step, vxBusy = S.vx && S.vx.busy;
+    const link = (S.imp && S.imp.link != null) ? S.imp.link : (menuLinks(d)[0] || '');
+    return `<section class="panel import" id="import-panel">
+      <p class="label">📥 ${esc(d.items.length ? t('impTitleMore') : t('impTitle'))}</p>
+      <p class="muted small-text">${esc(t('impHint'))}</p>
+      <div class="imp-way${step === 'link' ? ' nudge' : ''}">
+        <p class="imp-h">1. 🔗 ${esc(t('impLink'))}</p>
+        <div class="link-row"><input type="url" id="imp-link" dir="ltr" inputmode="url" placeholder="https://www.talabat.com/…" value="${esc(link)}" data-input="vx" data-change="impLinkSet" autocomplete="off">
+        <button class="${step === 'shots' ? 'secondary' : 'primary'} small${busy ? ' busy' : ''}" data-act="linkImport"${busy || vxBusy ? ' disabled' : ''}>${esc(busy ? t('linkBusy') : t('impLinkBtn'))}</button></div>
+        <small class="muted">${esc(t('impLinkHint'))}</small>
+      </div>
+      <div class="imp-way${step === 'shots' ? ' nudge' : ''}" id="imp-shots">
+        <p class="imp-h">2. 📸 ${esc(t('impShots'))}</p>
+        <label class="${step === 'shots' || !link ? 'primary' : 'secondary'} block file-btn${vxBusy ? ' busy' : ''}"><input type="file" accept="image/*" multiple data-change="vxPick">${esc(S.vx && S.vx.source === 'shots' ? t('vxMore') : t('vxPick'))}</label>
+        <small class="muted">${esc(t('vxHint'))}</small>
+      </div>
+      <details class="imp-way${step === 'paste' ? ' nudge' : ''}" id="paste-panel"${step === 'paste' ? ' open' : ''}>
+        <summary class="imp-h">3. 📋 ${esc(t('impPaste'))}</summary>
+        <ol class="steps-mini"><li>${esc(t('pasteStep1'))}</li><li>${esc(t('pasteStep2'))}</li><li>${esc(t('pasteStep3'))}</li></ol>
+        <p class="muted small-text">${esc(t('pasteHint'))}</p>
+        <textarea id="paste-menu" rows="7" placeholder="${esc(t('pastePh'))}"></textarea>
+        <button class="secondary" data-act="parseMenu">${esc(t('impPasteBtn'))}</button>
+      </details>
+      ${!d.items.length ? `<button class="ghost block" data-act="manualMenu">✍️ ${esc(t('manualMenu'))}</button>` : ''}
+      <p class="ocr-status small-text${S.imp && S.imp.error ? ' err' : ''}" id="imp-status"${S.imp && S.imp.msg ? '' : ' hidden'}>${esc(S.imp ? S.imp.msg : '')}</p>
+    </section>`;
+  }
+  // items from a link or pasted text → the same review list as screenshots (one "page")
+  function vxFromItems(items, source, label, conf) {
+    const raw = items.map(i => ({ category_name: i.category || null, item_name: i.name, description: i.description || null, price: i.price, confidence_score: conf }));
+    const pages = [{ page: 1, img: 1, part: 1, items: C.visionClean(raw, { vocab: knownNames() }) }];
+    for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url);
+    S.vx = { files: [], source, sourceLabel: label, msg: '', result: { pages, at: Date.now() } };
+    vxBuildReview(S.vx, pages);
+    S.vx.msg = t('impReadyReview', { n: S.vx.review.length, s: label });
+  }
+  function vxBuildReview(V, pages) {
+    const st = C.visionStitch(pages.filter(p => !p.error));
+    V.hints = st.hints;
+    V.review = C.visionFlags(st.items).map(it => ({ id: rid(6), name: it.name, price: it.price, category: it.category || '', guessed: it.how === 'guessed', description: it.description || '', confidence: it.confidence, prices: it.prices, seen: it.seen.map(x => x.page), flags: it.flags }));
+  }
+  function goReview() { setTimeout(() => { const el = $('#vx-panel'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
   // step 6: the review — sections in menu order, each row editable (name, price, section) or removable; flagged rows in warning colour
   function vxReview(V) {
     const items = V.review;
@@ -5374,16 +5401,19 @@
   }
   function vxPanel() {
     const V = S.vx, busy = V && V.busy;
-    if (!V) return `<section class="panel vx">
-        <p class="label">📸 ${esc(t('vxTitle'))}</p>
-        <p class="muted small-text">${esc(t('vxHint'))}</p>
-        <label class="primary block file-btn"><input type="file" accept="image/*" multiple data-change="vxPick">${esc(t('vxPick'))}</label>
+    if (!V) return '';
+    if (V.source && V.source !== 'shots') return `<section class="panel vx" id="vx-panel">
+        <p class="label">📋 ${esc(t('impReviewTitle', { s: V.sourceLabel || '' }))}</p>
+        <p class="ocr-status small-text" id="vx-status"${V.msg ? '' : ' hidden'}>${esc(V.msg || '')}</p>
+        ${V.review ? vxReview(V) : ''}
+        <div class="btn-row"><button class="ghost" data-act="vxCancel">${esc(t('cancel'))}</button></div>
+        <details class="vx-json"><summary>JSON</summary><button class="secondary small" data-act="vxCopy">${esc(t('vxCopyJson'))}</button><pre dir="ltr">${esc(JSON.stringify(vxJson(), null, 2))}</pre></details>
       </section>`;
     const R = V.result;
     const rows = R ? R.pages.map(p => p.error
       ? `<tr class="vx-err"><td>${p.page}</td><td colspan="4">${esc(t('vxPageFailed', { r: p.error }))}</td></tr>`
       : (p.items || []).map((it, k) => `<tr${it.confidence_score < 0.85 || it.price == null ? ' class="vx-low"' : ''}><td>${k ? '' : p.page}</td><td>${esc(it.category_name || '—')}</td><td><b>${esc(it.item_name)}</b>${it.description ? `<br><small class="muted">${esc(it.description)}</small>` : ''}</td><td class="tnum">${it.price == null ? '—' : esc(C.fmtMoney(it.price))}</td><td class="tnum">${Math.round(it.confidence_score * 100)}%</td></tr>`).join('') || `<tr><td>${p.page}</td><td colspan="4" class="muted">${esc(t('vxNoItems'))}</td></tr>`).join('') : '';
-    return `<section class="panel vx">
+    return `<section class="panel vx" id="vx-panel">
         <p class="label">📸 ${esc(t('vxTitle'))}</p>
         <p class="muted small-text">${esc(t('vxOrderHint'))}</p>
         <ol class="vx-files">${V.files.map((f, i) => `<li><img src="${esc(f.url)}" alt=""><span class="vx-n">${i + 1}</span>
@@ -5414,61 +5444,64 @@
   }
   async function dataUrlFile(dataUrl, name) { const b = await (await fetch(dataUrl)).blob(); return new File([b], name, { type: b.type || 'image/jpeg' }); }
   async function importFromLinks() {
-    if (S.ocr && S.ocr.busy) return;
+    if ((S.imp && S.imp.busy) || (S.vx && S.vx.busy)) return;
     syncDraft();
-    const links = menuLinks(S.draft);
-    if (!links.length) return;
+    const inp = $('#imp-link');
+    const typed = cleanUrl(inp ? inp.value : '');
+    if (inp && inp.value.trim() && !typed) { S.imp = { msg: t('badLink'), error: true, link: inp.value.trim() }; return render(true); }
+    const links = Array.from(new Set([typed].concat(menuLinks(S.draft)).filter(Boolean)));
+    if (!links.length) { S.imp = { msg: t('impLinkEmpty'), error: true }; render(true); const el = $('#imp-link'); if (el) el.focus(); return; }
     if (!(S.store && S.store.url && S.store.token)) return toast(t('linkNeedsLive'), 'warn');
-    const status = msg => { S.ocr.msg = msg; const el = $('#ocr-status'); if (el) { el.hidden = false; el.textContent = msg; } };
-    S.ocr = { busy: true, link: true, msg: '', thumbs: (S.ocr && S.ocr.thumbs) || [] };
+    // a link typed here is kept with the restaurant (Talabat link, otherwise the menu link) — saved with the restaurant
+    if (typed && !menuLinks(S.draft).includes(typed)) {
+      if (/(^|\.)talabat\.com$/i.test((() => { try { return new URL(typed).hostname; } catch (e) { return ''; } })()) && !S.draft.talabatUrl) S.draft.talabatUrl = typed;
+      else if (!S.draft.menuUrl) S.draft.menuUrl = typed;
+    }
+    S.imp = { busy: true, msg: '', link: typed || links[0] };
+    const status = msg => { S.imp.msg = msg; const el = $('#imp-status'); if (el) { el.hidden = false; el.textContent = msg; el.classList.remove('err'); } };
     render(true);
     const tried = [];
-    let added = 0, found = 0, how = '';
     for (const url of links) {
       let host = url; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { }
       status(t('linkTrying', { h: host }));
       let r;
       try { r = await menuFetch(url); } catch (e) { console.warn(e); r = { kind: 'fail', reason: 'unreachable' }; }
-      let items = [];
-      if (r.kind === 'items') items = (r.items || []).filter(i => i && i.name && C.num(i.price) > 0).map(i => ({ name: C.fixSpelling(String(i.name).trim()), price: C.round2(C.num(i.price)), category: (i.category || '').trim() }));
+      let items = [], conf = 0.95;
+      if (r.kind === 'items') items = (r.items || []).filter(i => i && i.name && C.num(i.price) > 0).map(i => ({ name: String(i.name).trim(), price: C.round2(C.num(i.price)), category: (i.category || '').trim() }));
       else if (r.kind === 'text') {
         // a web page has more than the menu: drop hotlines, years and other lines that only look priced
         const res = C.parseMenu(r.text || '');
         const menuish = res.items.filter(i => i.price > 0 && i.price <= 3000 && i.name.length >= 2 && i.name.length <= 60 && !/اتصل|تليفون|هاتف|الخط الساخن|خط ساخن|واتس|whats|phone|call|hotline|copyright|©|حقوق|العنوان|address|شارع|street|عام|year/i.test(i.name));
-        if (menuish.length >= 3) items = menuish;
+        if (menuish.length >= 3) { items = menuish; conf = 0.8; }
         else if ((r.images || []).length) r = { kind: 'images', urls: r.images };
       }
-      if (!items.length && (r.kind === 'image' || r.kind === 'images')) {   // the link is (or shows) a menu picture: read it on the phone
+      if (items.length) {
+        S.imp = { msg: '', link: S.imp.link };
+        vxFromItems(items, 'link', host, conf);
+        render(true); goReview();
+        return;
+      }
+      if (r.kind === 'image' || r.kind === 'images') {   // the link is (or shows) menu pictures: they go to the AI reader
         const files = [];
         try {
           if (r.kind === 'image') files.push(await dataUrlFile(r.dataUrl, 'menu-link.jpg'));
-          else for (const [n, u] of r.urls.slice(0, 6).entries()) { status(t('linkPics', { n: n + 1, m: Math.min(6, r.urls.length) })); const im = await menuFetch(u, true); if (im.kind === 'image') files.push(await dataUrlFile(im.dataUrl, 'menu-' + (n + 1) + '.jpg')); }
-          if (files.length) {
-            const { lines } = await ocrRead(files, status);
-            const res = C.parseMenuLines(lines, { vocab: knownNames() }) || C.parseMenu(lines.filter(l => !l.sep).map(lineText).join('\n'), { ocr: true });
-            if (res.items.length >= 3) { items = res.items; S.ocr.linkFiles = files; }
-          }
+          else for (const [n, u] of r.urls.slice(0, 8).entries()) { status(t('linkPics', { n: n + 1, m: Math.min(8, r.urls.length) })); const im = await menuFetch(u, true); if (im.kind === 'image') files.push(await dataUrlFile(im.dataUrl, 'menu-' + (n + 1) + '.jpg')); }
         } catch (e) { console.warn(e); }
-      }
-      if (items.length) {
-        found = items.length;
-        added = await addMenuItems(items, { files: S.ocr.linkFiles || [], status });
-        how = host;
-        break;
+        if (files.length) {
+          S.imp = { msg: t('impLinkPics', { n: files.length, h: host }), link: S.imp.link };
+          for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url);
+          S.vx = { files: files.map(f => ({ file: f, url: URL.createObjectURL(f), name: f.name })), source: 'shots' };
+          render(true); goReview();
+          return vxRun();
+        }
       }
       const why = 'why_' + (/^http\d/.test(r.reason || '') ? 'http' : (r.reason || 'noMenu'));
       tried.push(host + ' (' + t(I18N.ar[why] ? why : 'why_noMenu') + ')');
     }
-    S.ocr.busy = false; S.ocr.link = false; delete S.ocr.linkFiles;
-    if (found) {
-      S.ocr.error = false; S.ocr.step = null;
-      S.ocr.msg = added ? t('linkDone', { n: added, h: how }) : t('linkNothingNew', { h: how });
-    } else {
-      S.ocr.error = true; S.ocr.step = 'shots';
-      S.ocr.msg = t('linkFail', { s: tried.join(comma()) });
-    }
+    // no menu from any link: the next way is screenshots
+    S.imp = { msg: t('impLinkFail', { s: tried.join(comma()) }), error: true, step: 'shots', link: S.imp.link };
     render(true);
-    if (S.ocr.step === 'shots') { const b = $('#shots-btn'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    const b = $('#imp-shots'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   /* ---------- receipt for an order: real names and prices, real charges ---------- */

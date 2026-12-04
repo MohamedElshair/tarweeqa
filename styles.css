@@ -1618,3 +1618,9 @@ a.link { color: var(--accent); text-decoration: none; }
 .rf-list .rf-total { font-weight: 800; border-bottom: 0; }
 .rf-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
 .rf-note { margin: 6px 0; font-weight: 700; } .rf-note.ok { color: #1a7a45; }
+
+/* one import panel: three ways */
+.import .imp-way { border: 1px solid var(--line, #eadfce); border-radius: 12px; padding: 10px; margin: 8px 0; background: #fff; }
+.import .imp-h { font-weight: 700; margin: 0 0 6px; }
+.import summary.imp-h { cursor: pointer; margin: 0; }
+.import .link-row input { direction: ltr; }
