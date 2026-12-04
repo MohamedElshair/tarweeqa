@@ -1663,3 +1663,18 @@ body:not(:has(.bottom-nav)) .to-top { bottom: calc(20px + env(safe-area-inset-bo
 /* the page never scrolls sideways, whatever is inside it */
 html, body { overflow-x: clip; }
 .sec-save.idle, .sec-save.idle:disabled { background: transparent; color: var(--muted, #6b7a72); border: 1px solid var(--line, #eadfce); opacity: 1; }
+
+/* the host's order numbers and profit */
+.profit-box { margin-top: 12px; }
+.pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.pf-grid > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; display: flex; flex-direction: column; min-width: 0; }
+.pf-grid span { font-size: .78rem; color: var(--muted); }
+.pf-grid strong { font-family: var(--f-display); font-size: 1.05rem; }
+.pf-grid small { font-size: .74rem; }
+.pf-grid .pf-profit { grid-column: 1 / -1; border-width: 2px; }
+.pf-grid .pf-profit strong { font-size: 1.35rem; }
+.pf-grid .pf-profit.pos { border-color: var(--ok, #2e7d5b); }
+.pf-grid .pf-profit.pos strong { color: var(--ok, #2e7d5b); }
+.pf-grid .pf-profit.neg { border-color: var(--danger, #c0392b); }
+.pf-grid .pf-profit.neg strong { color: var(--danger, #c0392b); }
+.pf-why ul + ul { border-top: 1px solid var(--line); }

@@ -2057,6 +2057,55 @@
     </div>`;
   }
 
+  /* the host's own numbers for one order: what people ordered, what they're charged, what the receipt says,
+     the host's own share, and what he keeps. Profit = everything collected (his own share included) − what he paid. */
+  function profitBox(c, bill) {
+    if (!isHost(c) || !bill.rows.length) return '';
+    const host = bill.rows.find(r => r.isHost);
+    const myShare = host ? C.num(host.total) : 0, myFood = host ? C.num(host.subtotal) : 0;
+    const charged = C.round2(bill.grand + bill.tqFees + bill.hostFees);
+    const typed = C.num(c.receiptTotal) > 0;
+    const receipt = typed ? C.round2(C.num(c.receiptTotal)) : C.round2(bill.grand - restExtra(c));
+    const profit = C.round2(bill.collected - receipt);
+    const restFree = restExtra(c), fees = C.round2(bill.tqFees + bill.hostFees), round = C.round2(bill.collected - charged);
+    const other = C.round2(profit - restFree - fees - round);
+    const fromOthers = C.round2(bill.collected - myShare);
+    const outOfPocket = C.round2(receipt - myShare);          // what I paid for the others
+    const got = C.round2(bill.paidSum);
+    const sg = v => (v > 0 ? '+ ' : v < 0 ? '− ' : '') + money(Math.abs(v));
+    const sgn = v => (v < 0 ? '−' : '+') + C.fmtMoney(Math.abs(v));
+    const line = (lbl, v, cls) => `<li class="${cls || ''}"><span>${esc(lbl)}</span><b class="tnum">${v}</b></li>`;
+    const restNames = (c.charges || []).filter(ch => ch.fromRest).map(ch => ch.label).join('، ');
+    const tile = (lbl, v, note, cls) => `<div class="${cls || ''}"><span>${esc(lbl)}</span><strong>${esc(money(v))}</strong>${note ? `<small class="muted">${esc(note)}</small>` : ''}</div>`;
+    return `<section class="panel profit-box">
+      <p class="label">📊 ${esc(t('pfTitle'))}</p>
+      <div class="pf-grid tnum">
+        ${tile(t('pfFood'), bill.food, t('pfFoodN', { n: bill.rows.filter(r => r.subtotal > 0).length }))}
+        ${tile(t('pfCharged'), charged, t('chargesN', { a: sgn(C.round2(charged - bill.food)) }))}
+        ${tile(t('pfCollected'), bill.collected, round ? t('roundExtra') + ' ' + sgn(round) : '')}
+        ${tile(t('pfReceipt'), receipt, typed ? t('pfReceiptTyped') : t('pfReceiptEst'))}
+        ${tile(t('pfMine'), myShare, Math.abs(myShare - myFood) > 0.009 ? t('pfMineCh', { a: money(myFood) }) : t('pfMineFood'))}
+        ${tile(t('pfProfit'), profit, '', 'pf-profit ' + (profit < -0.009 ? 'neg' : 'pos'))}
+      </div>
+      <details class="cs-why pf-why"${openSet('pfwhy_' + c.id)} data-set="pfwhy_${esc(c.id)}"><summary>${esc(t('pfWhy'))}</summary><ul>
+        ${line(t('pfW1'), esc(money(bill.collected)))}
+        ${line(t('pfW2'), esc('− ' + money(receipt)))}
+        ${line(t('pfProfit'), esc(sg(profit)), 'sub')}
+        ${Math.abs(restFree) > 0.009 ? line(t('pfWrest', { k: restNames }), esc(sg(restFree))) : ''}
+        ${Math.abs(fees) > 0.009 ? line(t('pfWtq'), esc(sg(fees))) : ''}
+        ${Math.abs(round) > 0.009 ? line(t('pfWround'), esc(sg(round))) : ''}
+        ${Math.abs(other) > 0.009 ? line(t('pfWother'), esc(sg(other))) : ''}
+      </ul><ul>
+        ${line(t('pfWpaid'), esc(money(receipt)))}
+        ${line(t('pfWmine'), esc('− ' + money(myShare)))}
+        ${line(t('pfWout'), esc(money(outOfPocket)), 'sub')}
+        ${line(t('pfWothers'), esc(money(fromOthers)))}
+        ${line(t('pfWgot'), esc(money(got)))}
+        ${line(got + 0.009 >= fromOthers ? t('pfWdone') : t('pfWleft'), esc(money(Math.max(0, C.round2(fromOthers - got)))), 'total')}
+      </ul>${typed ? '' : `<p class="muted small-text">${esc(t('pfEstHint'))}</p>`}</details>
+    </section>`;
+  }
+
   function tabBill(c, st, host) {
     const placed = st === 'ordered' || st === 'settled';
     const bill = billFor(c);
@@ -2094,6 +2143,7 @@
     if (host && (S.route.tab === 'sheet' || S.route.tab === 'collect')) return `<section class="stack">
       ${before}
       ${placed || st === 'closed' ? collectSheet(c, bill) || `<p class="empty">${esc(t('noBill'))}</p>` : ''}
+      ${placed || st === 'closed' ? profitBox(c, bill) : ''}
       ${payBox}
       ${missSummary(c, null, null)}
       ${closeBox(c, st, settledAll)}
@@ -2120,6 +2170,7 @@
       ${host && (placed || st === 'closed') && others.length && !(S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode !== 'remindOrder') ? `<button class="wa big block send-top" data-act="issueInvoices">${waIcon()} ${esc(t('sendInvoicesTop', { n: others.length }))}</button>
         <p class="muted small-text center">${esc(t('sendInvoicesTopHint'))}</p>` : ''}
       ${host ? summary.replace(/<div class="paid-bar">[\s\S]*?<\/span><\/div>/, '') : ''}
+      ${host && (placed || st === 'closed') ? profitBox(c, bill) : ''}
       ${host && (placed || st === 'closed') ? combinedInvoice(c, bill) : ''}
       ${!host && placed && c.invoices && c.invoices[me()] ? `<button class="secondary block" data-act="previewInvoice" data-key="${esc(me())}">${esc(t('viewMyInvoice'))}</button>` : ''}
       ${host && placed ? `<p class="muted small-text">${esc(t('sendAllHint'))}</p>` : ''}
