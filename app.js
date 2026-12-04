@@ -1602,9 +1602,11 @@
             const mine = n ? items.filter(x => x.menuId === it.id).pop() : null;
             const og = C.groupsFor(it, c.optGroups);
             const add = og.length ? 'pickOpts' : 'addMenu';
-            return `<li class="menu-item dish${n ? ' in' : ''}" data-name="${esc(it.name.toLowerCase())}"${q && !it.name.toLowerCase().includes(q) ? ' hidden' : ''}>
+            const hay = (it.name + ' ' + (it.desc || '')).toLowerCase();
+            return `<li class="menu-item dish${n ? ' in' : ''}" data-name="${esc(hay)}"${q && !hay.includes(q) ? ' hidden' : ''}>
               <button class="dish-main" data-act="${add}" data-id="${esc(it.id)}" aria-label="${esc(t('addOne', { name: it.name }))}">
                 <strong class="dish-name">${esc(it.name)}</strong>
+                ${it.desc ? `<small class="dish-desc">${esc(it.desc)}</small>` : ''}
                 ${og.length ? `<small class="dish-opts">${esc(og.map(g => g.name).join(' · '))}</small>` : ''}
                 <span class="dish-price tnum">${esc(money(it.price))}</span>${altPrices(c, it)}
               </button>
@@ -3106,6 +3108,7 @@
   function edItem(it, cats, d) {
     if (S.editItem === it.id && !S.pickMode) return `<li class="ed-open${it.fresh ? ' fresh' : ''}" data-item="${esc(it.id)}">
       <label class="field"><span>${esc(t('itemName'))}</span><textarea class="ei-name" id="ei-n-${esc(it.id)}" data-change="itemName" data-id="${esc(it.id)}" rows="${Math.max(1, Math.ceil(it.name.length / 30))}">${esc(it.name)}</textarea></label>
+      <label class="field"><span>${esc(t('itemDesc'))}</span><textarea class="ei-desc" data-change="itemDesc" data-id="${esc(it.id)}" rows="${Math.max(2, Math.ceil((it.desc || '').length / 40))}" placeholder="${esc(t('itemDescPh'))}">${esc(it.desc || '')}</textarea></label>
       <div class="grid2">
         <label class="field"><span>${esc(t('price'))}</span><input class="ei-price tnum" id="ei-p-${esc(it.id)}" data-change="itemPrice" data-id="${esc(it.id)}" inputmode="decimal" value="${esc(it.price)}">${d.sources && d.sources.length > 1 ? `<small>${esc(t('srcPriceHint', { s: srcName(curSrc(d)) }))}</small>` : ''}</label>
         <label class="field"><span>${esc(t('category'))}</span>${catSelect(cats, it.category, `data-change="itemCat" data-id="${esc(it.id)}"`)}</label>
@@ -3123,7 +3126,7 @@
     const on = S.pickMode && S.picked.has(it.id);
     return `<li class="ed-row${it.fresh ? ' fresh' : ''}${on ? ' picked' : ''}" data-item="${esc(it.id)}"><button class="ed-sum" data-act="${S.pickMode ? 'pickItem' : 'editItem'}" data-id="${esc(it.id)}"${S.pickMode ? ` aria-pressed="${on}"` : ''}>
       ${S.pickMode ? `<span class="ed-tick" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
-      <span class="ed-name">${esc(it.name)}${ogTags(it, d)}${it.oldPrice && it.oldPrice !== it.price ? `<small class="was tnum">${esc(t('wasPrice', { p: C.fmtMoney(it.oldPrice) }))}</small>` : moveTag(d.name, it.name, C.num(it.price), true)}</span>
+      <span class="ed-name">${esc(it.name)}${it.desc ? `<small class="ed-desc">${esc(it.desc)}</small>` : ''}${ogTags(it, d)}${it.oldPrice && it.oldPrice !== it.price ? `<small class="was tnum">${esc(t('wasPrice', { p: C.fmtMoney(it.oldPrice) }))}</small>` : moveTag(d.name, it.name, C.num(it.price), true)}</span>
       <span class="ed-price tnum">${C.num(it.price) > 0 ? esc(C.fmtMoney(it.price)) : `<small class="muted">${esc(t('srcNotOnMenu', { s: srcName(curSrc(d)) }))}</small>`}</span>${S.pickMode ? '' : '<span class="ed-pen" aria-hidden="true">✎</span>'}
     </button></li>`;
   }
@@ -3927,7 +3930,7 @@
     const def = C.defaultSourceOf(r);
     if (!src || !C.sourceById(r, src)) src = def;
     const s = C.sourceById(r, src) || {};
-    const menuAll = (r.items || []).map(i => { const o = { id: i.id, name: i.name, price: i.price, prices: C.pricesOf(i, def), category: i.category || '' }; const og = C.groupsFor(i, r.optGroups).map(g => g.id); if (og.length) o.og = og; return o; });
+    const menuAll = (r.items || []).map(i => { const o = { id: i.id, name: i.name, price: i.price, prices: C.pricesOf(i, def), category: i.category || '' }; if (i.desc) o.desc = i.desc; const og = C.groupsFor(i, r.optGroups).map(g => g.id); if (og.length) o.og = og; return o; });
     return {
       restaurantId: r.id,
       restaurant: { name: r.name, phone: r.phone || '', talabatUrl: r.talabatUrl || '', webUrl: r.webUrl || '', logo: r.logo || '' },
@@ -6617,6 +6620,7 @@
     // service and tax are typed as the amount on the invoice: an amount typed replaces the old percentage
     if (feeIns.length) { if (S.draft.fees.service > 0) S.draft.fees.servicePct = 0; if (S.draft.fees.tax > 0) S.draft.fees.taxPct = 0; }
     document.querySelectorAll('[data-change="itemName"]').forEach(inp => { const it = S.draft.items.find(i => i.id === inp.dataset.id); if (it && inp.value.trim() && inp.value.trim() !== it.name) it.name = C.fixSpelling(inp.value.trim()); });
+    document.querySelectorAll('[data-change="itemDesc"]').forEach(inp => { const it = S.draft.items.find(i => i.id === inp.dataset.id); if (!it) return; const v = C.cleanArabic(inp.value); if (v) it.desc = v; else delete it.desc; });
     document.querySelectorAll('[data-change="itemPrice"]').forEach(inp => { const it = S.draft.items.find(i => i.id === inp.dataset.id); if (!it) return;
       if (C.num(inp.value) > 0 && C.round2(C.num(inp.value)) !== C.num(it.price)) { it.price = C.round2(C.num(inp.value)); it.at = Date.now(); }
       else if (!inp.value.trim() && S.draft.sources && S.draft.sources.length > 1 && C.num(it.price) > 0) { it.price = ''; delete it.at; } });
@@ -6776,6 +6780,7 @@
     copyFrom: el => { S.copyFrom = el.value; },
     admSettled: el => { S.adm.showSettled = el.checked; render(true); },
     itemName: () => syncDraft(),
+    itemDesc: () => { syncDraft(); saveBarState(); },
     pickCat: el => actions.pickMove(el),
     optPick: el => {
       const O = S.optSheet, c = curCart(); if (!O || !c) return;
