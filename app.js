@@ -1194,6 +1194,11 @@
   const etaMinOf = c => C.num(c.etaMin) || C.num((S.restaurants.find(r => r.id === c.restaurantId) || {}).etaMin) || 45;
   const etaOf = c => C.num(c.orderedAt || c.closesAt) + etaMinOf(c) * 60000;
   function etaBox(c) {
+    // the food came: the clock stops and says how long it took (and how early/late against the usual time)
+    if (c.arrivedAt) {
+      const took = Math.max(0, Math.round((C.num(c.arrivedAt) - C.num(c.orderedAt || c.closesAt)) / 60000)), off = Math.round((C.num(c.arrivedAt) - etaOf(c)) / 60000);
+      return `<div class="eta-box done${off > 0 ? ' late' : ''}"><span>${esc(t('etaCame'))}</span><b class="tnum">${esc(t('etaMin', { m: took }))}</b><small class="muted">${esc(off > 0 ? t('etaCameLate', { m: off, e: etaMinOf(c) }) : off < 0 ? t('etaCameEarly', { m: -off, e: etaMinOf(c) }) : t('etaCameOnTime', { e: etaMinOf(c) }))}</small></div>`;
+    }
     const left = etaOf(c) - Date.now();
     return `<div class="eta-box${left < 0 ? ' late' : ''}"><span data-eta-lbl>${esc(left < 0 ? t('etaLate') : t('etaLeft'))}</span><b class="tnum" data-eta="${etaOf(c)}">${esc(clockTxt(Math.abs(left)))}</b><small class="muted">${esc(t('etaAt', { t: fmtTime(etaOf(c)), m: etaMinOf(c) }))}</small></div>`;
   }

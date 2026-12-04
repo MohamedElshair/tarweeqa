@@ -1689,3 +1689,4 @@ html, body { overflow-x: clip; }
 .pf-chk input { width: 20px; height: 20px; accent-color: var(--ok); }
 .pf-ch.fixed span { padding-inline-start: 28px; }
 .ch-profit { flex-basis: 100%; font-size: .82rem; }
+.eta-box.done b { font-size: 1.7rem; }
