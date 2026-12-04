@@ -15,7 +15,8 @@
       .replace(/،/g, ',');
   }
   function num(v) {
-    const n = parseFloat(latinDigits(v).replace(/,/g, ''));
+    // «1,250» is a thousand two hundred and fifty; «33,5» / «33,50» is thirty-three and a half (a comma typed as the decimal point)
+    const n = parseFloat(latinDigits(v).replace(/(\d),(\d{1,2})(?!\d)/, '$1.$2').replace(/,/g, ''));
     return isFinite(n) ? n : 0;
   }
   function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
