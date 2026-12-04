@@ -5416,7 +5416,7 @@
       // step 2 starts on the server; from here this page can be closed
       const r = await vxStart(pieces.map(p => ({ img: p.img, part: p.part })));
       if (!r.ok) { V.status = 'error'; V.error = true; V.msg = t('vx_' + r.reason) !== 'vx_' + r.reason ? t('vx_' + r.reason) : t('vxFailAll', { r: r.reason }); }
-      else { V.status = 'reading'; V.startedMs = Date.now(); V.msg = t('jobSent'); jobPoll(true); }
+      else { V.status = 'reading'; V.msg = t('jobSent'); toast(t('jobSent')); setTimeout(jobLoad, 800); }
     } catch (e) {
       console.warn(e); V.error = true; V.msg = t('jobUploadFail');
     }
@@ -5435,10 +5435,12 @@
   // a job as it stands on the server → what this screen shows (steps 3–5 are worked out here from the model's reading)
   function vxFromJob(job) {
     const old = S.vx && S.vx.jobId === job.id ? S.vx : null;
-    const V = { source: 'shots', jobId: job.id, status: job.status, files: old ? old.files : [], busy: false, startedMs: job.startedMs, serverNow: job.now, ms: job.ms, error: job.status === 'error' };
+    const V = { source: 'shots', jobId: job.id, status: job.status, files: old ? old.files : [], busy: false, startedMs: job.startedMs, serverNow: job.now, ms: job.ms, error: job.status === 'error',
+      // every device shows the same numbers: they come from the server's clock and the server's count
+      offset: job.now - Date.now(), t0: (job.result && job.result.t0) || job.startedMs || job.createdMs, pieces: job.pieces, read: (job.result && job.result.read) || 0 };
     if (job.result && job.result.pages) {
       const vocab = knownNames();
-      const pages = job.result.pages.map(p => Object.assign({}, p, { items: p.raw ? C.visionClean(p.raw, { vocab }) : [] }));
+      const pages = job.result.pages.filter(p => !p.pending).map(p => Object.assign({}, p, { items: p.raw ? C.visionClean(p.raw, { vocab }) : [] }));
       V.result = { pages, at: job.ms, provider: job.result.provider, model: job.result.model };
       if (job.status === 'done') {
         if (Array.isArray(job.review)) { V.review = job.review; V.hints = job.hints || []; }
@@ -5446,7 +5448,7 @@
       }
     }
     if (job.status === 'uploading') V.msg = t('jobUploadingElse');
-    else if (job.status === 'reading') V.msg = jobStalled(V) ? t('jobStalled') : t('jobReading', { s: Math.max(0, Math.round((job.now - (job.startedMs || job.now)) / 1000)) });
+    else if (job.status === 'reading') V.msg = jobMsg(V);
     else if (job.status === 'error') V.msg = t('jobError', { r: String(job.error || '').slice(0, 80) });
     else if (job.status === 'done') {
       const n = V.result ? V.result.pages.reduce((a, p) => a + (p.items || []).length, 0) : 0, f = V.result ? V.result.pages.filter(p => p.error).length : 0;
@@ -5457,7 +5459,22 @@
   }
   // leaving an import on screen (another restaurant opened): local pictures are let go; a server job stays on the server
   function vxDrop() { for (const f of (S.vx && S.vx.files) || []) URL.revokeObjectURL(f.url); clearTimeout(S._jobT); clearTimeout(S._pushT); S.vx = null; }
-  function jobStalled(V) { return V.status === 'reading' && V.serverNow && V.startedMs && V.serverNow - V.startedMs > 4 * 60000; }
+  // the server's time now, as this device knows it
+  const serverNow = V => Date.now() + (V.offset || 0);
+  // no word from the server for 3½ minutes (each batch reports when it starts): the reading stopped
+  function jobStalled(V) { return V.status === 'reading' && V.startedMs && serverNow(V) - V.startedMs > 3.5 * 60000; }
+  function jobMsg(V) {
+    if (jobStalled(V)) return t('jobStalled');
+    const sec = Math.max(0, Math.floor((serverNow(V) - (V.t0 || V.startedMs || serverNow(V))) / 1000));
+    const time = sec >= 60 ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') : String(sec);
+    return t(sec >= 60 ? 'jobReadingM' : 'jobReading', { s: time, r: V.read || 0, n: V.pieces || '?' });
+  }
+  // the count goes up every second on every device that has the import open (same server clock → same numbers)
+  setInterval(() => {
+    const V = S.vx; if (!V || !V.jobId || V.status !== 'reading' || V.busy || S.route.name !== 'restaurant') return;
+    const el = $('#vx-status'); if (el) { el.hidden = false; el.textContent = jobMsg(V); }
+    if (jobStalled(V) && !document.querySelector('[data-act="vxRetry"]')) render(true);
+  }, 1000);
   // the restaurant's import, from the server: on opening the restaurant, while it is being read, and when the page comes back
   async function jobLoad() {
     if (!(S.store && S.store.importGet) || S.route.name !== 'restaurant' || !S.draft || !(S.draft.name || '').trim() || !S.gid) return;
@@ -5466,7 +5483,7 @@
     try { job = await S.store.importGet(S.gid, S.draft.name.trim()); } catch (e) { return; }
     if (S.route.name !== 'restaurant') return;
     if (!job) { if (S.vx && S.vx.jobId) { S.vx = null; render(true); } return; }
-    if (S.vx && S.vx.jobId === job.id && S.vx.ms === job.ms && S.vx.status === job.status) { jobPoll(); return; }
+    if (S.vx && S.vx.jobId === job.id && S.vx.ms === job.ms && S.vx.status === job.status) { S.vx.offset = job.now - Date.now(); jobPoll(); return; }
     if (S.vx && S.vx.jobId === job.id && S.vx.dirty) { vxPush(true); return; }   // this device has edits not sent yet: send them first (they win)
     S.vx = vxFromJob(job);
     render(true);
@@ -5477,7 +5494,7 @@
     clearTimeout(S._jobT);
     const V = S.vx;
     if (!V || !V.jobId || !['uploading', 'reading'].includes(V.status) || document.visibilityState === 'hidden') return;
-    S._jobT = setTimeout(jobLoad, soon ? 3000 : 4000);
+    S._jobT = setTimeout(jobLoad, soon ? 2000 : 3000);
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') jobLoad(); });
   // review edits go to the server (shortly after the last change), so another device continues from them
@@ -5500,7 +5517,7 @@
     V.msg = t('jobRetrying'); V.error = false; render(true);
     const r = await vxStart();
     if (!r.ok) { V.error = true; V.msg = t('vx_' + r.reason) !== 'vx_' + r.reason ? t('vx_' + r.reason) : t('vxFailAll', { r: r.reason }); render(true); return; }
-    V.status = 'reading'; V.startedMs = Date.now(); V.serverNow = Date.now(); V.msg = t('jobSent'); render(true); jobPoll(true);
+    V.msg = t('jobSent'); render(true); setTimeout(jobLoad, 800);
   }
   // what the pipeline produced so far: the JSON shown and copied
   function vxJson() {
