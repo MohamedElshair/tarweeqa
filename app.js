@@ -5185,15 +5185,120 @@
      4–6 (next): stitching & duplicates, flags, review table → one save.
      Until step 6 nothing here is written to the database. */
   // step 1: add pictures. Picked together they are put in the order they were taken (a screenshot's time = its place in the scroll).
-  function vxAdd(files) {
+  async function vxAdd(files) {
+    const videos = files.filter(f => f && /^video\//.test(f.type || ''));
     files = files.filter(f => f && /^image\//.test(f.type || 'image/'));
-    if (!files.length) return;
+    if (!files.length && !videos.length) return;
     files.sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0));
     if (!S.vx || S.vx.source !== 'shots') S.vx = { files: [], source: 'shots' };
     S.imp = null;
     for (const f of files) S.vx.files.push({ file: f, url: URL.createObjectURL(f), name: f.name || '' });
     S.vx.result = null;
     render(true); goReview();
+    if (!videos.length) return;
+    // a screen recording: the pictures are taken from it here, in order — then read like screenshots
+    const V = S.vx;
+    V.busy = true; V.error = false;
+    const say = m => { V.msg = m; const el = $('#vx-status'); if (el) { el.hidden = false; el.textContent = m; } };
+    try {
+      for (const v of videos) {
+        const frames = await videoFrames(v, say);
+        for (const f of frames) V.files.push({ file: f, url: URL.createObjectURL(f), name: f.name, fromVideo: true });
+      }
+      V.busy = false;
+      if (!V.files.length) { V.error = true; V.msg = t('vidNone'); return render(true); }
+      V.msg = t('vidFrames', { n: V.files.filter(f => f.fromVideo).length });
+      render(true);
+      return vxRun();   // straight on: nothing to arrange for a recording
+    } catch (e) {
+      console.warn(e); V.busy = false; V.error = true; V.msg = t('vidFail'); render(true);
+    }
+  }
+
+  /* A screen recording of the menu being scrolled → a few sharp pictures that cover all of it.
+     Every ~¼ s a small grey copy of the frame is taken; how far the page moved between two frames is measured by
+     sliding one over the other (the bands that don't move — status bar, header, basket bar — are left out).
+     A picture is kept each time the page has moved about half a screen (so neighbours overlap by about half),
+     choosing in that window the frame that moved least (sharpest, no motion blur). */
+  async function videoFrames(file, say) {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); try { v.load(); } catch (e) { }   // iPhone: start loading before the first jump
+    await new Promise((ok, bad) => { v.onloadedmetadata = ok; v.onerror = () => bad(new Error('video')); setTimeout(() => bad(new Error('video timeout')), 20000); });
+    if (!isFinite(v.duration) || v.duration <= 0) {   // some recordings only know their length after a jump to the end
+      v.currentTime = 1e7; await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 3000); });
+    }
+    const D = v.duration, W = v.videoWidth, H = v.videoHeight;
+    if (!D || !W || !H) throw new Error('video size');
+    const seek = tm => new Promise(ok => { const done = () => { v.removeEventListener('seeked', done); ok(); }; v.addEventListener('seeked', done); v.currentTime = Math.min(tm, Math.max(0, D - 0.05)); setTimeout(done, 4000); });
+    // 1) small grey copies
+    const tw = 72, th = Math.max(80, Math.round(tw * H / W));
+    const sc = document.createElement('canvas'); sc.width = tw; sc.height = th;
+    const sx = sc.getContext('2d', { willReadFrequently: true });
+    const step = D > 90 ? D / 360 : 0.25;
+    const thumbs = [];
+    for (let tm = 0.05; tm < D; tm += step) {
+      await seek(tm);
+      sx.drawImage(v, 0, 0, tw, th);
+      const px = sx.getImageData(0, 0, tw, th).data, g = new Float32Array(tw * th);
+      for (let k = 0; k < g.length; k++) g[k] = px[k * 4] * 0.3 + px[k * 4 + 1] * 0.59 + px[k * 4 + 2] * 0.11;
+      thumbs.push({ tm, g });
+      say(t('vidScan', { p: Math.min(99, Math.round(tm / D * 100)) }));
+    }
+    // 2) how far the page moved between neighbouring copies (rows; + = scrolled down)
+    const top = Math.round(th * 0.16), bot = Math.round(th * 0.88);   // the part of the screen that scrolls
+    const shiftOf = (a, b) => {
+      let best = 0, bestErr = Infinity;
+      const maxS = Math.round((bot - top) * 0.75);
+      for (let s = -Math.round((bot - top) * 0.3); s <= maxS; s++) {
+        let err = 0, n = 0;
+        for (let y = Math.max(top, top - s); y < Math.min(bot, bot - s); y += 1) {
+          const ra = (y + s) * tw, rb = y * tw;
+          for (let x = 4; x < tw - 4; x += 2) { err += Math.abs(a[ra + x] - b[rb + x]); n++; }
+        }
+        if (n < tw * 6) continue;
+        err /= n;
+        if (err < bestErr - 0.01 || (Math.abs(err - bestErr) < 0.01 && Math.abs(s) < Math.abs(best))) { bestErr = err; best = s; }
+      }
+      return best;
+    };
+    const span = bot - top;
+    const moves = [0];
+    for (let k = 1; k < thumbs.length; k++) moves.push(shiftOf(thumbs[k - 1].g, thumbs[k].g));
+    // 3) keep a sharp frame about every half screen of scrolling
+    const keep = [0];
+    let pos = 0, lastPos = 0, cand = [];
+    for (let k = 1; k < thumbs.length; k++) {
+      pos += Math.max(0, moves[k]);
+      const since = pos - lastPos;
+      if (since >= span * 0.4) cand.push({ k, still: Math.abs(moves[k]) + Math.abs(moves[k + 1] || 0), at: pos });
+      if (since >= span * 0.6 || (cand.length && k === thumbs.length - 1)) {
+        if (!cand.length) cand.push({ k, still: 0, at: pos });
+        const pick = cand.reduce((a, b) => b.still < a.still ? b : a);
+        keep.push(pick.k); lastPos = pick.at; cand = [];
+        // what came after the picked frame counts from there
+        let p2 = pick.at; for (let q = pick.k + 1; q <= k; q++) p2 += Math.max(0, moves[q]); pos = p2;
+      }
+    }
+    if (keep[keep.length - 1] !== thumbs.length - 1 && pos - lastPos > span * 0.15) keep.push(thumbs.length - 1);   // the end of the menu
+    // nothing seemed to move (estimate failed): one picture a second
+    if (keep.length < 2 && D > 2) { keep.length = 0; for (let k = 0; k < thumbs.length; k += Math.max(1, Math.round(1 / step))) keep.push(k); }
+    // 4) the kept moments at full size
+    const outW = Math.min(W, 1080), outH = Math.round(H * outW / W);
+    const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+    const x = c.getContext('2d');
+    const files = [];
+    const list = Array.from(new Set(keep)).sort((a, b) => a - b).slice(0, 48);
+    for (const [n, k] of list.entries()) {
+      say(t('vidTake', { d: n + 1, n: list.length }));
+      await seek(thumbs[k].tm);
+      x.drawImage(v, 0, 0, outW, outH);
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
+      files.push(new File([blob], 'video-' + String(n + 1).padStart(2, '0') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() + n }));
+    }
+    URL.revokeObjectURL(url);
+    return files;
   }
   function vxMove(i, d) {
     const V = S.vx; if (!V || V.busy) return;
@@ -5339,8 +5444,9 @@
       </div>
       <div class="imp-way${step === 'shots' ? ' nudge' : ''}" id="imp-shots">
         <p class="imp-h">2. 📸 ${esc(t('impShots'))}</p>
-        <label class="${step === 'shots' || !link ? 'primary' : 'secondary'} block file-btn${vxBusy ? ' busy' : ''}"><input type="file" accept="image/*" multiple data-change="vxPick">${esc(S.vx && S.vx.source === 'shots' ? t('vxMore') : t('vxPick'))}</label>
-        <small class="muted">${esc(t('vxHint'))}</small>
+        <label class="${step === 'shots' || !link ? 'primary' : 'secondary'} block file-btn${vxBusy ? ' busy' : ''}"><input type="file" accept="video/*,image/*" multiple data-change="vxPick">${esc(S.vx && S.vx.source === 'shots' ? t('vxMore') : t('vidPick'))}</label>
+        <ol class="steps-mini"><li>${esc(t('vidStep1'))}</li><li>${esc(t('vidStep2'))}</li><li>${esc(t('vidStep3'))}</li></ol>
+        <small class="muted">${esc(t('vidHint'))}</small>
       </div>
       <details class="imp-way${step === 'paste' ? ' nudge' : ''}" id="paste-panel"${step === 'paste' ? ' open' : ''}>
         <summary class="imp-h">3. 📋 ${esc(t('impPaste'))}</summary>
@@ -5420,7 +5526,7 @@
           <span class="vx-btns"><button class="ghost small" data-act="vxUp" data-i="${i}"${i === 0 || busy ? ' disabled' : ''} aria-label="${esc(t('vxUp'))}">${S.lang === 'ar' ? '▶' : '◀'}</button><button class="ghost small" data-act="vxDown" data-i="${i}"${i === V.files.length - 1 || busy ? ' disabled' : ''} aria-label="${esc(t('vxDown'))}">${S.lang === 'ar' ? '◀' : '▶'}</button><button class="ghost small" data-act="vxDel" data-i="${i}"${busy ? ' disabled' : ''} aria-label="${esc(t('delete'))}">✕</button></span></li>`).join('')}</ol>
         <div class="btn-row">
           <button class="primary" data-act="vxRun"${busy ? ' disabled' : ''}>${esc(busy ? t('vxBusy') : R ? t('vxAgain') : t('vxRun'))}</button>
-          <label class="secondary file-btn${busy ? ' busy' : ''}"><input type="file" accept="image/*" multiple data-change="vxPick">${esc(t('vxMore'))}</label>
+          <label class="secondary file-btn${busy ? ' busy' : ''}"><input type="file" accept="video/*,image/*" multiple data-change="vxPick">${esc(t('vxMore'))}</label>
           <button class="ghost" data-act="vxCancel"${busy ? ' disabled' : ''}>${esc(t('cancel'))}</button>
         </div>
         <p class="ocr-status small-text${V.error ? ' err' : ''}" id="vx-status"${V.msg ? '' : ' hidden'}>${esc(V.msg || '')}</p>
