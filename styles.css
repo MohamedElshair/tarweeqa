@@ -1719,3 +1719,13 @@ html, body { overflow-x: clip; }
 .tqw-tx li { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .tqw-tx li span { display: flex; flex-direction: column; }
 .tw-amt { width: 90px; }
+.tw-sw { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.tw-sw input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--accent); }
+.tw-sw span { display: flex; flex-direction: column; gap: 2px; }
+.tw-orders { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.tw-o { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.tw-o-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tw-o-nums { display: flex; gap: 12px; flex-wrap: wrap; font-size: .9rem; }
+.tw-o-nums b { color: var(--ok); margin-inline-start: auto; }
+.tw-o.st-ordering, .tw-o.st-locked, .tw-o.st-ordered { border-color: var(--accent); }
+.tw-o.st-cancelled { opacity: .6; }

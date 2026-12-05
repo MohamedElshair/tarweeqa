@@ -290,6 +290,7 @@
     walletAdmin() { return this.rpc('tq_wallet_admin'); }
     walletAdminAct(act, tx, uid, amount, note) { return this.rpc('tq_wallet_admin_act', { p_act: act, p_tx: tx || null, p_uid: uid || null, p_amount: amount || null, p_note: note || '' }); }
     /* which numbers already have an account, and the name they registered with */
+    walletSettings(key, on) { return this.rpc('tq_wallet_settings', { p_key: key, p_on: !!on }); }
     lookupPhones(phones) { return this.rpc('tq_lookup_phones', { p_phones: phones }); }
     groupPhotos(gid) { return this.rpc('tq_group_photos', { p_gid: gid }); }
     addFromCatalog(gid, key) { return this.rpc('tq_add_from_catalog', { p_gid: gid, p_key: key }); }
