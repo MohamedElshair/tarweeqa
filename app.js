@@ -6781,6 +6781,14 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    // site admin: the Tarweeqa wallet switches (fee on bills, wallet shown, limit enforced)
+    twSet: async el => {
+      if (!isSiteAdmin() || !S.store.walletSettings) return;
+      el.disabled = true;
+      if (await guardOk(S.store.walletSettings(el.dataset.key, el.checked))) { toast(t('saved')); S.adm.tw = null; S.tqw = null; loadTqAdmin(); }
+      else el.checked = !el.checked;
+      el.disabled = false;
+    },
     // a typed number: show the name it's registered under, and use it
     regWarm: async el => {
       const v = el.value.trim(); if (!C.isValidPhone(v)) return;
@@ -7547,6 +7555,7 @@
   }
   function viewQuick() {
     const Q = qkState();
+    loadTqWallet();
     const head = `<h1>🍳 ${esc(t('qkTitle'))}</h1>
       <ol class="qk-steps"><li class="${Q.step === 1 ? 'on' : 'done'}">${esc(t('qkStep1'))}</li><li class="${Q.step === 2 ? 'on' : ''}">${esc(t('qkStep2'))}</li></ol>`;
     if (Q.blocked) return head + walletBlock(Q.blocked);
@@ -7594,7 +7603,7 @@
         ${hasContacts() ? `<button class="ghost block" data-act="pickContacts" data-to="quick">📇 ${esc(t('addPickContacts'))}</button>` : ''}
       </section>
       <button class="primary block big" data-act="qkGo"${Q.busy ? ' disabled' : ''}>${Q.busy ? esc(t('qkStarting')) : '🚀 ' + esc(sel.length ? t('qkGo', { n: sel.length }) : t('qkGo0'))}</button>
-      <p class="muted small-text center">${esc(isSiteAdmin() ? t('qkHintAdmin') : t('qkHintFee'))}</p>`;
+      <p class="muted small-text center">${esc(!isSiteAdmin() && S.tqw && S.tqw.w && S.tqw.w.show ? t('qkHintFee') : t('qkHintAdmin'))}</p>`;
   }
   async function qkAddPeople(rows) {
     const Q = qkState(), mine = phKey(S.profile.phone);
@@ -7641,7 +7650,8 @@
         // the Tarweeqa wallet comes first: past the limit, no new group order until it's paid
         if (!isSiteAdmin() && S.store.walletMe) {
           const w = await S.store.walletMe().catch(() => null);
-          if (w && C.num(w.owed) >= C.num(w.limit)) { Q.blocked = w; S.tqw = { w, at: Date.now() }; return; }
+          if (w) S.tqw = { w, at: Date.now() };
+          if (w && w.show !== false && w.enforce && C.num(w.owed) >= C.num(w.limit)) { Q.blocked = w; return; }
         }
         let g = myQuickGroup(), gid = g && g.id;
         if (!gid) {
@@ -7702,16 +7712,16 @@
     if (!S.store.walletMe || isSiteAdmin()) return '';
     loadTqWallet();
     const w = S.tqw && S.tqw.w;
-    if (!w || (!C.num(w.owed) && !(w.tx || []).length)) return '';
+    if (!w || w.show === false || (!C.num(w.owed) && !(w.tx || []).length)) return '';
     const owed = C.num(w.owed), lim = C.num(w.limit) || 50, pct = Math.max(0, Math.min(100, owed / lim * 100));
     const p = w.pay || {};
-    const blocked = owed >= lim;
+    const blocked = !!w.enforce && owed >= lim;
     const kindName = x => x.kind === 'fee' ? t('tqwFee') : x.kind === 'pay' ? t('tqwPay') : t('tqwAdjust');
     return `<section class="panel tqw${blocked ? ' warn' : ''}">
       <div class="section-head"><h2>🏦 ${esc(t('tqwTitle'))}</h2><b class="tnum">${esc(money(owed))}</b></div>
-      <p class="muted small-text">${esc(t('tqwExplain', { f: money(w.userFee || 2), l: money(lim) }))}</p>
-      <div class="tqw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${owed}"><span style="width:${pct.toFixed(0)}%"></span></div>
-      <p class="small-text tnum">${esc(blocked ? t('tqwBlockedShort') : t('tqwLeft', { a: money(Math.max(0, lim - owed)) }))}</p>
+      <p class="muted small-text">${esc(t(w.enforce ? 'tqwExplain' : 'tqwExplainFree', { f: money(w.userFee || 2), l: money(lim) }))}</p>
+      ${w.enforce ? `<div class="tqw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${owed}"><span style="width:${pct.toFixed(0)}%"></span></div>
+      <p class="small-text tnum">${esc(blocked ? t('tqwBlockedShort') : t('tqwLeft', { a: money(Math.max(0, lim - owed)) }))}</p>` : ''}
       ${C.num(w.pending) > 0 ? `<p class="muted small-text">⏳ ${esc(t('tqwPending', { a: money(w.pending) }))}</p>` : ''}
       ${owed > 0 ? `${p.instapayLink ? `<a class="primary block" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">💳 ${esc(t('tqwPayInsta'))}</a>` : ''}
         ${p.instapay ? `<p class="muted small-text">${esc(t('tqwPayTo', { h: p.instapay, n: p.name || '' }))}</p>` : ''}
@@ -7743,6 +7753,25 @@
     A.twBusy = false;
     if (S.route.name === 'admin') render(true);
   }
+  // what's happening: the latest group orders run by people other than the site admin
+  function twActivity(W) {
+    const list = W.orders || [];
+    const A = S.adm, f = A.twF || 'all';
+    const day = 86400000, now = Date.now();
+    const shown = list.filter(o => f === 'all' || (f === 'today' ? now - o.at < day : f === 'open' ? ['ordering', 'locked', 'ordered'].includes(o.stage) && now - o.at < day : true));
+    const todayN = list.filter(o => now - o.at < day).length;
+    const stageName = s => ({ ordering: t('twStOrdering'), locked: t('twStLocked'), ordered: t('twStOrdered'), settled: t('twStSettled'), cancelled: t('twStCancelled') }[s] || s);
+    return `<section class="stack tw-act">
+      <div class="section-head"><h2>📡 ${esc(t('twActivity'))}</h2><span class="chip tnum">${esc(t('twToday', { n: todayN }))}</span></div>
+      <div class="seg small">${[['all', t('twFAll')], ['today', t('twFToday')], ['open', t('twFOpen')]].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="twF" data-f="${k}">${esc(l)}</button>`).join('')}</div>
+      ${shown.length ? `<ul class="tw-orders">${shown.slice(0, A.twLim || 20).map(o => `<li class="tw-o st-${esc(o.stage)}">
+          <div class="tw-o-top"><strong>${esc(o.host)}</strong><span class="chip">${esc(stageName(o.stage))}</span></div>
+          <small class="muted">🍽️ ${esc(o.rest)}${o.group ? ' · 👥 ' + esc(o.group) : ''} · ${esc(fmtAgo(o.at))}</small>
+          <div class="tw-o-nums tnum"><span>${esc(t('twPeopleN', { n: o.people }))}</span><span>${esc(t('twValue', { a: money(o.value) }))}</span><b>${esc(t('twFeeIs', { a: (!o.fee && !['settled', 'cancelled'].includes(o.stage) ? '≈ ' : '') + money(o.fee || (o.stage === 'cancelled' ? 0 : Math.max(0, o.people - 1) * C.num(W.userFee))) }))}</b></div>
+        </li>`).join('')}</ul>${shown.length > (A.twLim || 20) ? `<button class="ghost small block" data-act="twMore">${esc(t('addMore', { n: shown.length - (A.twLim || 20) }))}</button>` : ''}`
+        : `<p class="empty small">${esc(t('twNoOrders'))}</p>`}
+    </section>`;
+  }
   function admTqWallet() {
     const A = S.adm;
     if (!S.store.walletAdmin) return `<p class="empty">${esc(t('errLoadShort'))}</p>`;
@@ -7757,12 +7786,19 @@
         <div><span>${esc(t('twHosts'))}</span><strong class="tnum">${ppl.length}</strong></div>
         <div><span>${esc(t('twLimit'))}</span><strong class="tnum">${esc(money(W.limit))}</strong></div>
       </div>
-      <p class="muted small-text">${esc(t('twHint', { f: money(W.userFee), l: money(W.limit) }))}</p>
+      <section class="panel tw-switches">
+        <p class="label">⚙️ ${esc(t('twSwitches'))}</p>
+        ${[['charge', 'twSwCharge', 'twSwChargeSub'], ['showUsers', 'twSwShow', 'twSwShowSub'], ['enforce', 'twSwEnforce', 'twSwEnforceSub']].map(([k, l, s]) => `<label class="tw-sw">
+          <input type="checkbox" data-change="twSet" data-key="${k}"${W[k] ? ' checked' : ''}>
+          <span><strong>${esc(t(l, { l: money(W.limit) }))}</strong><small class="muted">${esc(t(s, { f: money(W.userFee), l: money(W.limit) }))}</small></span></label>`).join('')}
+        <p class="muted small-text">${esc(W.charge || W.showUsers || W.enforce ? t('twModeOn') : t('twModeFree'))}</p>
+      </section>
+      ${twActivity(W)}
       ${rep.length ? `<section class="stack"><div class="section-head"><h2>${esc(t('toConfirm'))}</h2><span class="chip chip-picking tnum">${rep.length}</span></div>
         <ul class="people">${rep.map(x => `<li class="person"><span class="avatar sm">${esc(initial(x.name))}</span>
           <span class="p-main"><strong>${esc(x.name)}</strong><small class="muted">${esc(money(x.amount))} · ${esc(fmtAgo(x.at))}${x.note ? ' · ' + esc(x.note) : ''}</small></span>
           <span class="p-side"><button class="primary small" data-act="twAct" data-a="confirm" data-tx="${esc(x.id)}">✓ ${esc(t('confirm'))}</button><button class="ghost small" data-act="twAct" data-a="reject" data-tx="${esc(x.id)}">✕</button></span></li>`).join('')}</ul></section>` : ''}
-      <section class="stack"><h2>${esc(t('twPeople'))}</h2>
+      <section class="stack"><h2>${esc(t('twPeople'))}</h2><p class="muted small-text">${esc(t('twPeopleSub'))}</p>
       ${ppl.length ? `<ul class="people">${ppl.map(p => `<li class="person debt${C.num(p.owed) >= C.num(W.limit) ? ' warn' : ''}">
           <span class="avatar sm">${esc(initial(p.name))}</span>
           <span class="p-main"><strong>${esc(p.name)}</strong><small class="muted tnum">${esc(t('twPersonSub', { n: p.orders || 0, f: money(p.fees || 0) }))}</small></span>
@@ -7771,12 +7807,14 @@
             <input class="tnum tw-amt" id="tw_${esc(p.uid)}" inputmode="decimal" value="${esc(C.fmtMoney(Math.max(0, C.num(p.owed))))}" aria-label="${esc(t('tqwAmount'))}">
             <button class="secondary small" data-act="twAct" data-a="pay" data-uid="${esc(p.uid)}">✓ ${esc(t('twGotPay'))}</button>
             <button class="ghost small" data-act="twAct" data-a="adjust" data-uid="${esc(p.uid)}">± ${esc(t('twAdjust'))}</button>
-            ${p.phone ? wa(waLink(p.phone, t('twRemindMsg', { name: p.name, a: money(p.owed) })), t('remind')) : ''}
+            ${p.phone && W.showUsers && C.num(p.owed) > 0 ? wa(waLink(p.phone, t('twRemindMsg', { name: p.name, a: money(p.owed) })), t('remind')) : ''}
           </div></li>`).join('')}</ul>` : `<p class="empty small">${esc(t('twNone'))}</p>`}
       </section>`;
   }
   Object.assign(actions, {
     twReload: () => { S.adm.tw = null; loadTqAdmin(); },
+    twF: el => { S.adm.twF = el.dataset.f; S.adm.twLim = 20; render(true); },
+    twMore: () => { S.adm.twLim = (S.adm.twLim || 20) + 40; render(true); },
     twAct: async el => {
       const a = el.dataset.a, uid = el.dataset.uid || null, tx = el.dataset.tx ? Number(el.dataset.tx) : null;
       let amt = null;
