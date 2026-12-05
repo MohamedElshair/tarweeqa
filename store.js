@@ -94,6 +94,27 @@
       }
       rows.sort((a, b) => (a.at || 0) - (b.at || 0));
     }
+    // ratings in the demo: kept in the browser like everything else
+    async rate(gid, cid, r) {
+      const c = this.data.carts[cid], u = this.uid(); if (!c) throw new Error('no order');
+      this.data.ratings = this.data.ratings || {};
+      this.data.ratings[cid + ':' + u] = Object.assign({ cartId: cid, uid: u, rest: (c.restaurant || {}).name || '', at: Date.now() }, clone(r));
+      this.persist(); return { ok: true };
+    }
+    ratingsAdmin() {
+      const ppl = this.data.people || {};
+      return Promise.resolve(Object.values(this.data.ratings || {}).map(r => Object.assign({ name: (ppl[r.uid] || {}).name, key: r.rest }, r)).sort((a, b) => b.at - a.at));
+    }
+    async ratingsSummary() {
+      const all = Object.values(this.data.ratings || {}), by = {}, mine = {};
+      for (const r of all) { if (r.uid === this.uid()) mine[r.cartId] = { stars: r.stars, skipped: !!r.skipped, at: r.at }; if (r.skipped) continue; (by[r.rest] = by[r.rest] || []).push(r); }
+      const rests = Object.entries(by).map(([name, rs]) => {
+        const ag = rs.filter(r => r.again != null), tags = {}, items = {};
+        for (const r of rs) { for (const t of r.tags || []) tags[t] = (tags[t] || 0) + 1; for (const [n, v] of Object.entries(r.items || {})) { const x = items[n] = items[n] || [0, 0]; x[v > 0 ? 0 : 1]++; } }
+        return { key: name, name, n: rs.length, avg: rs.reduce((s, r) => s + (r.stars || 0), 0) / rs.length, againYes: ag.filter(r => r.again).length, againN: ag.length, tags, items, comments: rs.filter(r => r.comment).map(r => ({ s: r.stars, t: r.comment, at: r.at })) };
+      });
+      return { rests, mine };
+    }
     async priceStats() {
       const out = []; const key = s => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, '');
       for (const [rest, rows] of Object.entries(this.data.prices || {})) for (const x of rows) out.push({ rest, restKey: key(rest), item: x.item, key: key(x.item), channel: x.channel || 'talabat', price: x.price, at: x.at, source: x.source });
@@ -304,6 +325,9 @@
     saveProfileRemote(name, data) { return this.rpc('tq_save_profile', { p_name: name, p_data: data || {} }); }
     priceHistory(gid, restName) { return this.rpc('tq_price_history', { p_gid: gid, p_rest_name: restName }); }
     priceStats() { return this.rpc('tq_price_stats'); }
+    rate(gid, cid, r) { return this.rpc('tq_rate', { p_gid: gid, p_cid: cid, p_r: r }); }
+    ratingsSummary() { return this.rpc('tq_ratings_summary'); }
+    ratingsAdmin() { return this.rpc('tq_ratings_admin'); }
     saveReceipt(gid, r) { return this.rpc('tq_save_receipt', { p_gid: gid, p_cart_id: r.cartId || null, p_rest_name: r.restName, p_order_no: r.orderNo || '', p_at: r.at, p_parsed: r.parsed, p_image: r.image || null }); }
     receipts(gid, restName) { return this.rpc('tq_receipts_list', { p_gid: gid, p_rest_name: restName }); }
     receipt(gid, id) { return this.rpc('tq_receipt_get', { p_gid: gid, p_id: id }); }

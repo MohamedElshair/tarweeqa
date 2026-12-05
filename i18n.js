@@ -467,7 +467,20 @@ window.TARWEEQA_I18N = {
     msgGroupInvite: 'انضم للطلب الجماعي «{name}» على ترويقة عشان نطلب الفطار مع بعض:\n{link}',
     msgBillHi: 'أهلاً {name}،\nده حسابك من طلب {rest} ({date}):', msgNet: 'المطلوب دلوقتي: {total}',
     msgPay: 'الدفع:', msgThanks: 'شكراً 🙏', msgPayRemind: 'يا {name}، فاكر حساب {rest}؟ الباقي {total}.',
-    msgDebt: 'يا {name}، عليك {total} من {n} طلبات فاتت.', msgOrderHead: 'طلب {rest}', msgNote: 'ملاحظة'
+    msgDebt: 'يا {name}، عليك {total} من {n} طلبات فاتت.', msgOrderHead: 'طلب {rest}', msgNote: 'ملاحظة',
+    rtAsk: 'إيه رأيك في {rest}؟', rtWhy: 'تقييمك بيبان للكل وبيساعدنا نختار المطعم الجاي', rtStarsLbl: 'كام نجمة؟',
+    rtWord1: 'وحش', rtWord2: 'مش أوي', rtWord3: 'معقول', rtWord4: 'حلو', rtWord5: 'ممتاز',
+    rtAgainQ: 'نطلب منه تاني؟', rtYes: 'أيوه', rtNo: 'لأ', rtItemsQ: 'الأكل اللي طلبته:', rtLiked: 'عجبني', rtDisliked: 'ماعجبنيش',
+    rtTag_tasty: 'طعمه حلو', rtTag_amount: 'الكمية كويسة', rtTag_price: 'السعر مناسب', rtTag_hot: 'وصل سخن ونضيف', rtTag_fast: 'وصل بسرعة',
+    rtTag_late: 'اتأخر', rtTag_pricey: 'غالي', rtTag_small: 'الكمية قليلة', rtTag_cold: 'وصل بارد', rtTag_wrong: 'الطلب غلط أو ناقص',
+    rtComment: 'كلمة زيادة (اختياري)', rtCommentPh: 'مثلاً: الفول كان ممتاز بس العيش بايت', rtSend: 'ابعت التقييم', rtLater: 'بعدين',
+    rtSkip: 'مش عايز أقيّم', rtNeedStars: 'اختار عدد النجوم الأول', rtSent: 'شكراً، تقييمك اتسجل', rtFail: 'التقييم ماتبعتش. جرّب تاني.',
+    rtThanks: 'قيّمت {rest}', rtBadgeTip: 'متوسط {n} تقييم', rtAgainPct: '{p}% هيطلبوا تاني', rtAgainShort: 'هيطلب تاني', rtNoAgainShort: 'مش هيطلب تاني',
+    rtAdmTab: 'التقييمات', rtAdmOff: 'التقييمات لسه مش شغالة على قاعدة البيانات.', rtAdmNone: 'مفيش تقييمات لسه.',
+    rtAdmHow: 'بعد كل طلب، كل واحد أكل هيظهرله كارت يقيّم فيه المطعم. التقييمات هتظهر هنا أول ما تيجي.',
+    rtAdmRatings: 'تقييم', rtAdmPeople: 'قيّموا', rtAdmRests: 'مطاعم اتقيّمت', rtAdmSkipped: 'رفضوا يقيّموا',
+    rtAdmWant: 'المطاعم اللي الناس عايزاها', rtAdmWantHint: 'الترتيب حسب النجوم (المطعم اللي تقييماته قليلة بيتحسب بحذر) ونسبة اللي هيطلبوا منه تاني.',
+    rtLast: 'آخر تقييم {a}', rtBest: 'أكتر حاجة عجبتهم', rtWorst: 'أكتر حاجة ماعجبتهمش'
   },
 
   en: {
@@ -936,6 +949,19 @@ window.TARWEEQA_I18N = {
     msgGroupInvite: 'Join "{name}" on Tarweeqa so we can order breakfast together:\n{link}',
     msgBillHi: 'Hi {name},\nHere is your share of the {rest} order ({date}):', msgNet: 'To pay now: {total}',
     msgPay: 'Pay to:', msgThanks: 'Thanks 🙏', msgPayRemind: 'Hi {name}, a reminder about the {rest} order. {total} left.',
-    msgDebt: 'Hi {name}, you owe {total} from {n} past orders.', msgOrderHead: 'Order from {rest}', msgNote: 'Note'
+    msgDebt: 'Hi {name}, you owe {total} from {n} past orders.', msgOrderHead: 'Order from {rest}', msgNote: 'Note',
+    rtAsk: 'How was {rest}?', rtWhy: 'Everyone sees your rating — it helps pick the next restaurant', rtStarsLbl: 'How many stars?',
+    rtWord1: 'Bad', rtWord2: 'Meh', rtWord3: 'OK', rtWord4: 'Good', rtWord5: 'Excellent',
+    rtAgainQ: 'Order from it again?', rtYes: 'Yes', rtNo: 'No', rtItemsQ: 'What you ate:', rtLiked: 'Liked it', rtDisliked: "Didn't like it",
+    rtTag_tasty: 'Tasty', rtTag_amount: 'Good amount', rtTag_price: 'Fair price', rtTag_hot: 'Came hot & clean', rtTag_fast: 'Came fast',
+    rtTag_late: 'Late', rtTag_pricey: 'Pricey', rtTag_small: 'Small amount', rtTag_cold: 'Came cold', rtTag_wrong: 'Wrong or missing items',
+    rtComment: 'Anything else? (optional)', rtCommentPh: 'e.g. the foul was great but the bread was stale', rtSend: 'Send rating', rtLater: 'Later',
+    rtSkip: "Don't want to rate", rtNeedStars: 'Pick the stars first', rtSent: 'Thanks, your rating is saved', rtFail: "The rating wasn't sent. Try again.",
+    rtThanks: 'You rated {rest}', rtBadgeTip: 'Average of {n} ratings', rtAgainPct: '{p}% would order again', rtAgainShort: 'would order again', rtNoAgainShort: "wouldn't order again",
+    rtAdmTab: 'Ratings', rtAdmOff: "Ratings aren't on in the database yet.", rtAdmNone: 'No ratings yet.',
+    rtAdmHow: 'After each order, everyone who ate gets a card to rate the restaurant. Ratings show here as they come in.',
+    rtAdmRatings: 'Ratings', rtAdmPeople: 'People who rated', rtAdmRests: 'Restaurants rated', rtAdmSkipped: 'Declined to rate',
+    rtAdmWant: 'The restaurants people want', rtAdmWantHint: 'Ranked by stars (few ratings count cautiously) and the share who would order again.',
+    rtLast: 'last rated {a}', rtBest: 'Liked most', rtWorst: 'Liked least'
   }
 };
