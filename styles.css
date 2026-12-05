@@ -1690,3 +1690,32 @@ html, body { overflow-x: clip; }
 .pf-ch.fixed span { padding-inline-start: 28px; }
 .ch-profit { flex-basis: 100%; font-size: .82rem; }
 .eta-box.done b { font-size: 1.7rem; }
+
+/* "I want breakfast": one big button, then two short steps */
+.qk-cta { display: flex; align-items: center; gap: 14px; width: 100%; text-align: start; padding: 16px 18px; margin: 4px 0 14px; border: 0; border-radius: var(--r); background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.qk-cta .qk-ico { font-size: 30px; line-height: 1; }
+.qk-cta strong { display: block; font-size: 1.15rem; }
+.qk-cta small { display: block; opacity: .9; font-size: .85rem; }
+.qk-cta.big { padding: 22px 20px; }
+.qk-steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 4px 0 14px; counter-reset: qk; }
+.qk-steps li { flex: 1; counter-increment: qk; padding: 8px 10px; border-radius: 999px; background: var(--surface-2); font-size: .85rem; text-align: center; opacity: .7; }
+.qk-steps li::before { content: counter(qk) ". "; }
+.qk-steps li.on { background: var(--accent); color: #fff; opacity: 1; font-weight: 700; }
+.qk-steps li.done { opacity: 1; }
+.qk-rest { flex-direction: row; align-items: center; justify-content: space-between; }
+.qk-people { margin: 0; }
+.qk-person { padding: 0; }
+.qk-tog { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 10px 4px; text-align: start; color: inherit; cursor: pointer; }
+.qk-tick { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; }
+.qk-person.on .qk-tick { background: var(--accent); border-color: transparent; color: #fff; }
+.qk-tog .p-main { display: flex; flex-direction: column; }
+.ok-text { color: var(--ok); }
+/* the Tarweeqa wallet (commission owed to Tarweeqa), apart from everyday money */
+.tqw-bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.tqw-bar span { display: block; height: 100%; background: var(--ok); border-radius: inherit; }
+.tqw.warn .tqw-bar span { background: var(--danger); }
+.tqw.warn { border-color: var(--danger); }
+.tqw-tx { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.tqw-tx li { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.tqw-tx li span { display: flex; flex-direction: column; }
+.tw-amt { width: 90px; }

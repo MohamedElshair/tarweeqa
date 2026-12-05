@@ -399,6 +399,7 @@
     if (!S.booted) return `<div class="boot">${esc(t('appName'))}</div>`;
     if (isLocal() ? (!S.profile || !S.profile.name) : !person()) return viewWelcome();
     if (needsPin()) return viewSetPin();
+    if (S.route.name === 'quick') return S.gid && S.group ? shell(`${back('home')}${viewQuick()}`) : `<main class="page">${back('home')}${viewQuick()}</main>`;
     if (!S.gid || !S.group) {
       if (S.route.name === 'admin' && isSiteAdmin()) return `<main class="page">${back('home')}${viewAdmin()}</main>`;
       return (S.route.name === 'profile' && !isLocal()) ? `<main class="page">${back('home')}${viewProfile()}</main>` : viewStart();
@@ -678,6 +679,11 @@
       <button class="ghost small center" data-act="lang">${esc(t('langSwitch'))}</button>
     </main>`;
   }
+  // the one big button: start a group order in two steps (restaurant, people)
+  function quickCta(big) {
+    if (!S.profile || !S.profile.name) return '';
+    return `<button class="qk-cta${big ? ' big' : ''}" data-act="wantBreakfast"><span class="qk-ico" aria-hidden="true">🍳</span><span><strong>${esc(t('qkCta'))}</strong><small>${esc(t('qkCtaSub'))}</small></span></button>`;
+  }
   function viewStart() {
     if (S.pending && S.pending.gid) {
       const g = S.pending.group;
@@ -693,15 +699,7 @@
       <div class="welcome-mark">${logoSvg()}</div>
       <h1>${esc(t('hello'))} ${esc(S.profile.name)}</h1>
       <p class="lead">${esc(t('waitInviteOrOwn'))}</p>
-      <section class="panel own-group">
-        <p class="label">➕ ${esc(t('ownGroupTitle'))}</p>
-        <p class="muted small-text">${esc(t('ownGroupHint'))}</p>
-        <form class="form" data-submit="createGroup" novalidate>
-          <label class="field"><span>${esc(t('groupName'))}</span><input id="g-own0" name="name" placeholder="${esc(t('groupNamePh'))}"></label>
-          <label class="check"><input type="checkbox" name="iorder" checked> ${esc(t('iOrderLbl'))}</label>
-          <button class="primary block" type="submit">${plusIcon()} ${esc(t('createGroup'))}</button>
-        </form>
-      </section>
+      ${quickCta(true)}
       ${S.groups.length ? `<section class="panel"><p class="label">${esc(t('myGroups'))}</p>${S.groups.map(g => `<button class="row-link" data-act="switchGroup" data-id="${esc(g.id)}"><span><strong>${esc(g.name)}</strong></span><span class="chev">›</span></button>`).join('')}</section>` : ''}
       <div class="btn-row center"><button class="secondary small" data-act="openHistory">${esc(t('myOrders'))}</button><button class="ghost small" data-act="logout">${esc(t('logout'))}</button></div>
     </main>`;
@@ -730,6 +728,7 @@
       <section class="hello">
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
       </section>
+      ${quickCta()}
       ${groupStrip()}
       ${todaySection(true)}
       ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
@@ -878,7 +877,7 @@
     const mySolo = S.carts.filter(c => c.solo && c.ownerId === me() && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const inGroup = groupCarts.filter(c => personStatus(c, me()) !== 'out');
     const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`
-      + groupStrip() + (todayList().length || inGroup.length ? todaySection(false) : '');
+      + quickCta() + groupStrip() + (todayList().length || inGroup.length ? todaySection(false) : '');
     if (inGroup.length) {
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
@@ -2392,6 +2391,7 @@
     return `<h1>${esc(t('navMyMoney'))}</h1>
       ${tiles}
       ${owe.length ? oweSec : ''}
+      ${tqWalletCard()}
 
       ${pend.length ? `<section class="stack">
         <div class="section-head"><h2>${esc(t('toConfirm'))}</h2><span class="chip chip-picking tnum">${pend.length}</span></div>
@@ -2910,7 +2910,7 @@
         <p class="muted small-text">${esc(t('gAddPersonHint'))}</p>
         <div class="grid2">
           <label class="field"><span>${esc(t('personName'))}</span><input id="gu-name" name="name" value="${esc(S.addPick ? S.addPick.name : '')}"></label>
-          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="gu-phone" name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
+          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="gu-phone" name="phone" data-change="regWarm" type="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
         </div>
         <button class="primary" type="submit">${waIcon()} ${esc(t('gAddAndSend'))}</button>
       </form>` : ''}
@@ -2950,7 +2950,7 @@
         <p class="muted small-text">${esc(t('addPersonHint'))}</p>
         <div class="grid2">
           <label class="field"><span>${esc(t('personName'))}</span><input id="cp-name" name="name" autocomplete="off" value="${esc(S.addPick ? S.addPick.name : '')}"></label>
-          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="cp-phone" name="phone" type="tel" dir="ltr" autocomplete="off" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
+          <label class="field"><span>${esc(t('personPhoneOpt'))}</span><input id="cp-phone" name="phone" data-change="regWarm" type="tel" dir="ltr" autocomplete="off" value="${esc(S.addPick ? S.addPick.phone : '')}"></label>
         </div>
         <button class="primary block" type="submit">${plusIcon()} ${esc(t('addPersonBtn'))}</button>
         <button class="ghost small block" type="button" data-act="cartPersonOrder">${esc(t('addPersonOrderBtn'))}</button>
@@ -3649,10 +3649,10 @@
     const A = S.adm || { tab: 'overview', loading: true };
     const tab = A.tab || 'overview';
     const D = A.data;
-    const tabs = [['overview', t('admOverview')], ['people', t('admPeople')], ['rest', t('navRestaurants')], ['prices', t('admPrices')], ['groups', t('admGroups')], ['money', t('admMoney')]];
+    const tabs = [['overview', t('admOverview')], ['people', t('admPeople')], ['rest', t('navRestaurants')], ['prices', t('admPrices')], ['groups', t('admGroups')], ['money', t('admMoney')], ['tqwallet', t('admTqWallet')]];
     let body = '';
     if (!D) body = A.error ? `<p class="empty">${esc(t('errLoadShort'))}</p><button class="secondary" data-act="admReload">${esc(t('retry'))}</button>` : `<div class="loading" aria-busy="true"></div>`;
-    else body = ({ overview: admOverview, people: admPeople, rest: admRest, prices: admPrices, groups: admGroups, money: admMoney }[tab] || admOverview)(D);
+    else body = ({ overview: admOverview, people: admPeople, rest: admRest, prices: admPrices, groups: admGroups, money: admMoney, tqwallet: admTqWallet }[tab] || admOverview)(D);
     return `<div class="section-head"><h1>${icoShield()} ${esc(t('adminTitle'))}</h1><button class="ghost small" data-act="admReload" aria-label="${esc(t('refresh'))}">↻ ${esc(t('refresh'))}</button></div>
         <nav class="tabs adm-tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="tab${k === tab ? ' on' : ''}" data-act="admTab" data-tab="${k}">${esc(l)}</button>`).join('')}</nav>
         <div class="tab-body adm-body">${body}</div>`;
@@ -4901,6 +4901,12 @@
       let picked = [];
       try { picked = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { return toast(t('addPhoneFailed'), 'warn'); }
       if (!picked || !picked.length) return;
+      if (el && el.dataset.to === 'quick') {
+        const rows = picked.map(c => { const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean); return { name: String((c.name || [])[0] || '').trim(), phone: tels.find(x => C.isEgMobile(x)) || tels[0] || '' }; }).filter(r => r.phone);
+        if (!rows.length) return toast(t('addPhoneNone'), 'warn');
+        const { n, dup } = await qkAddPeople(rows);
+        return toast(n ? t('oaAddedMany', { n }) : dup ? t('qkDup') : t('addPhoneNone'), n ? undefined : 'warn');
+      }
       const oc = el && el.dataset.to === 'order' ? curCart() : null;
       const here = new Set(Object.entries(oc ? people(oc) : people(null)).filter(([k]) => !oc || (oc.members && oc.members[k] && oc.members[k].status !== 'out')).map(([, p]) => p.phone && C.normPhone(p.phone)).filter(Boolean));
       const rows = picked.map(c => {
@@ -6775,6 +6781,12 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    // a typed number: show the name it's registered under, and use it
+    regWarm: async el => {
+      const v = el.value.trim(); if (!C.isValidPhone(v)) return;
+      await regNames([v]); const reg = regOf(v), f = el.form;
+      if (reg && f && f.name) { f.name.value = reg.name; toast(t('qkAddedRegHint', { name: reg.name })); }
+    },
     walWho: el => { S.wal = Object.assign(S.wal || {}, { key: el.value }); render(true); },
     // the order list reads clean (items only); names under each line only when asked for
     aggNames: el => { S.aggNames = el.checked; LS.set('tarweeqa.aggNames', el.checked ? '1' : ''); render(true); },
@@ -7137,11 +7149,12 @@
       if (!(await guardOk(S.store.patchGroup(S.gid, { schedule: sch })))) return;
       S.schOpen = false; toast(t('schSaved')); render(true);
     },
-    cartPerson: form => {
+    cartPerson: async form => {
       const c = curCart(); if (!c) return;
-      const name = form.name.value.trim(), phone = form.phone.value.trim();
-      if (!name) return toast(t('errName'), 'warn');
+      let name = form.name.value.trim(); const phone = form.phone.value.trim();
       if (phone && !C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
+      if (phone) { await regNames([phone]); const reg = regOf(phone); if (reg) name = reg.name; }
+      if (!name) return toast(t('errName'), 'warn');
       const k = addToOrder(c, name, phone);
       const thenOrder = form.dataset.then === 'order'; delete form.dataset.then;
       form.reset(); S.addPick = null;
@@ -7149,9 +7162,10 @@
       else { render(true); toast(t('personAddedOnly', { name })); }   // just added to the list: stay here
     },
     addGuest: form => {
-      const name = form.name.value.trim(), phone = form.phone.value.trim();
-      if (!name) return toast(t('errName'), 'warn');
+      let name = form.name.value.trim(); const phone = form.phone.value.trim();
       if (phone && !C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
+      if (phone) { const reg = regOf(phone); if (reg) name = reg.name; }   // looked up while the number was typed (WhatsApp must open inside the tap)
+      if (!name) return toast(t('errName'), 'warn');
       const ppl = people(null);
       if (phone && Object.values(ppl).some(p => p.phone && C.waPhone(p.phone) === C.waPhone(phone))) return toast(t('gPhoneTaken'), 'warn');
       // WhatsApp opens right away, on this person's chat, with the group link ready to send (opened inside the tap, so phones allow it)
@@ -7444,6 +7458,9 @@
       let any = false;
       document.querySelectorAll('.known-list .person').forEach(li => { const show = !q || li.dataset.name.includes(q) || (qd.length > 2 && li.dataset.phone.includes(qd)); li.hidden = !show; if (show) any = true; });
       const nm = $('#add-none'); if (nm) nm.hidden = any;
+    } else if (el.dataset.input === 'qkQ' || el.dataset.input === 'qkPQ') {
+      const q = C.normName(el.value), qd = el.value.replace(/\D/g, '');
+      document.querySelectorAll(el.dataset.input === 'qkQ' ? '.qk-rests li' : '.qk-people li').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q) && !(qd.length > 2 && (li.dataset.phone || '').includes(qd)); });
     } else if (el.dataset.input === 'restSearch') {
       S.restQuery = el.value;
       const q = el.value.trim().toLowerCase();
@@ -7473,6 +7490,308 @@
 
   /* ---------- data subscriptions ---------- */
   let groupUnsubs = [];
+  /* ---------- "I want breakfast": pick a restaurant, pick people, go (no group to name, no settings) ---------- */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < (ms || 12000)) { const v = fn(); if (v) return v; await sleep(150); } return null; }
+  const phKey = p => (p ? C.waPhone(p) : '');
+  // the names numbers are registered under (cached): a registered person always shows with his own name
+  async function regNames(phones) {
+    S.regNames = S.regNames || {};
+    const ask = Array.from(new Set((phones || []).map(phKey).filter(p => p && !(p in S.regNames))));
+    if (ask.length && S.store.lookupPhones) {
+      for (let i = 0; i < ask.length; i += 100) {
+        try {
+          const got = (await S.store.lookupPhones(ask.slice(i, i + 100))) || [];
+          ask.slice(i, i + 100).forEach(p => { S.regNames[p] = null; });
+          for (const r of got) S.regNames[phKey(r.phone)] = { uid: r.uid, name: r.name };
+        } catch (e) { console.warn(e); break; }
+      }
+    }
+    return S.regNames;
+  }
+  const regOf = ph => (S.regNames || {})[phKey(ph)] || null;
+  const myQuickGroup = () => (S.groups || []).find(g => g.quick && g.ownerId === me() && !g.deletedAt);
+  // everyone I already order with: the people in my group orders (one row a number)
+  function qkKnown() {
+    const out = new Map(), mine = phKey(S.profile.phone);
+    const qg = myQuickGroup();
+    const groups = (S.groups || []).slice().sort((a, b) => (b === qg) - (a === qg));
+    for (const g of groups) for (const r of Object.values(g.roster || {})) {
+      const ph = phKey(r && r.phone);
+      if (!ph || ph === mine || out.has(ph)) continue;
+      out.set(ph, { phone: ph, name: r.name, from: g.quick ? '' : g.name });
+    }
+    return Array.from(out.values());
+  }
+  function qkState() {
+    if (!S.qk) {
+      S.qk = { step: 1, sel: {} };
+      const qg = myQuickGroup();   // last time's people are ticked already
+      if (qg) for (const r of Object.values(qg.roster || {})) { const ph = phKey(r && r.phone); if (ph && ph !== phKey(S.profile.phone)) S.qk.sel[ph] = { phone: ph, name: r.name }; }
+    }
+    return S.qk;
+  }
+  function qkRests() {
+    if (S.store.catalogList) { loadCatalog(); return ((S.cat && S.cat.list) || []).map(x => ({ key: x.key, name: x.name, items: x.items })); }
+    return (S.restaurants || []).filter(r => (r.items || []).length).map(r => ({ key: 'id:' + r.id, name: r.name, items: r.items.length, src: r }));
+  }
+  function walletBlock(w) {
+    const p = (w && w.pay) || {};
+    return `<section class="panel tqw-block">
+      <p class="label">⛔ ${esc(t('tqwBlockedT'))}</p>
+      <p>${esc(t('tqwBlockedP', { a: money(w.owed), l: money(w.limit) }))}</p>
+      ${p.instapayLink ? `<a class="primary block" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">💳 ${esc(t('tqwPayInsta'))}</a>` : ''}
+      ${p.instapay ? `<p class="muted small-text">${esc(t('tqwPayTo', { h: p.instapay, n: p.name || '' }))}</p>` : ''}
+      <button class="secondary block" data-act="nav" data-to="money">${esc(t('tqwOpen'))}</button>
+    </section>`;
+  }
+  function viewQuick() {
+    const Q = qkState();
+    const head = `<h1>🍳 ${esc(t('qkTitle'))}</h1>
+      <ol class="qk-steps"><li class="${Q.step === 1 ? 'on' : 'done'}">${esc(t('qkStep1'))}</li><li class="${Q.step === 2 ? 'on' : ''}">${esc(t('qkStep2'))}</li></ol>`;
+    if (Q.blocked) return head + walletBlock(Q.blocked);
+    if (Q.step === 1) {
+      const list = qkRests();
+      const shown = list;
+      return `${head}
+        <p class="muted small-text">${esc(t('qkPickRest'))}</p>
+        ${list.length > 6 ? `<input class="search" id="qk-q" data-input="qkQ" value="" placeholder="${esc(t('searchRest'))}">` : ''}
+        ${!list.length ? (S.cat && !S.cat.busy ? `<p class="empty">${esc(t('noRestaurants'))}</p>` : `<div class="loading" aria-busy="true"></div>`)
+          : `<ul class="rest-list qk-rests">${shown.map(r => `<li data-name="${esc(C.normName(r.name))}"><button class="row-link" data-act="qkRest" data-key="${esc(r.key)}">
+              <span class="rl-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: r.items }))}</small></span><span aria-hidden="true">‹</span></button></li>`).join('')}</ul>`}`;
+    }
+    // step 2: who's eating
+    const known = qkKnown();
+    if (!Q.looked) { Q.looked = 1; regNames(known.map(p => p.phone).concat(Object.keys(Q.sel))).then(() => { Q.looked = 2; render(true); }); }
+    const nm = p => (regOf(p.phone) || {}).name || p.name;
+    const sel = Object.values(Q.sel);
+    const rows = known;
+    const row = p => {
+      const on = !!Q.sel[p.phone], reg = regOf(p.phone);
+      return `<li class="person qk-person${on ? ' on' : ''}" data-name="${esc(C.normName(nm(p)))}" data-phone="${esc(localPhone(p.phone))}"><button class="qk-tog" data-act="qkTog" data-ph="${esc(p.phone)}" data-name="${esc(nm(p))}" aria-pressed="${on}">
+        <span class="qk-tick" aria-hidden="true">${on ? '✓' : ''}</span>
+        <span class="p-main"><strong>${esc(nm(p))}</strong><small class="muted tnum" dir="ltr">${esc(localPhone(p.phone))}</small>${reg ? `<small class="ok-text">✓ ${esc(t('qkReg'))}</small>` : S.store.lookupPhones && Q.looked === 2 ? `<small class="muted">${esc(t('qkNotReg'))}</small>` : ''}</span>
+      </button></li>`;
+    };
+    return `${head}
+      <div class="panel qk-rest"><span>🍽️ <strong>${esc(Q.rname)}</strong></span><button class="ghost small" data-act="qkBack">${esc(t('qkChange'))}</button></div>
+      <section class="panel">
+        <div class="section-head"><p class="label">${esc(t('qkWho'))}</p><span class="chip tnum">${sel.length}</span></div>
+        ${known.length > 6 ? `<input class="search" id="qk-pq" data-input="qkPQ" value="" placeholder="${esc(t('addSearchPh'))}">` : ''}
+        ${known.length ? `<ul class="people qk-people">${rows.map(row).join('')}</ul>` : `<p class="muted small-text">${esc(t('qkNoKnown'))}</p>`}
+        ${sel.filter(p => !known.some(k => k.phone === p.phone)).length ? `<ul class="people qk-people">${sel.filter(p => !known.some(k => k.phone === p.phone)).map(row).join('')}</ul>` : ''}
+      </section>
+      <section class="panel">
+        <p class="label">➕ ${esc(t('qkAddNew'))}</p>
+        <form class="form" data-submit="qkAdd" novalidate>
+          <div class="grid2">
+            <label class="field"><span>${esc(t('qkPhone'))}</span><input name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="off"></label>
+            <label class="field"><span>${esc(t('qkNameOpt'))}</span><input name="name" autocomplete="off"></label>
+          </div>
+          <p class="muted small-text">${esc(t('qkAddHint'))}</p>
+          <button class="secondary block" type="submit">${plusIcon()} ${esc(t('addBtn'))}</button>
+        </form>
+        ${hasContacts() ? `<button class="ghost block" data-act="pickContacts" data-to="quick">📇 ${esc(t('addPickContacts'))}</button>` : ''}
+      </section>
+      <button class="primary block big" data-act="qkGo"${Q.busy ? ' disabled' : ''}>${Q.busy ? esc(t('qkStarting')) : '🚀 ' + esc(sel.length ? t('qkGo', { n: sel.length }) : t('qkGo0'))}</button>
+      <p class="muted small-text center">${esc(isSiteAdmin() ? t('qkHintAdmin') : t('qkHintFee'))}</p>`;
+  }
+  async function qkAddPeople(rows) {
+    const Q = qkState(), mine = phKey(S.profile.phone);
+    await regNames(rows.map(r => r.phone));
+    let n = 0, dup = 0;
+    for (const r of rows) {
+      const ph = phKey(r.phone);
+      if (!ph || ph === mine) continue;
+      if (Q.sel[ph]) { dup++; continue; }
+      const reg = regOf(ph);
+      Q.sel[ph] = { phone: ph, name: (reg && reg.name) || r.name || localPhone(ph) }; n++;
+    }
+    render(true);
+    return { n, dup };
+  }
+  // the restaurant inside my quick group: already there, or copied in from Tarweeqa's list
+  async function qkRestaurant(gid, Q) {
+    const nk = s => String(s || '').replace(/\s+/g, '');
+    const have = () => S.restaurants.find(r => !r.deletedAt && nk(r.name) === nk(Q.rname) && (r.items || []).length);
+    let r = await waitFor(() => S.gid === gid && S.group && have(), 2500);
+    if (r) return r;
+    if (Q.src) { await S.store.saveRestaurant(gid, Object.assign({}, Q.src, { id: undefined })); }
+    else { const id = await S.store.addFromCatalog(gid, Q.key); const r2 = await waitFor(() => S.restaurants.find(x => x.id === id) || have()); if (r2) return r2; }
+    return waitFor(have);
+  }
+  Object.assign(actions, {
+    wantBreakfast: () => { S.qk = null; go('quick'); },
+    qkRest: el => {
+      const Q = qkState(), r = qkRests().find(x => x.key === el.dataset.key); if (!r) return;
+      Object.assign(Q, { step: 2, key: r.key, rname: r.name, src: r.src || null }); render(true); window.scrollTo(0, 0);
+    },
+    qkBack: () => { qkState().step = 1; render(true); },
+    qkTog: el => {
+      const Q = qkState(), ph = el.dataset.ph;
+      if (Q.sel[ph]) delete Q.sel[ph]; else Q.sel[ph] = { phone: ph, name: el.dataset.name };
+      render(true);
+    },
+    qkGo: async () => {
+      const Q = qkState(); if (Q.busy) return;
+      const sel = Object.values(Q.sel);
+      if (!sel.length) return toast(t('qkNeedPeople'), 'warn');
+      Q.busy = true; render(true);
+      try {
+        // the Tarweeqa wallet comes first: past the limit, no new group order until it's paid
+        if (!isSiteAdmin() && S.store.walletMe) {
+          const w = await S.store.walletMe().catch(() => null);
+          if (w && C.num(w.owed) >= C.num(w.limit)) { Q.blocked = w; S.tqw = { w, at: Date.now() }; return; }
+        }
+        let g = myQuickGroup(), gid = g && g.id;
+        if (!gid) {
+          const uid = me();
+          gid = await S.store.createGroup({ name: t('qkGroupName', { name: S.profile.name }), quick: true, ownerId: uid, adminIds: [uid], memberUids: [uid],
+            roster: { [uid]: { name: S.profile.name, phone: S.profile.phone, joinedAt: Date.now() } }, notOrdering: [], createdAt: Date.now() });
+          if (!gid) throw new Error('group');
+        }
+        if (S.gid !== gid) setGroup(gid, true);
+        const grp = await waitFor(() => S.gid === gid && S.group);
+        if (!grp) throw new Error('group');
+        const r = await qkRestaurant(gid, Q);
+        if (!r) throw new Error('restaurant');
+        // the people: one roster row a number (registered names), nobody twice
+        const roster = Object.assign({}, S.group.roster || {}), patchR = {}, keyOf = {};
+        for (const [k, v] of Object.entries(roster)) { const ph = phKey(v && v.phone); if (ph && !keyOf[ph]) keyOf[ph] = k; }
+        for (const p of sel) {
+          if (keyOf[p.phone]) { if (roster[keyOf[p.phone]].name !== p.name && roster[keyOf[p.phone]].guest) patchR['roster.' + keyOf[p.phone] + '.name'] = p.name; continue; }
+          const k = 'g_' + rid(8); keyOf[p.phone] = k;
+          patchR['roster.' + k] = { name: p.name, phone: localPhone(p.phone), guest: true, joinedAt: Date.now() };
+          roster[k] = patchR['roster.' + k];
+        }
+        if (Object.keys(patchR).length) await S.store.patchGroup(gid, patchR);
+        const want = new Set(sel.map(p => keyOf[p.phone]).concat([me()]));
+        const cart = Object.assign(newCartBase(defaultClose(), ''), snapshotOf(r), { stage: 'ordering' }, payerDefaults());
+        for (const [k, v] of Object.entries(roster)) if (!want.has(k)) cart.members[k] = { name: v.name, phone: v.phone || '', status: 'out', items: [], done: true, at: Date.now() };
+        const id = await S.store.createCart(gid, cart);
+        S.qk = null;
+        if (id) { toast(t('qkStarted')); go('cart', { id, tab: 'people' }); }
+      } catch (e) {
+        if (/tq_debt_limit/.test(String(e && (e.message || e)))) { Q.blocked = (S.store.walletMe && await S.store.walletMe().catch(() => null)) || { owed: 50, limit: 50 }; }
+        else { console.warn(e); toast(t('qkFailed'), 'warn'); }
+      } finally { if (S.qk) { S.qk.busy = false; render(true); } }
+    }
+  });
+  Object.assign(submits, {
+    qkAdd: async form => {
+      const phone = form.phone.value.trim(), name = form.name.value.trim();
+      if (!C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
+      await regNames([phone]);
+      const reg = regOf(phone);
+      if (!reg && !name) return toast(t('qkNeedName'), 'warn');
+      const { n, dup } = await qkAddPeople([{ phone, name }]);
+      if (dup) return toast(t('qkDup'), 'warn');
+      if (n) { form.reset(); toast(reg ? t('qkAddedReg', { name: reg.name }) : t('personAddedOnly', { name })); }
+    }
+  });
+
+  /* ---------- the Tarweeqa wallet: the commission a host owes Tarweeqa (not the everyday balances) ---------- */
+  async function loadTqWallet(force) {
+    if (!S.store.walletMe || isSiteAdmin()) return;
+    if (!force && S.tqw && (S.tqw.busy || Date.now() - (S.tqw.at || 0) < 60000)) return;
+    S.tqw = Object.assign({}, S.tqw, { busy: true });
+    try { S.tqw = { w: await S.store.walletMe(), at: Date.now() }; } catch (e) { console.warn(e); S.tqw = { at: Date.now() }; }
+    scheduleRender();
+  }
+  function tqWalletCard() {
+    if (!S.store.walletMe || isSiteAdmin()) return '';
+    loadTqWallet();
+    const w = S.tqw && S.tqw.w;
+    if (!w || (!C.num(w.owed) && !(w.tx || []).length)) return '';
+    const owed = C.num(w.owed), lim = C.num(w.limit) || 50, pct = Math.max(0, Math.min(100, owed / lim * 100));
+    const p = w.pay || {};
+    const blocked = owed >= lim;
+    const kindName = x => x.kind === 'fee' ? t('tqwFee') : x.kind === 'pay' ? t('tqwPay') : t('tqwAdjust');
+    return `<section class="panel tqw${blocked ? ' warn' : ''}">
+      <div class="section-head"><h2>🏦 ${esc(t('tqwTitle'))}</h2><b class="tnum">${esc(money(owed))}</b></div>
+      <p class="muted small-text">${esc(t('tqwExplain', { f: money(w.userFee || 2), l: money(lim) }))}</p>
+      <div class="tqw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${owed}"><span style="width:${pct.toFixed(0)}%"></span></div>
+      <p class="small-text tnum">${esc(blocked ? t('tqwBlockedShort') : t('tqwLeft', { a: money(Math.max(0, lim - owed)) }))}</p>
+      ${C.num(w.pending) > 0 ? `<p class="muted small-text">⏳ ${esc(t('tqwPending', { a: money(w.pending) }))}</p>` : ''}
+      ${owed > 0 ? `${p.instapayLink ? `<a class="primary block" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">💳 ${esc(t('tqwPayInsta'))}</a>` : ''}
+        ${p.instapay ? `<p class="muted small-text">${esc(t('tqwPayTo', { h: p.instapay, n: p.name || '' }))}</p>` : ''}
+        <form class="form tqw-form" data-submit="tqwReport" novalidate>
+          <div class="grid2">
+            <label class="field"><span>${esc(t('tqwAmount'))}</span><input name="amount" class="tnum" inputmode="decimal" value="${esc(C.fmtMoney(Math.max(0, owed - C.num(w.pending))))}"></label>
+            <label class="field"><span>${esc(t('tqwNote'))}</span><input name="note" autocomplete="off"></label>
+          </div>
+          <button class="secondary block" type="submit">✓ ${esc(t('tqwIPaid'))}</button>
+        </form>` : ''}
+      ${(w.tx || []).length ? `<details class="set-det"><summary>${esc(t('tqwHistory'))}</summary><ul class="tqw-tx">${w.tx.slice(0, 30).map(x => `<li class="${x.status === 'rejected' ? 'muted' : ''}">
+          <span>${esc(kindName(x))}${x.note ? ` <small class="muted">${esc(x.note)}</small>` : ''}<small class="muted">${esc(fmtAgo(x.at))}${x.status === 'reported' ? ' · ' + esc(t('tqwWaiting')) : x.status === 'rejected' ? ' · ' + esc(t('tqwRejected')) : ''}</small></span>
+          <b class="tnum">${esc((C.num(x.amount) > 0 ? '+' : '−') + C.fmtMoney(Math.abs(C.num(x.amount))))}</b></li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  }
+  Object.assign(submits, {
+    tqwReport: async form => {
+      const a = C.round2(C.num(C.latinDigits(form.amount.value)));
+      if (!(a > 0)) return toast(t('lpNeedAmt'), 'warn');
+      if (await guardOk(S.store.walletReport(a, form.note.value.trim()))) { toast(t('tqwReported')); loadTqWallet(true); }
+    }
+  });
+
+  /* site admin: everyone's Tarweeqa wallet, payments to confirm, record a payment by hand */
+  async function loadTqAdmin() {
+    const A = S.adm; if (!A || A.twBusy || !S.store.walletAdmin) return;
+    A.twBusy = true;
+    try { A.tw = await S.store.walletAdmin(); A.twErr = false; } catch (e) { console.warn(e); A.twErr = true; }
+    A.twBusy = false;
+    if (S.route.name === 'admin') render(true);
+  }
+  function admTqWallet() {
+    const A = S.adm;
+    if (!S.store.walletAdmin) return `<p class="empty">${esc(t('errLoadShort'))}</p>`;
+    if (A.twErr) return `<p class="empty">${esc(t('errLoadShort'))}</p><button class="secondary" data-act="twReload">${esc(t('retry'))}</button>`;
+    if (!A.tw) { loadTqAdmin(); return `<div class="loading" aria-busy="true"></div>`; }
+    const W = A.tw, ppl = W.people || [], rep = W.reported || [];
+    const total = C.round2(ppl.reduce((s, p) => s + Math.max(0, C.num(p.owed)), 0));
+    const earned = C.round2(ppl.reduce((s, p) => s + C.num(p.fees), 0));
+    return `<div class="summary adm-tiles">
+        <div><span>${esc(t('twOwedAll'))}</span><strong class="tnum">${esc(money(total))}</strong></div>
+        <div><span>${esc(t('twEarned'))}</span><strong class="tnum">${esc(money(earned))}</strong></div>
+        <div><span>${esc(t('twHosts'))}</span><strong class="tnum">${ppl.length}</strong></div>
+        <div><span>${esc(t('twLimit'))}</span><strong class="tnum">${esc(money(W.limit))}</strong></div>
+      </div>
+      <p class="muted small-text">${esc(t('twHint', { f: money(W.userFee), l: money(W.limit) }))}</p>
+      ${rep.length ? `<section class="stack"><div class="section-head"><h2>${esc(t('toConfirm'))}</h2><span class="chip chip-picking tnum">${rep.length}</span></div>
+        <ul class="people">${rep.map(x => `<li class="person"><span class="avatar sm">${esc(initial(x.name))}</span>
+          <span class="p-main"><strong>${esc(x.name)}</strong><small class="muted">${esc(money(x.amount))} · ${esc(fmtAgo(x.at))}${x.note ? ' · ' + esc(x.note) : ''}</small></span>
+          <span class="p-side"><button class="primary small" data-act="twAct" data-a="confirm" data-tx="${esc(x.id)}">✓ ${esc(t('confirm'))}</button><button class="ghost small" data-act="twAct" data-a="reject" data-tx="${esc(x.id)}">✕</button></span></li>`).join('')}</ul></section>` : ''}
+      <section class="stack"><h2>${esc(t('twPeople'))}</h2>
+      ${ppl.length ? `<ul class="people">${ppl.map(p => `<li class="person debt${C.num(p.owed) >= C.num(W.limit) ? ' warn' : ''}">
+          <span class="avatar sm">${esc(initial(p.name))}</span>
+          <span class="p-main"><strong>${esc(p.name)}</strong><small class="muted tnum">${esc(t('twPersonSub', { n: p.orders || 0, f: money(p.fees || 0) }))}</small></span>
+          <span class="p-side"><b class="tnum debt-amt">${esc(money(p.owed))}</b></span>
+          <div class="debt-actions">
+            <input class="tnum tw-amt" id="tw_${esc(p.uid)}" inputmode="decimal" value="${esc(C.fmtMoney(Math.max(0, C.num(p.owed))))}" aria-label="${esc(t('tqwAmount'))}">
+            <button class="secondary small" data-act="twAct" data-a="pay" data-uid="${esc(p.uid)}">✓ ${esc(t('twGotPay'))}</button>
+            <button class="ghost small" data-act="twAct" data-a="adjust" data-uid="${esc(p.uid)}">± ${esc(t('twAdjust'))}</button>
+            ${p.phone ? wa(waLink(p.phone, t('twRemindMsg', { name: p.name, a: money(p.owed) })), t('remind')) : ''}
+          </div></li>`).join('')}</ul>` : `<p class="empty small">${esc(t('twNone'))}</p>`}
+      </section>`;
+  }
+  Object.assign(actions, {
+    twReload: () => { S.adm.tw = null; loadTqAdmin(); },
+    twAct: async el => {
+      const a = el.dataset.a, uid = el.dataset.uid || null, tx = el.dataset.tx ? Number(el.dataset.tx) : null;
+      let amt = null;
+      if (uid) {
+        const inp = document.getElementById('tw_' + uid);
+        amt = C.round2(C.num(C.latinDigits(inp ? inp.value : '')));
+        if (a === 'pay' && !(amt > 0)) return toast(t('lpNeedAmt'), 'warn');
+        if (a === 'adjust' && !amt) return toast(t('lpNeedAmt'), 'warn');
+      }
+      el.disabled = true;
+      if (await guardOk(S.store.walletAdminAct(a, tx, uid, amt, ''))) { toast(t('saved')); S.adm.tw = null; loadTqAdmin(); }
+      el.disabled = false;
+    }
+  });
+
   function setGroup(gid, silent) {
     groupUnsubs.forEach(u => u && u()); groupUnsubs = [];
     S.gid = gid; S.group = null; S.restaurants = []; S.carts = []; S.walletCarts = [];
