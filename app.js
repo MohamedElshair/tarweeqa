@@ -728,6 +728,7 @@
       <section class="hello">
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
       </section>
+      ${rateNudges()}
       ${quickCta()}
       ${groupStrip()}
       ${todaySection(true)}
@@ -757,13 +758,33 @@
       && (stageOf(c) === 'ordering' || inGrace(c, me()) || (c.createdAt >= sod && ['closed', 'ordered'].includes(stageOf(c)))))
       .sort((a, b) => b.createdAt - a.createdAt);
   }
+  const cairoDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+  const awayToday = () => !!(S.group && S.group.away && S.group.away.day === cairoDay());
+  // the group's host said he's not ordering today: everyone sees it on the link
+  function awayNote() {
+    if (!awayToday()) return '';
+    const a = S.group.away, host = isAdmin();
+    return `<section class="away-note">
+      <p class="an-title">🙅 ${esc(host ? t('awayMine') : t('awayTitle', { name: a.name || '' }))}</p>
+      <p class="muted small-text">${esc(host ? t('awayMineSub') : t('awaySub'))}</p>
+      ${host && (S.awayNotify || []).length ? `<div class="an-notify"><p class="small-text">${esc(t('awayNotify', { n: S.awayNotify.length }))}</p>
+        <div class="btn-row tight">${S.awayNotify.map(p => p.phone ? wa(waLink(p.phone, t('awayMsgOne', { name: p.name, r: p.rest })), p.name) : '').join('')}</div></div>` : ''}
+      ${host ? `<div class="btn-row tight">${wa(waLink('', t('awayMsgGroup')), t('awayTellGroup'))}<button class="ghost small" data-act="hostBack">${esc(t('awayUndo'))}</button></div>` : ''}
+    </section>`;
+  }
+  function awayBtn() {
+    if (!isAdmin() || awayToday()) return '';
+    const ck = S.confirmKey === 'away';
+    return `<button class="${ck ? 'danger-ghost' : 'ghost'} small away-btn" data-act="hostAway">🙅 ${esc(ck ? t('awayConfirm') : t('awayBtn'))}</button>`;
+  }
   function todaySection(host) {
+    if (awayToday()) return awayNote() + (host ? `<section class="no-today">${quickStart()}</section>` : '');
     const list = todayList();
     if (!list.length) {
       if (!host) return `<p class="empty-today">🍳 ${esc(t('noTodayMember'))}</p>`;
-      return `<section class="no-today"><p class="label">${esc(t('noTodayHost'))}</p>${quickStart()}</section>`;
+      return `<section class="no-today"><p class="label">${esc(t('noTodayHost'))}</p>${quickStart()}${awayBtn()}</section>`;
     }
-    return `<p class="label">${esc(t('todayTitle'))}</p><section class="stack today">${list.map(focusCard).join('')}</section>`;
+    return `<p class="label">${esc(t('todayTitle'))}</p><section class="stack today">${list.map(focusCard).join('')}</section>${host ? awayBtn() : ''}`;
   }
   function focusCard(c) {
     const st = stageOf(c), host = isHost(c);
@@ -774,7 +795,7 @@
       step = hostLife(c, st, waiting); names = hostStepNames();
       btn = t(['tdHost0', 'tdHost1', 'tdHostWay', 'tdHostDist', 'tdHost2', 'tdHost3', 'tdHost3'][step], { done: keys.length - waiting.length, n: keys.length }); tab = HOST_STEPS[Math.min(step, LAST_STEP)][0];
       if (st === 'ordering') status = t('fcDoneOf', { d: keys.length - waiting.length, n: keys.length });
-      else if (st === 'closed') { const pk = stillPicking(c); status = pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
+      else if (st === 'closed') { const pk = stillPicking(c); status = !eaters(c).length ? '🔒 ' + t('closedEmpty') : pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
       else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = !arrived(c) ? (etaOf(c) > Date.now() ? t('fcOnWay', { t: fmtTime(etaOf(c)) }) : t('fcLate', { m: Math.ceil((Date.now() - etaOf(c)) / 60000) }))
         : !allHanded(c) ? t('fcHandOut', { d: eaters(c).filter(k => (c.handed || {})[k]).length, n: eaters(c).length })
         : c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
@@ -782,15 +803,35 @@
       const ms = memberStep(c, st); names = hostStepNames(); step = ms < 0 ? -1 : hostLife(c, st, waiting);
       btn = t(ms < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(ms, 3));
     }
-    const ready = host && st === 'closed' && !stillPicking(c).length;
+    const usual = st === 'ordering' ? usualBox(c) : '';
+    const ready = host && st === 'closed' && !stillPicking(c).length && eaters(c).length > 0;
+    if (host && st === 'closed' && !eaters(c).length) { btn = t('closedEmptyBtn'); tab = 'people'; }
     return `<article class="focus-card${host && step === 0 ? ' live' : ''}">
       <div class="fc-head">${restLogo(c, c.restaurant.name)}<span class="fc-main"><strong>${esc(c.restaurant.name)}</strong><small class="muted">${esc(c.solo ? t('soloChip') : (S.group ? S.group.name : ''))} · ${esc(fmtDay(c.createdAt))}</small></span>${st === 'ordering' ? '' : statusChip(st)}</div>
       ${st === 'ordering' ? `<div class="fc-clock"><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><span>${esc(t('bigClockLbl'))}</span></div>` : ''}
       ${st === 'ordered' && !c.solo && !arrived(c) ? etaBox(c) : ''}
       ${status ? `<p class="fc-status">${esc(status)}</p>` : ''}
+      ${usual}
       ${step >= 0 ? `<ol class="fc-steps">${names.map((nm, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(nm)}</span></li>`).join('')}</ol>` : ''}
       <button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>
     </article>`;
+  }
+  // "my usual order": the last thing I ordered (same restaurant or the same dishes here), one tap from today's card
+  function usualBox(c) {
+    const k = me(), m = (c.members || {})[k] || {};
+    if ((m.items || []).length || m.status === 'out' || !people(c)[k]) return '';
+    const last = lastOrderOf(c, k); if (!last || !last.items.length) return '';
+    const sum = last.items.reduce((s, i) => s + C.num(i.price) * C.num(i.qty || 1), 0);
+    return `<div class="usual">
+      <p class="label">🔁 ${esc(t('usualTitle'))}</p>
+      <p class="usual-items">${esc(last.items.map(i => (C.num(i.qty) > 1 ? i.qty + '× ' : '') + C.fixSpelling(i.name)).join('، '))} · <b class="tnum">${esc(money(sum))}</b></p>
+      ${last.missing.length ? `<p class="small-text warn-text">⚠ ${esc(t('rpMissing', { items: last.missing.map(C.fixSpelling).join(comma()) }))}</p>` : ''}
+      <div class="btn-row tight">
+        <button class="primary" data-act="repeatLast" data-cid="${esc(c.id)}" data-id="${esc(last.id)}" data-done="1">✓ ${esc(t('usualGo'))}</button>
+        <button class="secondary" data-act="openCart" data-id="${esc(c.id)}" data-tab="mine">✎ ${esc(t('usualOther'))}</button>
+        <button class="ghost" data-act="attend" data-cid="${esc(c.id)}" data-v="out">${esc(t('usualOut'))}</button>
+      </div>
+    </div>`;
   }
   // orders that closed on an earlier day and nobody finished: out of the way, one tap to finish or cancel each
   function staleSection() {
@@ -864,7 +905,7 @@
     if (!list.length) return `<button class="primary block big" data-act="nav" data-to="newOrder">${plusIcon()} ${esc(t('newOrder'))}</button>`;
     return `<section class="panel quick-start">
       <p class="label">${esc(t('quickStart', { g: S.group.name }))}</p>
-      <div class="quick-rests">${list.map(r => `<button class="quick-rest" data-act="quickStart" data-id="${esc(r.id)}">${restLogo(r, r.name)}<span>${esc(r.name)}</span></button>`).join('')}</div>
+      <div class="quick-rests">${list.map(r => `<button class="quick-rest" data-act="quickStart" data-id="${esc(r.id)}">${restLogo(r, r.name)}<span>${esc(r.name)}${starBadge(r.name)}</span></button>`).join('')}</div>
       <small class="muted">${esc(t('quickHint', { n: CFG.defaultCartMinutes || 30 }))}</small>
       <button class="ghost small" data-act="nav" data-to="newOrder">${esc(t('moreOptions'))}</button>
     </section>`;
@@ -877,7 +918,7 @@
     const mySolo = S.carts.filter(c => c.solo && c.ownerId === me() && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const inGroup = groupCarts.filter(c => personStatus(c, me()) !== 'out');
     const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`
-      + quickCta() + groupStrip() + (todayList().length || inGroup.length ? todaySection(false) : '');
+      + rateNudges() + quickCta() + groupStrip() + (awayToday() || todayList().length || inGroup.length ? todaySection(false) : '');
     if (inGroup.length) {
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
@@ -895,11 +936,11 @@
 
   /* the restaurants a member can order from by himself */
   function soloList(showHint) {
-    const list = S.restaurants.filter(r => reachOf(r).state !== 'far' && (r.items || []).length).sort((a, b) => (b.lastOrderedAt || 0) - (a.lastOrderedAt || 0));
+    const list = byRating(S.restaurants.filter(r => reachOf(r).state !== 'far' && (r.items || []).length).sort((a, b) => (b.lastOrderedAt || 0) - (a.lastOrderedAt || 0)), r => r.name);
     return `<section class="panel">
       <p class="label">${esc(t('availRests'))}</p>
       ${showHint ? `<p class="muted small-text">${esc(t('availHint'))}</p>` : `<p class="muted small-text">${esc(t('soloSub'))}</p>`}
-      ${list.length ? `<ul class="solo-rests">${list.map(r => `<li>${restLogo(r, r.name)}<span class="pick-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))}</small></span>
+      ${list.length ? `<ul class="solo-rests">${list.map(r => `<li>${restLogo(r, r.name)}<span class="pick-main"><strong>${esc(r.name)} ${starBadge(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))}</small></span>
         <button class="secondary small" data-act="soloStart" data-id="${esc(r.id)}">${esc(t('soloStart'))}</button></li>`).join('')}</ul>` : `<p class="empty">${esc(t('noRestaurants'))}</p>`}
     </section>`;
   }
@@ -1021,7 +1062,7 @@
             const f = r.fees || {};
             return `<label class="pick${on ? ' on' : ''}" data-name="${esc(r.name.toLowerCase())}"${q && !r.name.toLowerCase().includes(q) ? ' hidden' : ''}>
               <input type="checkbox" data-change="pickRest" value="${esc(r.id)}" ${on ? 'checked' : ''}>
-              ${restLogo(r, r.name)}<span class="pick-main"><strong>${esc(r.name)} ${distChip(r)}</strong>
+              ${restLogo(r, r.name)}<span class="pick-main"><strong>${esc(r.name)} ${distChip(r)} ${starBadge(r.name)}</strong>
                 <small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))} · ${esc(t('lastOrdered'))}: ${esc(fmtAgo(r.lastOrderedAt))}${f.delivery ? ' · ' + esc(t('delivery')) + ' ' + esc(C.fmtMoney(f.delivery)) : ''}</small></span>
               ${on && n > 1 ? `<span class="pick-n tnum">${S.sel.indexOf(r.id) + 1}</span>` : ''}
             </label>`;
@@ -1059,7 +1100,7 @@
   }
   function viewCart() {
     const c = cartById(S.route.id);
-    if (!c) return back('home') + `<p class="empty">${esc(t('errLoad'))}</p>`;
+    if (!c) return back('home') + (awayToday() ? awayNote() : `<p class="empty">${esc(t('errLoad'))}</p>`);
     const st = stageOf(c);
     const host = isHost(c);
     const tab = S.route.tab || 'mine';
@@ -1070,8 +1111,10 @@
     let banner = '';
     if (host && st === 'ordering' && waiting.length && left <= (CFG.reminderMinutesBeforeClose || 15) * 60000) {
       banner = `<div class="banner warn"><span>${esc(t('reminderBanner', { t: fmtLeft(left), n: waiting.length }))}</span><button class="small primary" data-act="tab" data-tab="people">${esc(t('goRemind'))}</button></div>`;
-    } else if (host && st === 'ordering' && !waiting.length) {
+    } else if (host && st === 'ordering' && !waiting.length && eaters(c).length) {
       banner = readyPanel(c, t('allDone'));
+    } else if (host && st === 'closed' && c.stage === 'ordering' && !billed(c) && !eaters(c).length) {
+      banner = emptyClosedPanel(c, keys.length);
     } else if (host && st === 'closed' && c.stage === 'ordering' && !c.lockedAt && !billed(c)) {
       const pick = stillPicking(c);
       banner = pick.length ? waitPanel(c, pick) : readyPanel(c, t('timeUpReady'));
@@ -1104,6 +1147,7 @@
         ? `<p class="banner ok"><span>${esc(t('foodArrivedAt', { t: fmtTime(c.arrivedAt) }))}</span></p>`
         : '') : ''}
       ${c.solo ? `<p class="banner soft"><span>${esc(t('soloOrderedNote'))}</span></p>` : ''}
+      ${st === 'ordered' || st === 'settled' ? rateCard(c) : ''}
       ${''/* the restaurant of a group order is fixed once it opens: nobody changes it (a wrong pick: close it and open a new one) */}
       ${st !== 'voting' && !host ? sourceBar(c, st, host) : ''}`;
     if (st === 'voting') return head + alerts + moreBox(c, st, host) + votingView(c);
@@ -1176,7 +1220,7 @@
   function hostLife(c, st, waiting) {
     if (st === 'settled') return 6;
     if (st === 'ordered') return !arrived(c) ? 2 : !allHanded(c) ? 3 : !c.receiptAt ? 4 : 5;
-    if (st === 'closed' || (st === 'ordering' && !waiting.length)) return 1;
+    if (st === 'closed' || (st === 'ordering' && !waiting.length)) return eaters(c).length ? 1 : 0;   // nobody ordered: still the collecting step
     return 0;
   }
   const HOST_STEPS = [['people', 'mine'], ['order'], ['way'], ['dist'], ['receipt'], ['sheet', 'bill', 'collect']];
@@ -1379,6 +1423,18 @@
 
   const clockTxt = ms => { const sec = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s2).padStart(2, '0'); };
+  // closed and nobody ordered: it's just closed — open it again, or say you're not ordering today
+  function emptyClosedPanel(c, n) {
+    return `<div class="empty-closed">
+      <p class="ec-title">🔒 ${esc(t('closedEmpty'))}</p>
+      <p class="muted small-text">${esc(t('closedEmptySub', { n }))}</p>
+      <div class="btn-row tight">
+        <button class="secondary small" data-act="extend" data-min="15">↺ ${esc(t('reopenFor', { m: 15 }))}</button>
+        <button class="secondary small" data-act="extend" data-min="30">↺ ${esc(t('reopenFor', { m: 30 }))}</button>
+        <button class="${S.confirmKey === 'away' ? 'danger-ghost' : 'ghost'} small" data-act="hostAway">🙅 ${esc(S.confirmKey === 'away' ? t('awayConfirm') : t('awayBtn'))}</button>
+      </div>
+    </div>`;
+  }
   function readyPanel(c, msg) {
     return `<div class="ready-panel"><p>${esc(msg)}</p><button class="go-green" data-act="readyOrder">✅ ${esc(t('readyBtn'))}</button></div>`;
   }
@@ -3182,7 +3238,7 @@
       ${list.length > 5 ? `<input type="search" id="rest-search2" data-input="restSearch" placeholder="${esc(t('searchRest'))}" value="${esc(S.restQuery)}">` : ''}
       ${catalogPanel(list)}
       ${list.length ? `<ul class="rest-list">${list.map(r => `<li class="pick-wrap" data-name="${esc(r.name.toLowerCase())}"${q && !r.name.toLowerCase().includes(q) ? ' hidden' : ''}><button class="row-link" data-act="editRestaurant" data-id="${esc(r.id)}">
-        ${restLogo(r, r.name)}<span class="rl-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))} · ${esc(t('lastOrdered'))}: ${esc(fmtAgo(r.lastOrderedAt))}</small></span><span class="rl-side">${distChip(r)}<span class="chev" aria-hidden="true">›</span></span></button></li>`).join('')}</ul>`
+        ${restLogo(r, r.name)}<span class="rl-main"><strong>${esc(r.name)} ${starBadge(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))} · ${esc(t('lastOrdered'))}: ${esc(fmtAgo(r.lastOrderedAt))}</small></span><span class="rl-side">${distChip(r)}<span class="chev" aria-hidden="true">›</span></span></button></li>`).join('')}</ul>`
         : `<p class="empty">${esc(t('noRestaurants'))}</p>`}`;
   }
 
@@ -3649,10 +3705,10 @@
     const A = S.adm || { tab: 'overview', loading: true };
     const tab = A.tab || 'overview';
     const D = A.data;
-    const tabs = [['overview', t('admOverview')], ['people', t('admPeople')], ['rest', t('navRestaurants')], ['prices', t('admPrices')], ['groups', t('admGroups')], ['money', t('admMoney')], ['tqwallet', t('admTqWallet')]];
+    const tabs = [['overview', t('admOverview')], ['people', t('admPeople')], ['rest', t('navRestaurants')], ['prices', t('admPrices')], ['groups', t('admGroups')], ['money', t('admMoney')], ['ratings', t('rtAdmTab')], ['tqwallet', t('admTqWallet')]];
     let body = '';
     if (!D) body = A.error ? `<p class="empty">${esc(t('errLoadShort'))}</p><button class="secondary" data-act="admReload">${esc(t('retry'))}</button>` : `<div class="loading" aria-busy="true"></div>`;
-    else body = ({ overview: admOverview, people: admPeople, rest: admRest, prices: admPrices, groups: admGroups, money: admMoney, tqwallet: admTqWallet }[tab] || admOverview)(D);
+    else body = ({ overview: admOverview, people: admPeople, rest: admRest, prices: admPrices, groups: admGroups, money: admMoney, ratings: admRatings, tqwallet: admTqWallet }[tab] || admOverview)(D);
     return `<div class="section-head"><h1>${icoShield()} ${esc(t('adminTitle'))}</h1><button class="ghost small" data-act="admReload" aria-label="${esc(t('refresh'))}">↻ ${esc(t('refresh'))}</button></div>
         <nav class="tabs adm-tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="tab${k === tab ? ' on' : ''}" data-act="admTab" data-tab="${k}">${esc(l)}</button>`).join('')}</nav>
         <div class="tab-body adm-body">${body}</div>`;
@@ -3804,7 +3860,7 @@
     return `<div class="section-head"><h2>${esc(t('navRestaurants'))} <small class="muted">· ${esc(S.group.name)}</small></h2><button class="primary small" data-act="admNewRest">${plusIcon()} ${esc(t('addRestaurant'))}</button></div>
       ${S.groups.length > 1 ? `<div class="seg small">${S.groups.map(g => `<button class="${g.id === S.gid ? 'on' : ''}" data-act="admGroup" data-id="${esc(g.id)}">${esc(g.name)}</button>`).join('')}</div>` : ''}
       ${list.length ? `<ul class="rest-list">${list.map(r => `<li><button class="row-link" data-act="editRestaurant" data-id="${esc(r.id)}">
-        ${restLogo(r, r.name)}<span class="rl-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))} · ${esc(t('lastOrdered'))}: ${esc(fmtAgo(r.lastOrderedAt))}</small></span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>`
+        ${restLogo(r, r.name)}<span class="rl-main"><strong>${esc(r.name)} ${starBadge(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: (r.items || []).length }))} · ${esc(t('lastOrdered'))}: ${esc(fmtAgo(r.lastOrderedAt))}</small></span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>`
         : `<p class="empty">${esc(t('noRestaurants'))}</p>`}
       <p class="muted small-text">${esc(t('admRestHint'))}</p>`;
   }
@@ -4106,6 +4162,15 @@
   }
 
   const actions = {
+    rateStar: el => { const D = ((S.rateDraft = S.rateDraft || {})[el.dataset.id] = S.rateDraft[el.dataset.id] || {}); keepRateComment(el.dataset.id); D.stars = +el.dataset.n; render(true); },
+    rateAgain: el => { const D = S.rateDraft[el.dataset.id]; keepRateComment(el.dataset.id); D.again = el.dataset.v === '1' ? (D.again === true ? null : true) : (D.again === false ? null : false); render(true); },
+    rateTag: el => { const D = S.rateDraft[el.dataset.id]; keepRateComment(el.dataset.id); const k = el.dataset.k; D.tags = (D.tags || []).includes(k) ? D.tags.filter(x => x !== k) : (D.tags || []).concat(k); render(true); },
+    rateItem: el => { const D = S.rateDraft[el.dataset.id]; keepRateComment(el.dataset.id); const v = +el.dataset.v; D.items = D.items || {}; if (D.items[el.dataset.name] === v) delete D.items[el.dataset.name]; else D.items[el.dataset.name] = v; render(true); },
+    rateSend: el => { const id = el.dataset.id; keepRateComment(id); const D = (S.rateDraft || {})[id] || {}; if (!D.stars) return toast(t('rtNeedStars'), 'warn');
+      sendRating(id, { stars: D.stars, again: D.again == null ? null : D.again, tags: D.tags || [], items: D.items || {}, comment: (D.comment || '').trim() }); },
+    rateLater: el => { const m = LS.get('tarweeqa.rateLater') || {}; const d = new Date(); d.setHours(24, 0, 0, 0); m[el.dataset.id] = d.getTime(); LS.set('tarweeqa.rateLater', m); render(true); },
+    rateSkip: el => sendRating(el.dataset.id, { skipped: true }),
+    rtReload: () => { S.adm.rtErr = false; S.adm.rt = null; loadRatingsAdmin(true); render(true); },
     /* item options */
     pickOpts: el => {
       const c = curCart(); if (!c) return;
@@ -4492,7 +4557,8 @@
     /* ordering */
     orderFor: el => { S.actFor = el.dataset.key; S.route.tab = 'mine'; S.menuQuery = ''; render(true); window.scrollTo(0, 0); toast(t('editingFor', { n: (people(curCart())[el.dataset.key] || {}).name || '' })); },
     attend: el => {
-      const c = curCart(), key = actKey(c), m = memberFor(c, key);
+      const c = el.dataset.cid ? cartById(el.dataset.cid) : curCart(); if (!c) return;
+      const key = el.dataset.cid ? me() : actKey(c), m = memberFor(c, key);
       m.status = el.dataset.v;
       if (m.status === 'out') { m.items = []; m.done = true; } else { m.done = false; }
       saveMember(c, key, m);
@@ -4504,7 +4570,8 @@
       saveMember(c, key, m);
     },
     repeatLast: el => {
-      const c = curCart(), key = actKey(c);
+      const c = el.dataset.cid ? cartById(el.dataset.cid) : curCart(); if (!c) return;
+      const key = el.dataset.cid ? me() : actKey(c);
       const last = lastOrderOf(c, key);
       if (!last || last.id !== el.dataset.id) return;
       const m = memberFor(c, key);
@@ -7310,6 +7377,30 @@
       if (!(c.charges || []).length) p.charges = chargesFromEstimate(c);
       if (await guardOk(S.store.patchCart(S.gid, c.id, p))) { toast(t('staleOrderedDone', { r: c.restaurant.name })); go('cart', { id: c.id, tab: 'receipt' }); }
     },
+    // "I'm not ordering today": today's open group orders are cancelled, the daily schedule skips today, everyone on the link sees it
+    hostAway: async () => {
+      if (!isAdmin()) return;
+      if (S.confirmKey !== 'away') { S.confirmKey = 'away'; return render(true); }
+      S.confirmKey = null;
+      const sod = startOfToday(), day = cairoDay();
+      const open = S.carts.filter(c => !c.solo && (isHost(c) || isAdmin()) && c.createdAt >= sod - 3 * 3600000 && ['ordering', 'voting'].includes(c.stage) && !billed(c));
+      const notify = [];
+      for (const c of open) {
+        for (const k of eaters(c)) if (k !== me()) { const p = people(c)[k] || {}; notify.push({ name: p.name || (c.members[k] || {}).name || '', phone: p.phone || (c.members[k] || {}).phone || '', rest: c.restaurant ? c.restaurant.name : '' }); }
+        await guardOk(S.store.patchCart(S.gid, c.id, { stage: 'cancelled', cancelledAt: Date.now(), cancelledBy: me(), cancelledFrom: c.stage, cancelReason: 'away', members: {} }));
+      }
+      const gp = { away: { day, by: me(), name: S.profile.name, at: Date.now() } };
+      if (S.group.schedule && S.group.schedule.on) gp['schedule.lastRun'] = day;   // the daily order won't open today
+      if (await guardOk(S.store.patchGroup(S.gid, gp))) {
+        S.awayNotify = notify;
+        S.carts = S.carts.filter(x => !open.some(o => o.id === x.id));
+        toast(t('awayDone')); go('home');
+      }
+    },
+    hostBack: async () => {
+      if (!isAdmin()) return;
+      if (await guardOk(S.store.patchGroup(S.gid, { away: null }))) { S.awayNotify = null; toast(t('awayBack')); render(true); }
+    },
     staleCancel: async el => {
       const c = cartById(el.dataset.id); if (!c || !isHost(c)) return;
       const ck = 'stc_' + c.id;
@@ -7560,14 +7651,14 @@
       <ol class="qk-steps"><li class="${Q.step === 1 ? 'on' : 'done'}">${esc(t('qkStep1'))}</li><li class="${Q.step === 2 ? 'on' : ''}">${esc(t('qkStep2'))}</li></ol>`;
     if (Q.blocked) return head + walletBlock(Q.blocked);
     if (Q.step === 1) {
-      const list = qkRests();
+      const list = byRating(qkRests(), r => r.name);
       const shown = list;
       return `${head}
         <p class="muted small-text">${esc(t('qkPickRest'))}</p>
         ${list.length > 6 ? `<input class="search" id="qk-q" data-input="qkQ" value="" placeholder="${esc(t('searchRest'))}">` : ''}
         ${!list.length ? (S.cat && !S.cat.busy ? `<p class="empty">${esc(t('noRestaurants'))}</p>` : `<div class="loading" aria-busy="true"></div>`)
           : `<ul class="rest-list qk-rests">${shown.map(r => `<li data-name="${esc(C.normName(r.name))}"><button class="row-link" data-act="qkRest" data-key="${esc(r.key)}">
-              <span class="rl-main"><strong>${esc(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: r.items }))}</small></span><span aria-hidden="true">‹</span></button></li>`).join('')}</ul>`}`;
+              <span class="rl-main"><strong>${esc(r.name)} ${starBadge(r.name)}</strong><small class="muted">${esc(t('itemsCount', { n: r.items }))}</small></span><span aria-hidden="true">‹</span></button></li>`).join('')}</ul>`}`;
     }
     // step 2: who's eating
     const known = qkKnown();
@@ -7771,6 +7862,148 @@
         </li>`).join('')}</ul>${shown.length > (A.twLim || 20) ? `<button class="ghost small block" data-act="twMore">${esc(t('addMore', { n: shown.length - (A.twLim || 20) }))}</button>` : ''}`
         : `<p class="empty small">${esc(t('twNoOrders'))}</p>`}
     </section>`;
+  }
+
+  const keepRateComment = id => { const ta = document.getElementById('rtc_' + id); if (ta && S.rateDraft && S.rateDraft[id]) S.rateDraft[id].comment = ta.value; };
+  /* ---------- rating the restaurant after eating ----------
+     Everyone who ate from an order is asked once (on Today and in the order): stars, "order from it again?", quick tags,
+     👍/👎 per item they ate, a comment. Ratings count per restaurant across the whole site (tq_ratings), so good
+     restaurants show their stars to everyone and come first when picking; the site admin sees the full picture. */
+  const restKey = s => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}؀-ۿ]+/gu, '');
+  const RATE_TAGS = { good: ['tasty', 'amount', 'price', 'hot', 'fast'], bad: ['late', 'pricey', 'small', 'cold', 'wrong'] };
+  async function loadRatings(force) {
+    if (!S.store.ratingsSummary) return;
+    if (!force && S.rt && (S.rt.busy || Date.now() - (S.rt.at || 0) < 120000)) return;
+    S.rt = Object.assign({}, S.rt, { busy: true });
+    try {
+      const r = await S.store.ratingsSummary();
+      const rests = {}; for (const x of (r && r.rests) || []) rests[restKey(x.name) || x.key] = x;
+      S.rt = { rests, mine: (r && r.mine) || {}, at: Date.now() };
+    } catch (e) { console.warn(e); S.rt = { off: true, rests: {}, mine: {}, at: Date.now() }; }
+    scheduleRender();
+  }
+  const rateOf = name => { if (!S.rt) loadRatings(); const x = S.rt && S.rt.rests && S.rt.rests[restKey(name)]; return x && C.num(x.n) ? x : null; };
+  // the restaurant people want: average pulled toward 3.5 while it has few ratings, plus who'd order again
+  function rateScore(x) {
+    if (!x) return 0;
+    const n = C.num(x.n), avg = C.num(x.avg);
+    const bay = (avg * n + 3.5 * 3) / (n + 3);
+    const again = C.num(x.againN) ? C.num(x.againYes) / C.num(x.againN) : 0.5;
+    return C.round2(bay + (again - 0.5));
+  }
+  const byRating = (list, nameOf) => list.map((r, i) => ({ r, i, sc: rateScore(rateOf(nameOf(r))) }))
+    .sort((a, b) => (b.sc - a.sc) || (a.i - b.i)).map(x => x.r);
+  function starBadge(name) {
+    const x = rateOf(name); if (!x) return '';
+    const again = C.num(x.againN) ? Math.round(C.num(x.againYes) / C.num(x.againN) * 100) : null;
+    return `<span class="rt-badge tnum" title="${esc(t('rtBadgeTip', { n: x.n }))}">★ ${esc(C.num(x.avg).toFixed(1))} <small>(${esc(x.n)})</small>${again != null && C.num(x.againN) >= 2 ? ` <small>· ${esc(t('rtAgainPct', { p: again }))}</small>` : ''}</span>`;
+  }
+  const starsTxt = n => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
+  // orders I ate from and haven't rated: placed, the food came (or it's been a while), in the last 5 days
+  function rateDue() {
+    if (!S.store.rate || !S.rt || S.rt.off) { loadRatings(); return []; }
+    const now = Date.now(), skipT = LS.get('tarweeqa.rateLater') || {};
+    return S.carts.filter(c => {
+      if (!['ordered', 'settled'].includes(c.stage) || !c.restaurant) return false;
+      const m = (c.members || {})[me()];
+      if (!m || m.status === 'out' || !(m.items || []).length) return false;
+      if (S.rt.mine[c.id] || (S.rateSent || {})[c.id]) return false;
+      if (skipT[c.id] && now < skipT[c.id]) return false;
+      const since = C.num(c.arrivedAt) || (C.num(c.orderedAt || c.closesAt) + 60 * 60000);
+      return now >= since && now - C.num(c.createdAt) < 5 * 86400000;
+    }).sort((a, b) => b.createdAt - a.createdAt);
+  }
+  function rateCard(c, compact) {
+    const sent = (S.rateSent || {})[c.id] || (S.rt && S.rt.mine && S.rt.mine[c.id]);
+    if (sent) return sent.skipped ? '' : `<p class="banner ok rt-done"><span>⭐ ${esc(t('rtThanks', { rest: c.restaurant.name }))} <b class="rt-stars-sm">${starsTxt(C.num(sent.stars))}</b></span></p>`;
+    if (!rateDue().some(x => x.id === c.id)) return '';
+    const D = (S.rateDraft = S.rateDraft || {})[c.id] || {};
+    const st = C.num(D.stars);
+    const mine = [...new Set((((c.members || {})[me()] || {}).items || []).map(i => i.name).filter(Boolean))].slice(0, 12);
+    const tags = st ? (st >= 4 ? RATE_TAGS.good.concat(RATE_TAGS.bad.slice(0, 2)) : RATE_TAGS.bad.concat(RATE_TAGS.good.slice(0, 2))) : [];
+    return `<section class="panel rate-card${compact ? ' compact' : ''}" data-cid="${esc(c.id)}">
+      <div class="rt-head">${restLogo(c, c.restaurant.name, 'sm')}<span><strong>${esc(t('rtAsk', { rest: c.restaurant.name }))}</strong><small class="muted">${esc(fmtDay(c.createdAt))} · ${esc(t('rtWhy'))}</small></span></div>
+      <div class="rt-stars" role="radiogroup" aria-label="${esc(t('rtStarsLbl'))}">${[1, 2, 3, 4, 5].map(n => `<button class="rt-star${n <= st ? ' on' : ''}" role="radio" aria-checked="${n === st}" aria-label="${n}" data-act="rateStar" data-id="${esc(c.id)}" data-n="${n}">★</button>`).join('')}
+        ${st ? `<small class="rt-word">${esc(t('rtWord' + st))}</small>` : ''}</div>
+      ${st ? `<div class="rt-q"><span>${esc(t('rtAgainQ'))}</span>
+          <button class="secondary small${D.again === true ? ' on' : ''}" data-act="rateAgain" data-id="${esc(c.id)}" data-v="1">👍 ${esc(t('rtYes'))}</button>
+          <button class="secondary small${D.again === false ? ' on' : ''}" data-act="rateAgain" data-id="${esc(c.id)}" data-v="0">👎 ${esc(t('rtNo'))}</button></div>
+        <div class="rt-tags">${tags.map(k => `<button class="rt-tag${(D.tags || []).includes(k) ? ' on' : ''}" data-act="rateTag" data-id="${esc(c.id)}" data-k="${k}">${esc(t('rtTag_' + k))}</button>`).join('')}</div>
+        ${mine.length ? `<div class="rt-items"><p class="label">${esc(t('rtItemsQ'))}</p>${mine.map(n => { const v = C.num((D.items || {})[n]); return `<div class="rt-item"><span>${esc(n)}</span>
+          <button class="rt-thumb${v === 1 ? ' on' : ''}" data-act="rateItem" data-id="${esc(c.id)}" data-name="${esc(n)}" data-v="1" aria-label="${esc(t('rtLiked'))}">👍</button>
+          <button class="rt-thumb bad${v === -1 ? ' on' : ''}" data-act="rateItem" data-id="${esc(c.id)}" data-name="${esc(n)}" data-v="-1" aria-label="${esc(t('rtDisliked'))}">👎</button></div>`; }).join('')}</div>` : ''}
+        <label class="field"><span>${esc(t('rtComment'))}</span><textarea id="rtc_${esc(c.id)}" rows="2" maxlength="500" placeholder="${esc(t('rtCommentPh'))}">${esc(D.comment || '')}</textarea></label>
+        <button class="primary block" data-act="rateSend" data-id="${esc(c.id)}"${S.rateBusy ? ' disabled' : ''}>${esc(S.rateBusy ? t('savingNow') : t('rtSend'))}</button>` : ''}
+      <div class="rt-later"><button class="ghost small" data-act="rateLater" data-id="${esc(c.id)}">${esc(t('rtLater'))}</button><button class="ghost small" data-act="rateSkip" data-id="${esc(c.id)}">${esc(t('rtSkip'))}</button></div>
+    </section>`;
+  }
+  function rateNudges() { return rateDue().slice(0, 2).map(c => rateCard(c, true)).join(''); }
+  async function sendRating(cid, body) {
+    const c = cartById(cid); if (!c || S.rateBusy) return;
+    S.rateBusy = true; render(true);
+    try {
+      await S.store.rate(c.groupId || S.gid, cid, body);
+      (S.rateSent = S.rateSent || {})[cid] = { stars: body.stars || 0, skipped: !!body.skipped };
+      if (S.rateDraft) delete S.rateDraft[cid];
+      if (!body.skipped) toast(t('rtSent'));
+      loadRatings(true);
+    } catch (e) { console.warn(e); toast(t('rtFail'), 'warn'); }
+    S.rateBusy = false; render(true);
+  }
+
+  /* site admin: which restaurants people want, from their ratings */
+  async function loadRatingsAdmin(force) {
+    const A = S.adm; if (!A || !S.store.ratingsAdmin || (A.rtBusy && !force)) return;
+    A.rtBusy = true;
+    try { A.rt = (await S.store.ratingsAdmin()) || []; A.rtErr = false; } catch (e) { console.warn(e); A.rtErr = true; A.rt = null; }
+    A.rtBusy = false; loadRatings(true);
+    if (S.route.name === 'admin') render(true);
+  }
+  function admRatings() {
+    const A = S.adm;
+    if (!S.store.ratingsAdmin || A.rtErr) return `<p class="empty">${esc(t('rtAdmOff'))}</p><button class="secondary" data-act="rtReload">${esc(t('retry'))}</button>`;
+    if (!A.rt) { if (!A.rtBusy) loadRatingsAdmin(); return `<div class="loading" aria-busy="true"></div>`; }
+    const rows = A.rt.filter(r => !r.skipped);
+    if (!rows.length) return `<p class="empty">${esc(t('rtAdmNone'))}</p><p class="muted small-text">${esc(t('rtAdmHow'))}</p>`;
+    const by = {};
+    for (const r of rows) { const k = restKey(r.rest) || r.key; (by[k] = by[k] || { name: r.rest, rows: [] }).rows.push(r); }
+    const list = Object.entries(by).map(([k, g]) => {
+      const n = g.rows.length, avg = g.rows.reduce((s, r) => s + C.num(r.stars), 0) / n;
+      const ag = g.rows.filter(r => r.again != null), againYes = ag.filter(r => r.again).length;
+      const x = { n, avg, againN: ag.length, againYes };
+      const tags = {}; const items = {};
+      for (const r of g.rows) { for (const tg of r.tags || []) tags[tg] = (tags[tg] || 0) + 1; for (const [nm, v] of Object.entries(r.items || {})) { const it = items[nm] = items[nm] || [0, 0]; it[v > 0 ? 0 : 1]++; } }
+      return { k, name: g.name, rows: g.rows, x, sc: rateScore(x), tags, items };
+    }).sort((a, b) => b.sc - a.sc);
+    const people = new Set(rows.map(r => r.uid)).size;
+    const top = list.slice(0, 3);
+    return `<div class="summary adm-tiles">
+        <div><span>${esc(t('rtAdmRatings'))}</span><strong class="tnum">${rows.length}</strong></div>
+        <div><span>${esc(t('rtAdmPeople'))}</span><strong class="tnum">${people}</strong></div>
+        <div><span>${esc(t('rtAdmRests'))}</span><strong class="tnum">${list.length}</strong></div>
+        <div><span>${esc(t('rtAdmSkipped'))}</span><strong class="tnum">${A.rt.length - rows.length}</strong></div>
+      </div>
+      <section class="panel rt-want"><p class="label">🏆 ${esc(t('rtAdmWant'))}</p>
+        <ol>${top.map(g => `<li><strong>${esc(g.name)}</strong> <span class="rt-badge tnum">★ ${esc(g.x.avg.toFixed(1))} <small>(${g.x.n})</small></span>${g.x.againN ? ` <small class="muted">${esc(t('rtAgainPct', { p: Math.round(g.x.againYes / g.x.againN * 100) }))}</small>` : ''}</li>`).join('')}</ol>
+        <small class="muted">${esc(t('rtAdmWantHint'))}</small></section>
+      ${list.map(g => {
+        const hist = [5, 4, 3, 2, 1].map(sv => { const c = g.rows.filter(r => C.num(r.stars) === sv).length; return `<div class="rt-bar"><span>${sv}★</span><i style="--w:${Math.round(c / g.x.n * 100)}%"></i><small class="tnum">${c}</small></div>`; }).join('');
+        const tagList = Object.entries(g.tags).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        const itemList = Object.entries(g.items).map(([nm, [u, d]]) => ({ nm, u, d, net: u - d })).sort((a, b) => b.net - a.net);
+        const best = itemList.filter(i => i.net > 0).slice(0, 3), worst = itemList.filter(i => i.net < 0).slice(-3).reverse();
+        const cm = g.rows.filter(r => r.comment).slice(0, 5);
+        return `<details class="panel rt-rest"><summary>
+            <span class="rt-rest-name"><strong>${esc(g.name)}</strong><span class="rt-badge tnum">★ ${esc(g.x.avg.toFixed(1))} <small>(${g.x.n})</small></span></span>
+            <small class="muted">${g.x.againN ? esc(t('rtAgainPct', { p: Math.round(g.x.againYes / g.x.againN * 100) })) + ' · ' : ''}${esc(t('rtLast', { a: fmtAgo(g.rows[0].at) }))}</small></summary>
+          <div class="rt-hist">${hist}</div>
+          ${tagList.length ? `<div class="rt-tags ro">${tagList.map(([k, c]) => `<span class="rt-tag${RATE_TAGS.bad.includes(k) ? ' bad' : ''}">${esc(t('rtTag_' + k))} <b class="tnum">${c}</b></span>`).join('')}</div>` : ''}
+          ${best.length ? `<p class="small-text">👍 ${esc(t('rtBest'))}: ${best.map(i => `${esc(i.nm)} <small class="tnum">(${i.u})</small>`).join(comma())}</p>` : ''}
+          ${worst.length ? `<p class="small-text">👎 ${esc(t('rtWorst'))}: ${worst.map(i => `${esc(i.nm)} <small class="tnum">(${i.d})</small>`).join(comma())}</p>` : ''}
+          <ul class="rt-list">${g.rows.slice(0, 20).map(r => `<li><span class="rt-stars-sm">${starsTxt(C.num(r.stars))}</span> <strong>${esc(r.name || '—')}</strong>
+            <small class="muted">${esc(fmtAgo(r.at))}${r.group ? ' · ' + esc(r.group) : ''}${r.again === true ? ' · 👍 ' + esc(t('rtAgainShort')) : r.again === false ? ' · 👎 ' + esc(t('rtNoAgainShort')) : ''}</small>
+            ${r.comment ? `<p class="rt-cm">«${esc(r.comment)}»</p>` : ''}</li>`).join('')}</ul>
+        </details>`;
+      }).join('')}`;
   }
   function admTqWallet() {
     const A = S.adm;

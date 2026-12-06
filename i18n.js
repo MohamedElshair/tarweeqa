@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    closedEmpty: "الطلب مقفول — محدش طلب", closedEmptyBtn: "افتح الطلب", closedEmptySub: "الوقت خلص و0 من {n} طلبوا، فمفيش طلب. تقدر تفتحه تاني وتفكّر الناس، أو تقول إنك مش هتطلب النهارده.", reopenFor: "افتحه {m} دقيقة", awayBtn: "مش هطلب النهارده", awayConfirm: "متأكد؟ دوس تاني — الطلب هيتلغي والناس هتعرف", awayMine: "إنت قلت إنك مش هتطلب النهارده", awayMineSub: "الطلب الجماعي اتلغى، والطلب الثابت مش هيفتح النهارده. أي حد يفتح اللينك هيعرف.", awayTitle: "{name} مش موجود النهارده", awaySub: "مفيش طلب فطار جماعي النهارده — متطلبش على الجروب ده.", awayNotify: "{n} كانوا طلبوا — بلّغهم:", awayMsgOne: "صباح الخير {name} 👋\nأنا مش موجود النهارده، فطلب الفطار من {r} اتلغى. آسف! 🙏", awayMsgGroup: "صباح الخير 👋\nأنا مش موجود النهارده، فمفيش طلب فطار جماعي. اللي كان طلب، طلبه اتلغى. آسف! 🙏", awayTellGroup: "قول للجروب", awayUndo: "لا، أنا موجود", awayDone: "تمام — الناس هتعرف إنك مش موجود النهارده", awayBack: "تمام — تقدر تفتح الطلب عادي", usualTitle: "طلبي المعتاد", usualGo: "اطلبه", usualOther: "حاجة تانية", usualOut: "مش هفطر",
     twNoOrders: "لسه محدش عمل طلب جماعي غيرك",
     twFeeIs: "لترويقة {a}",
     twValue: "أكل بـ {a}",
@@ -467,10 +468,24 @@ window.TARWEEQA_I18N = {
     msgGroupInvite: 'انضم للطلب الجماعي «{name}» على ترويقة عشان نطلب الفطار مع بعض:\n{link}',
     msgBillHi: 'أهلاً {name}،\nده حسابك من طلب {rest} ({date}):', msgNet: 'المطلوب دلوقتي: {total}',
     msgPay: 'الدفع:', msgThanks: 'شكراً 🙏', msgPayRemind: 'يا {name}، فاكر حساب {rest}؟ الباقي {total}.',
-    msgDebt: 'يا {name}، عليك {total} من {n} طلبات فاتت.', msgOrderHead: 'طلب {rest}', msgNote: 'ملاحظة'
+    msgDebt: 'يا {name}، عليك {total} من {n} طلبات فاتت.', msgOrderHead: 'طلب {rest}', msgNote: 'ملاحظة',
+    rtAsk: 'إيه رأيك في {rest}؟', rtWhy: 'تقييمك بيبان للكل وبيساعدنا نختار المطعم الجاي', rtStarsLbl: 'كام نجمة؟',
+    rtWord1: 'وحش', rtWord2: 'مش أوي', rtWord3: 'معقول', rtWord4: 'حلو', rtWord5: 'ممتاز',
+    rtAgainQ: 'نطلب منه تاني؟', rtYes: 'أيوه', rtNo: 'لأ', rtItemsQ: 'الأكل اللي طلبته:', rtLiked: 'عجبني', rtDisliked: 'ماعجبنيش',
+    rtTag_tasty: 'طعمه حلو', rtTag_amount: 'الكمية كويسة', rtTag_price: 'السعر مناسب', rtTag_hot: 'وصل سخن ونضيف', rtTag_fast: 'وصل بسرعة',
+    rtTag_late: 'اتأخر', rtTag_pricey: 'غالي', rtTag_small: 'الكمية قليلة', rtTag_cold: 'وصل بارد', rtTag_wrong: 'الطلب غلط أو ناقص',
+    rtComment: 'كلمة زيادة (اختياري)', rtCommentPh: 'مثلاً: الفول كان ممتاز بس العيش بايت', rtSend: 'ابعت التقييم', rtLater: 'بعدين',
+    rtSkip: 'مش عايز أقيّم', rtNeedStars: 'اختار عدد النجوم الأول', rtSent: 'شكراً، تقييمك اتسجل', rtFail: 'التقييم ماتبعتش. جرّب تاني.',
+    rtThanks: 'قيّمت {rest}', rtBadgeTip: 'متوسط {n} تقييم', rtAgainPct: '{p}% هيطلبوا تاني', rtAgainShort: 'هيطلب تاني', rtNoAgainShort: 'مش هيطلب تاني',
+    rtAdmTab: 'التقييمات', rtAdmOff: 'التقييمات لسه مش شغالة على قاعدة البيانات.', rtAdmNone: 'مفيش تقييمات لسه.',
+    rtAdmHow: 'بعد كل طلب، كل واحد أكل هيظهرله كارت يقيّم فيه المطعم. التقييمات هتظهر هنا أول ما تيجي.',
+    rtAdmRatings: 'تقييم', rtAdmPeople: 'قيّموا', rtAdmRests: 'مطاعم اتقيّمت', rtAdmSkipped: 'رفضوا يقيّموا',
+    rtAdmWant: 'المطاعم اللي الناس عايزاها', rtAdmWantHint: 'الترتيب حسب النجوم (المطعم اللي تقييماته قليلة بيتحسب بحذر) ونسبة اللي هيطلبوا منه تاني.',
+    rtLast: 'آخر تقييم {a}', rtBest: 'أكتر حاجة عجبتهم', rtWorst: 'أكتر حاجة ماعجبتهمش'
   },
 
   en: {
+    closedEmpty: "The order is closed — nobody ordered", closedEmptyBtn: "Open the order", closedEmptySub: "Time’s up and 0 of {n} ordered, so there’s no order. Open it again and remind people, or say you’re not ordering today.", reopenFor: "Open for {m} min", awayBtn: "Not ordering today", awayConfirm: "Sure? Tap again — the order is cancelled and people will know", awayMine: "You said you’re not ordering today", awayMineSub: "The group order is cancelled and the daily order won’t open today. Anyone opening the link will know.", awayTitle: "{name} isn’t here today", awaySub: "No group breakfast today — don’t order on this group.", awayNotify: "{n} had ordered — tell them:", awayMsgOne: "Good morning {name} 👋\nI’m not in today, so the breakfast order from {r} is cancelled. Sorry! 🙏", awayMsgGroup: "Good morning 👋\nI’m not in today, so there’s no group breakfast. Anyone who ordered, it’s cancelled. Sorry! 🙏", awayTellGroup: "Tell the group", awayUndo: "No, I’m here", awayDone: "Done — people will see you’re not in today", awayBack: "Done — you can open the order as usual", usualTitle: "My usual", usualGo: "Order it", usualOther: "Something else", usualOut: "Not eating",
     twNoOrders: "Nobody else has run a group order yet",
     twFeeIs: "Tarweeqa {a}",
     twValue: "Food {a}",
@@ -936,6 +951,19 @@ window.TARWEEQA_I18N = {
     msgGroupInvite: 'Join "{name}" on Tarweeqa so we can order breakfast together:\n{link}',
     msgBillHi: 'Hi {name},\nHere is your share of the {rest} order ({date}):', msgNet: 'To pay now: {total}',
     msgPay: 'Pay to:', msgThanks: 'Thanks 🙏', msgPayRemind: 'Hi {name}, a reminder about the {rest} order. {total} left.',
-    msgDebt: 'Hi {name}, you owe {total} from {n} past orders.', msgOrderHead: 'Order from {rest}', msgNote: 'Note'
+    msgDebt: 'Hi {name}, you owe {total} from {n} past orders.', msgOrderHead: 'Order from {rest}', msgNote: 'Note',
+    rtAsk: 'How was {rest}?', rtWhy: 'Everyone sees your rating — it helps pick the next restaurant', rtStarsLbl: 'How many stars?',
+    rtWord1: 'Bad', rtWord2: 'Meh', rtWord3: 'OK', rtWord4: 'Good', rtWord5: 'Excellent',
+    rtAgainQ: 'Order from it again?', rtYes: 'Yes', rtNo: 'No', rtItemsQ: 'What you ate:', rtLiked: 'Liked it', rtDisliked: "Didn't like it",
+    rtTag_tasty: 'Tasty', rtTag_amount: 'Good amount', rtTag_price: 'Fair price', rtTag_hot: 'Came hot & clean', rtTag_fast: 'Came fast',
+    rtTag_late: 'Late', rtTag_pricey: 'Pricey', rtTag_small: 'Small amount', rtTag_cold: 'Came cold', rtTag_wrong: 'Wrong or missing items',
+    rtComment: 'Anything else? (optional)', rtCommentPh: 'e.g. the foul was great but the bread was stale', rtSend: 'Send rating', rtLater: 'Later',
+    rtSkip: "Don't want to rate", rtNeedStars: 'Pick the stars first', rtSent: 'Thanks, your rating is saved', rtFail: "The rating wasn't sent. Try again.",
+    rtThanks: 'You rated {rest}', rtBadgeTip: 'Average of {n} ratings', rtAgainPct: '{p}% would order again', rtAgainShort: 'would order again', rtNoAgainShort: "wouldn't order again",
+    rtAdmTab: 'Ratings', rtAdmOff: "Ratings aren't on in the database yet.", rtAdmNone: 'No ratings yet.',
+    rtAdmHow: 'After each order, everyone who ate gets a card to rate the restaurant. Ratings show here as they come in.',
+    rtAdmRatings: 'Ratings', rtAdmPeople: 'People who rated', rtAdmRests: 'Restaurants rated', rtAdmSkipped: 'Declined to rate',
+    rtAdmWant: 'The restaurants people want', rtAdmWantHint: 'Ranked by stars (few ratings count cautiously) and the share who would order again.',
+    rtLast: 'last rated {a}', rtBest: 'Liked most', rtWorst: 'Liked least'
   }
 };

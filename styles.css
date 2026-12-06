@@ -1729,3 +1729,47 @@ html, body { overflow-x: clip; }
 .tw-o-nums b { color: var(--ok); margin-inline-start: auto; }
 .tw-o.st-ordering, .tw-o.st-locked, .tw-o.st-ordered { border-color: var(--accent); }
 .tw-o.st-cancelled { opacity: .6; }
+
+/* ratings */
+.rt-badge { display: inline-flex; align-items: baseline; gap: 2px; margin-inline-start: 6px; font-size: .78rem; font-weight: 700; color: var(--sun-ink, #6B4A00); background: var(--sun-soft, #FDEFCF); border-radius: 999px; padding: 1px 8px; white-space: nowrap; vertical-align: middle; }
+.rt-badge small { font-weight: 500; opacity: .85; }
+.rate-card { border: 1.5px solid var(--sun, #F2B632); display: flex; flex-direction: column; gap: 12px; }
+.rt-head { display: flex; gap: 10px; align-items: center; }
+.rt-head > span { display: flex; flex-direction: column; gap: 2px; }
+.rt-stars { display: flex; align-items: center; gap: 4px; justify-content: center; }
+.rt-star { font-size: 2.1rem; line-height: 1; background: none; border: 0; padding: 2px 4px; color: var(--line, #ddd); cursor: pointer; transition: transform .1s; }
+.rt-star.on { color: var(--sun, #F2B632); }
+.rt-star:active { transform: scale(1.2); }
+.rt-word { margin-inline-start: 8px; font-weight: 700; color: var(--muted); direction: rtl; }
+.rt-q { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rt-q > span { font-weight: 600; }
+.rt-q .on, .rt-tag.on, .rt-thumb.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.rt-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.rt-tag { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 5px 12px; font-size: .85rem; cursor: pointer; }
+.rt-tags.ro .rt-tag { cursor: default; }
+.rt-tag.bad { border-color: var(--accent-soft); }
+.rt-items { display: flex; flex-direction: column; gap: 6px; }
+.rt-item { display: flex; align-items: center; gap: 6px; }
+.rt-item > span { flex: 1; min-width: 0; }
+.rt-thumb { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 4px 10px; font-size: 1rem; cursor: pointer; }
+.rt-thumb.bad.on { background: var(--accent); border-color: var(--accent); }
+.rt-later { display: flex; justify-content: space-between; gap: 8px; }
+.rate-card.compact .rt-star { font-size: 1.8rem; }
+.rt-stars-sm { color: var(--sun, #F2B632); letter-spacing: 1px; display: inline-block; }
+.rt-want ol { margin: 6px 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; }
+.rt-rest summary { cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.rt-rest[open] summary { margin-bottom: 10px; }
+.rt-hist { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.rt-bar { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; gap: 6px; font-size: .8rem; }
+.rt-bar i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(to left, var(--sun, #F2B632) var(--w), var(--surface-2, #eee) var(--w)); }
+.rt-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.rt-list li { border-top: 1px solid var(--line); padding-top: 8px; }
+.rt-cm { margin: 4px 0 0; }
+/* closed with nobody ordering; "not ordering today"; my usual order on today's card */
+.empty-closed, .away-note { background: var(--surface); border: 1px solid var(--line); border-inline-start: 4px solid var(--danger); border-radius: var(--r); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.ec-title, .an-title { font-weight: 700; font-size: 1.05rem; margin: 0; }
+.an-notify { display: flex; flex-direction: column; gap: 6px; }
+.away-btn { margin: 6px auto 0; display: block; }
+.usual { background: var(--surface-2); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.usual .label { margin: 0; }
+.usual-items { margin: 0; }
