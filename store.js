@@ -73,6 +73,12 @@
     async joinGroup(gid, entry) {
       const g = this.data.groups[gid]; const me = this.uid();
       g.roster[me] = clone(entry); if (!g.memberUids.includes(me)) g.memberUids.push(me); this.persist();
+      return 'joined';
+    }
+    async decideJoin(gid, uid, ok) {
+      const g = this.data.groups[gid], r = (g.joinRequests || {})[uid]; if (!r) return;
+      if (ok) { g.roster[uid] = { name: r.name, phone: r.phone, joinedAt: Date.now() }; if (!g.memberUids.includes(uid)) g.memberUids.push(uid); }
+      delete g.joinRequests[uid]; this.persist();
     }
     async patchGroup(gid, patch) { const g = this.data.groups[gid]; for (const k of Object.keys(patch)) setPath(g, k, patch[k]); this.persist(); }
 
@@ -414,7 +420,9 @@
     async after(gid, p) { const r = await p; this.poll(gid); return r; }
 
     async createGroup(g) { const id = await this.rpc('tq_create_group', { p_data: g }); this.refreshGroups(); return id; }
-    async joinGroup(gid, entry) { await this.after(gid, this.rpc('tq_join_group', { p_gid: gid, p_entry: entry })); this.refreshGroups(); }
+    // 'joined', or 'pending' when the host has to let this person in first
+    async joinGroup(gid, entry) { const st = await this.after(gid, this.rpc('tq_join_group2', { p_gid: gid, p_entry: entry })); this.refreshGroups(); return st || 'joined'; }
+    decideJoin(gid, uid, ok) { return this.after(gid, this.rpc('tq_join_decide', { p_gid: gid, p_uid: uid, p_ok: !!ok })); }
     patchGroup(gid, patch) { return this.after(gid, this.rpc('tq_patch_group', { p_gid: gid, p_patch: SupaStore.nulls(patch) })); }
 
     saveRestaurant(gid, r) { return this.after(gid, this.rpc('tq_save_restaurant', { p_gid: gid, p_id: r.id || null, p_data: Object.assign({}, r, { updatedAt: Date.now() }) })); }

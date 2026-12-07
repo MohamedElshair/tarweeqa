@@ -688,6 +688,12 @@
     if (S.pending && S.pending.gid) {
       const g = S.pending.group;
       if (S.pending.joining) return `<main class="page welcome"><div class="welcome-mark">${logoSvg()}</div><p class="lead">${esc(t('openingOrder'))}</p><div class="loading" aria-busy="true"></div></main>`;
+      if (S.pending.waiting) return `<main class="page welcome"><div class="welcome-mark">${logoSvg()}</div>
+        <h1>⏳ ${esc(t('jrWaitT'))}</h1><p class="lead">${esc(t('jrWaitSub', { name: (g && g.name) || '' }))}</p>
+        <div class="loading" aria-busy="true"></div></main>`;
+      if (S.pending.denied) return `<main class="page welcome"><div class="welcome-mark">${logoSvg()}</div>
+        <h1>${esc(t('jrDeniedT'))}</h1><p class="lead">${esc(t('jrDeniedSub', { name: (g && g.name) || '' }))}</p>
+        <button class="secondary block" data-act="joinGroup">${esc(t('jrAskAgain'))}</button></main>`;
       return `<main class="page welcome">
         <div class="welcome-mark">${logoSvg()}</div>
         ${g ? `<h1>${esc(t('joinTitle', { name: g.name }))}</h1><p class="lead">${esc(t('joinSub'))}</p>
@@ -718,6 +724,17 @@
   }
 
   /* ---------- home ---------- */
+  // people who opened the group's link but aren't on its list: the host lets them in (or not)
+  function joinReqPanel() {
+    const g = S.group; if (!g || !isAdmin()) return '';
+    const R = Object.entries(g.joinRequests || {}).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+    if (!R.length) return '';
+    return `<section class="panel join-req"><p class="label">🙋 ${esc(t('jrHostT', { n: R.length }))}</p>
+      <ul class="jr-list">${R.map(([uid, r]) => `<li>${av(r.name || '?', uid)}<span class="jr-who"><b>${esc(r.name || '?')}</b><small class="muted tnum">${esc(r.phone || '')}${r.at ? ' · ' + esc(fmtTime(r.at)) : ''}</small></span>
+        <span class="jr-btns"><button class="primary small" data-act="joinDecide" data-uid="${esc(uid)}" data-ok="1">${esc(t('jrYes'))}</button><button class="ghost small" data-act="joinDecide" data-uid="${esc(uid)}" data-ok="">${esc(t('jrNo'))}</button></span></li>`).join('')}</ul>
+      <p class="muted small-text">${esc(t('jrHostHint'))}</p></section>`;
+  }
+
   function viewHome() {
     if (!isAdmin()) return viewHomeMember();
     const hour = new Date().getHours();
@@ -728,6 +745,7 @@
       <section class="hello">
         <h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1>
       </section>
+      ${joinReqPanel()}
       ${rateNudges()}
       ${quickCta()}
       ${groupStrip()}
@@ -1904,6 +1922,7 @@
         </div>`;
     }
     return `<section>
+      ${host ? joinReqPanel() : ''}
       ${remindAll}
       <div class="counts tnum" role="group" aria-label="${esc(t('pplFilter'))}">
         ${flt ? `<button class="chip chip-all" data-act="peopleFilter" data-s="">${esc(t('pplAll', { n: keys.length }))}</button>` : ''}
@@ -2552,6 +2571,14 @@
         const ch = C.round2(l.charges.reduce((s2, x) => s2 + x.value, 0));
         if (l.paidBy) L.push('   ' + t('stPaidByTxt', { a: money(l.share), name: l.paidBy.name }));
         else L.push('   ' + t('stFood') + ' ' + C.fmtMoney(l.sub) + (ch > 0.009 ? ' + ' + t('stChargesShort') + ' ' + C.fmtMoney(ch) : ch < -0.009 ? ' − ' + t('stDiscShort') + ' ' + C.fmtMoney(-ch) : '') + (l.roundUp > 0.009 ? ' + ' + t('stRoundShort') + ' ' + C.fmtMoney(l.roundUp) : '') + ' = *' + money(l.debit) + '*');
+        if (l.fromWallet) L.push('   💰 ' + t('stFromWallet', { a: money(l.fromWallet) }));
+        L.push('   ' + t('stAfter') + ': ' + stBal(l.balance));
+      } else if (l.type === 'adjust') {
+        L.push('');
+        L.push('🔧 ' + stDate(l.at) + ' · ' + stAdjTitle(l) + ': *' + (l.debit > 0 ? '+' : '−') + money(Math.abs(l.debit)) + '*');
+        L.push('   ' + stAdjSub(l));
+        for (const x of l.changes) L.push('   • ' + stChangeTxt(x));
+        if (l.fromWallet) L.push('   💰 ' + t('stFromWallet', { a: money(l.fromWallet) }));
         L.push('   ' + t('stAfter') + ': ' + stBal(l.balance));
       } else if (l.type === 'payment') {
         L.push('');
@@ -2569,6 +2596,20 @@
     if (st.closing < -0.009 && st.host === me()) L.push(payLines({ instapay: (S.profile || {}).instapay, instapayLink: (S.profile || {}).instapayLink }).trim());
     return L.filter(x => x != null).join('\n');
   }
+  // one change on an order after its invoice went out, in words a non-accountant reads at a glance
+  function stChangeTxt(x) {
+    const m = v => C.fmtMoney(v);
+    const sign = x.diff > 0 ? '+' : '−';
+    const d = ' (' + sign + m(Math.abs(x.diff)) + ')';
+    if (x.kind === 'price') return t('stChPrice', { name: C.fixSpelling(x.name), a: m(x.from), b: m(x.to) }) + (x.qty > 1 ? ' ×' + x.qty : '') + d;
+    if (x.kind === 'qty') return t('stChQty', { name: C.fixSpelling(x.name), a: x.from, b: x.to }) + d;
+    if (x.kind === 'added') return t('stChAdded', { name: C.fixSpelling(x.name) }) + d;
+    if (x.kind === 'removed') return t('stChRemoved', { name: C.fixSpelling(x.name) }) + d;
+    if (x.kind === 'charges') return t('stChCharges', { a: m(x.from), b: m(x.to) }) + d;
+    return t('stChOther') + d;
+  }
+  const stAdjTitle = l => (l.debit > 0 ? t('stAdjUp', { r: l.rest }) : t('stAdjDown', { r: l.rest }));
+  const stAdjSub = l => t('stAdjWas', { a: C.fmtMoney(l.from), b: C.fmtMoney(l.to) }) + (l.afterReceipt ? ' · ' + t('stAdjReceipt') : '');
   const stChargeName = x => x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind));
   // one order as a small receipt: the items, the food, each charge, the rounding, people paid for → what this order asks of him
   function stBreakdown(l, screen) {
@@ -2591,8 +2632,12 @@
     const rows = st.lines.map((l, i) => {
       if (l.type === 'order') return `<tr class="pp-order">
           <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
-          <td class="pp-x"><b>${esc(l.rest)}</b>${l.title ? ` <small>· ${esc(l.title)}</small>` : ''}${R.src === 'ledger' ? `<small> · ${esc(l.hostName)}</small>` : ''}${stBreakdown(l, false)}</td>
+          <td class="pp-x"><b>${esc(l.rest)}</b>${l.title ? ` <small>· ${esc(l.title)}</small>` : ''}${R.src === 'ledger' ? `<small> · ${esc(l.hostName)}</small>` : ''}${stBreakdown(l, false)}${l.fromWallet ? `<small>💰 ${esc(t('stFromWallet', { a: money(l.fromWallet) }))}</small>` : ''}</td>
           <td class="pp-n pp-dr">${l.debit > 0.009 ? esc(C.fmtMoney(l.debit)) : '—'}</td><td class="pp-n"></td><td class="pp-n pp-b">${bal(l.balance)}</td></tr>`;
+      if (l.type === 'adjust') return `<tr class="pp-adj">
+          <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
+          <td class="pp-x"><b>🔧 ${esc(stAdjTitle(l))}</b><small> · ${esc(stAdjSub(l))}</small><ul class="pp-chg">${l.changes.map(x => `<li>${esc(stChangeTxt(x))}</li>`).join('')}</ul>${l.fromWallet ? `<small>💰 ${esc(t('stFromWallet', { a: money(l.fromWallet) }))}</small>` : ''}</td>
+          <td class="pp-n pp-dr">${l.debit > 0.009 ? esc(C.fmtMoney(l.debit)) : ''}</td><td class="pp-n pp-cr">${l.debit < -0.009 ? esc(C.fmtMoney(-l.debit)) : ''}</td><td class="pp-n pp-b">${bal(l.balance)}</td></tr>`;
       if (l.type === 'payment') return `<tr class="pp-pay">
           <td class="pp-d">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></td>
           <td class="pp-x"><b>${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</b><small> · ${esc(t('stOnOrder', { r: l.rest }))}</small></td>
@@ -2642,6 +2687,12 @@
           <span class="st-date tnum">${esc(stDate(l.at))}</span>
           <span class="st-desc"><strong>⏳ ${esc(t('stPending'))}</strong><small class="muted">${esc(t('method_' + (l.method || 'cash')))} · ${esc(l.rest)} · ${esc(t('stPendingHint'))}</small></span>
           <span class="st-amt tnum"><b class="muted">${esc(C.fmtMoney(l.amount))}</b></span></li>`;
+      if (l.type === 'adjust') return `<li class="st-line st-adj">
+          <span class="st-date tnum">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></span>
+          <span class="st-desc"><strong>🔧 ${esc(stAdjTitle(l))}</strong><small class="muted">${esc(stAdjSub(l))}</small>
+            <ul class="st-chg">${l.changes.map(x => `<li>${esc(stChangeTxt(x))}</li>`).join('')}</ul>
+            ${l.fromWallet ? `<small class="st-wal">💰 ${esc(t('stFromWallet', { a: money(l.fromWallet) }))}</small>` : ''}</span>
+          <span class="st-amt tnum"><b dir="ltr" class="${l.debit > 0 ? 'neg' : 'pos'}">${l.debit > 0 ? '−' : '+'}${esc(C.fmtMoney(Math.abs(l.debit)))}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
       if (l.type === 'payment') return `<li class="st-line st-pay">
           <span class="st-date tnum">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></span>
           <span class="st-desc"><strong>💵 ${esc(l.credit < 0 ? t('stCorrection') : t('stPaidLine', { m: t('method_' + (l.method || 'cash')) }))}</strong><small class="muted">${esc(t('stOnOrder', { r: l.rest }))}</small></span>
@@ -2656,7 +2707,7 @@
               <small class="muted">${esc(l.paidBy ? t('stPaidBy', { name: l.paidBy.name }) : l.items.length ? t('stItemsN', { n: l.items.reduce((s2, x) => s2 + x.qty, 0) }) + (l.covers.length ? ' · ' + t('stCoversN', { n: l.covers.length }) : '') : l.covers.length ? t('stCoversN', { n: l.covers.length }) : '')}${R.src === 'ledger' || !host ? ' · ' + esc(l.hostName) : ''}</small></span>
             <span class="st-amt tnum"><b dir="ltr" class="${l.debit > 0.009 ? 'neg' : 'muted'}">${l.debit > 0.009 ? '−' + esc(C.fmtMoney(l.debit)) : '0'}</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span>
           </button>
-          ${open ? `<div class="st-detail">${stBreakdown(l, true)}
+          ${open ? `<div class="st-detail">${stBreakdown(l, true)}${l.asSent ? `<p class="muted small-text">${esc(t('stAsSent'))}</p>` : ''}${l.fromWallet ? `<p class="st-wal">💰 ${esc(t('stFromWallet', { a: money(l.fromWallet) }))}</p>` : ''}
             ${canOpen && !paper ? `<button class="ghost small st-open" data-act="stOpenOrder" data-id="${esc(id)}">${esc(t('stOpenOrder'))} ›</button>` : ''}
           </div>` : ''}
         </li>`;
@@ -4760,6 +4811,11 @@
       startSending(c, keys);
       setTimeout(() => { const el = document.querySelector('.sender'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
     },
+    joinDecide: async el => {
+      const uid = el.dataset.uid, ok = !!el.dataset.ok, r = ((S.group || {}).joinRequests || {})[uid] || {};
+      el.disabled = true;
+      if (await guard(S.store.decideJoin(S.gid, uid, ok)) !== null) toast(t(ok ? 'jrYesDone' : 'jrNoDone', { name: r.name || '' }));
+    },
     walMode: el => { S.wal = Object.assign(S.wal || {}, { mode: el.dataset.m }); render(true); },
     walSave: async el => {
       const W = S.wal || {}; const amt = C.round2(C.num(W.amt));
@@ -6533,6 +6589,9 @@
         receiptNo: c.receiptNo || '', receiptDate: c.receiptDate || '', people: bill.people, orderFood: bill.food, orderGrand: bill.grand,
         splitNote: (c.charges || []).filter(ch => C.num(ch.amount)).map(ch => ch.label + ': ' + t('split_' + (ch.split || C.DEFAULT_SPLIT[ch.kind] || 'equal'))).join(' · ')
       };
+      // sent again with a different amount: remember what he was first asked for, so his statement shows the change
+      const old = (c.invoices || {})[r.key];
+      if (old && Math.abs(C.num(old.total) - r.total) > 0.009) Object.assign(p['invoices.' + r.key], issuedOf(old));
     });
     await patch(c, p);
     // show the new invoices right away, without waiting for the next refresh
@@ -6543,6 +6602,11 @@
   // invoices already out but no longer matching the bill (a wallet or old balance found later, a price fixed…):
   // the host's app brings them up to date by itself — same invoice number, same link, so what people open is right
   let _invFix = '';
+  // the invoice as first sent (kept once, the first time its amount changes)
+  function issuedOf(one) {
+    if (one.issuedTotal != null) return { issuedTotal: one.issuedTotal, issuedItems: one.issuedItems || [], issuedLines: one.issuedLines || [], issuedSub: one.issuedSub, issuedFirstAt: one.issuedFirstAt || one.issuedAt || 0 };
+    return { issuedTotal: C.num(one.total), issuedItems: one.items || [], issuedLines: one.lines || [], issuedSub: C.num(one.subtotal), issuedFirstAt: one.issuedAt || 0 };
+  }
   async function refreshStaleInvoices(c) {
     if (!c || !isHost(c) || !c.invoices || !Object.keys(c.invoices).length) return;
     const bill = billFor(c);
@@ -6568,6 +6632,7 @@
       p['invoices.' + r.key + '.prevItems'] = !r.isHost && Math.abs(r.prev) > 0.009 ? prevItemsFor(c, r.key) : [];
       p['invoices.' + r.key + '.items'] = r.items.map(it => ({ name: it.name, qty: C.num(it.qty), unit: C.num(it.price), total: C.round2(C.num(it.price) * C.num(it.qty)), note: C.itemNote(it), askedFor: it.askedFor || '' }));
       p['invoices.' + r.key + '.updatedAt'] = Date.now();
+      if (Math.abs(C.num(one.total) - r.total) > 0.009) for (const [f, v] of Object.entries(issuedOf(one))) p['invoices.' + r.key + '.' + f] = v;
       if (!one.no) delete p['invoices.' + r.key + '.prev'];
     }
     if (await guardOk(S.store.patchCart(S.gid, c.id, p))) toast(t('invAutoFixed', { n: stale.length }));
@@ -6741,6 +6806,8 @@
     } catch (e) { console.warn(e); S.invoiceView = { error: true }; }
     render(true);
   }
+  // the site's start page (no invoice / order in the address), to leave an invoice for the app
+  function siteHome() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
   function viewInvoice() {
     const V = S.invoiceView;
     if (V.loading) return `<main class="inv-page"><div class="loading" aria-busy="true"></div></main>`;
@@ -6767,7 +6834,7 @@
         ${D.link ? `<button class="secondary small" data-act="copyInvoiceLink" data-text="${esc(D.link)}">${esc(t('copyInvoiceLink'))}</button>` : ''}</div>` : ''}
       <article class="invoice">
         <header class="inv-head">
-          <div class="inv-brand">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>${esc(D.groupName || '')}</small></div></div>
+          <a class="inv-brand" href="${esc(siteHome())}" title="${esc(t('invGoHome'))}">${logoSvg()}<div><b>${esc(t('appName'))}</b><small>${esc(D.groupName || '')}</small></div></a>
           <div class="inv-title"><h1>${esc(t('invoice'))}</h1><span class="tnum" dir="ltr">${esc(I.no)}</span></div>
         </header>
         <dl class="inv-meta tnum">
@@ -6805,6 +6872,7 @@
           <p class="inv-by">${esc(t('invBy'))}</p>
         </footer>
       </article>
+      ${V.preview ? '' : `<nav class="inv-nav"><a class="primary block big" href="${esc(siteHome())}">🏠 ${esc(t('invGoHome'))}</a><a class="ghost block" href="${esc(siteHome() + '?go=money')}">${esc(t('invGoMoney'))}</a></nav>`}
     </main>`;
   }
 
@@ -8119,15 +8187,32 @@
         return;
       }
       S.pending.group = g;
+      if (g.pending) { S.pending.waiting = true; waitForApproval(); return render(true); }
+      if (g.denied) { S.pending.denied = true; return render(true); }
       if (S.profile && S.profile.name && !S.pending.joining) { S.pending.joining = true; joinPending(); }   // the link is the invitation: no extra step
       render(true);
     }, () => { S.pending.missing = true; render(true); });
     render(true);
   }
+  // the host hasn't let this person in yet: wait on this screen, and go in by itself once he does
+  function waitForApproval() {
+    if (S._joinWait) return;
+    const gid = S.pending && S.pending.gid; if (!gid) return;
+    S._joinWait = S.store.onGroup(gid, g => {
+      if (!S.pending || S.pending.gid !== gid) { S._joinWait && S._joinWait(); S._joinWait = null; return; }
+      if (g && (g.memberUids || []).includes(me())) {
+        S._joinWait && S._joinWait(); S._joinWait = null;
+        const cid = S.pending.cid; S.pending = null; setGroup(gid, true);
+        toast(t('jrIn', { name: g.name }));
+        if (cid) go('cart', { id: cid, tab: 'mine' }); else { S.linkOpen = gid; S.linkOpenAt = Date.now(); go('home'); openFromLink(); }
+      } else if (g && g.denied) { S.pending.waiting = false; S.pending.denied = true; S._joinWait && S._joinWait(); S._joinWait = null; render(true); }
+    }, () => {});
+  }
   async function joinPending() {
     const { gid, cid } = S.pending;
-    const ok = await guard(S.store.joinGroup(gid, { name: S.profile.name, phone: S.profile.phone, joinedAt: Date.now() }));
+    const ok = await guard(S.store.joinGroup(gid, { name: S.profile.name, phone: S.profile.phone, joinedAt: Date.now(), cid: cid || undefined }));
     if (ok === null) { if (S.pending) S.pending.joining = false; render(true); return; }
+    if (ok === 'pending') { S.pending.joining = false; S.pending.denied = false; S.pending.waiting = true; waitForApproval(); render(true); return; }
     S.pending = null;
     if (!cid) { S.linkOpen = gid; S.linkOpenAt = Date.now(); }
     setGroup(gid, true);
@@ -8181,6 +8266,8 @@
       const pick = saved || (mine && mine[0] && mine[0].id);
       if (pick) setGroup(pick, true);
       if (wantAdmin && isSiteAdmin()) return go('admin');
+      let goTo = null; try { goTo = new URLSearchParams(location.search).get('go'); } catch (e) { }
+      if (pick && goTo === 'money') { try { history.replaceState(null, '', location.pathname); } catch (e) { } return go('money'); }
       if (pick && restorePlace(pick)) return;
       if (pick) return go('home');
     }
