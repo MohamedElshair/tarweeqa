@@ -1137,13 +1137,46 @@
       const charges = r.lines.filter(l => l.kind !== 'payFor');
       const covers = r.lines.filter(l => l.kind === 'payFor').map(l => ({ key: l.forKey, name: l.label, amount: l.value, items: l.items || [] }));
       const share = r.paidBy ? r.share : r.total;
-      lines.push(Object.assign({}, base, {
+      const nowItems = r.items.map(it => ({ name: it.name, qty: num(it.qty), price: num(it.price), opts: it.opts || null, note: it.note || '' }));
+      const order = Object.assign({}, base, {
         type: 'order', at: c.createdAt,
-        items: r.items.map(it => ({ name: it.name, qty: num(it.qty), price: num(it.price), opts: it.opts || null, note: it.note || '' })),
+        items: nowItems,
         sub: round2(r.subtotal), charges, covers, share: round2(share || 0),
         debit: round2(r.total), paidBy: r.paidBy ? { key: r.paidBy, name: r.paidByName } : null,
         roundUp: round2(r.total - r.exact > 0 && !r.paidBy ? r.total - r.exact : 0)
-      }));
+      });
+      // the bill changed after his invoice was sent (receipt prices, an item moved, a charge): the order shows what he was
+      // asked for, and a separate dated line shows the change — item by item — so every pound is explained
+      const inv = (c.invoices || {})[key];
+      const asked = inv && !r.paidBy ? round2(num(inv.issuedTotal != null ? inv.issuedTotal : inv.total)) : null;
+      if (asked != null && Math.abs(asked - r.total) > 0.009) {
+        const oldItems = (inv.issuedTotal != null ? inv.issuedItems : inv.items) || [];
+        const oldLines = ((inv.issuedTotal != null ? inv.issuedLines : inv.lines) || []).filter(l => l.kind !== 'payFor');
+        const oldSub = round2(num(inv.issuedTotal != null ? inv.issuedSub : inv.subtotal));
+        order.items = oldItems.map(it => ({ name: it.name, qty: num(it.qty), price: num(it.unit != null ? it.unit : it.price), opts: null, note: it.note || '' }));
+        order.sub = oldSub;
+        order.charges = oldLines.map(l => ({ kind: l.kind, label: l.label, value: num(l.value) }));
+        order.roundUp = round2(Math.max(0, asked - oldSub - order.charges.reduce((x, l) => x + l.value, 0) - covers.reduce((x, v) => x + num(v.amount), 0)));
+        order.debit = asked; order.share = asked; order.asSent = true;
+        // what changed
+        const changes = [];
+        const byName = list => { const m = {}; for (const it of list) { const n = it.name; m[n] = m[n] || { qty: 0, sum: 0 }; m[n].qty += num(it.qty); m[n].sum = round2(m[n].sum + num(it.qty) * num(it.price)); } return m; };
+        const A = byName(order.items), B = byName(nowItems);
+        for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) {
+          const a = A[n] || { qty: 0, sum: 0 }, b = B[n] || { qty: 0, sum: 0 };
+          const d = round2(b.sum - a.sum); if (Math.abs(d) < 0.009) continue;
+          const kind = !a.qty ? 'added' : !b.qty ? 'removed' : a.qty !== b.qty ? 'qty' : 'price';
+          changes.push({ kind, name: n, from: kind === 'qty' ? a.qty : round2(a.sum / (a.qty || 1)), to: kind === 'qty' ? b.qty : round2(b.sum / (b.qty || 1)), qty: b.qty || a.qty, diff: d });
+        }
+        const chOld = round2(asked - oldSub), chNow = round2(r.total - round2(r.subtotal));
+        const chD = round2(chNow - chOld);
+        if (Math.abs(chD) > 0.009) changes.push({ kind: 'charges', diff: chD, from: chOld, to: chNow });
+        const fixed = round2(changes.reduce((x, y) => x + y.diff, 0)), rest = round2(r.total - asked - fixed);
+        if (Math.abs(rest) > 0.009) changes.push({ kind: 'other', diff: rest });
+        const at = Math.max(num(c.receiptAt), num(inv.updatedAt), num(inv.issuedAt), c.createdAt + 1);
+        lines.push(order);
+        lines.push(Object.assign({}, base, { type: 'adjust', at, debit: round2(r.total - asked), changes, from: asked, to: round2(r.total), afterReceipt: num(c.receiptAt) >= num(inv.issuedFirstAt || inv.issuedAt) }));
+      } else lines.push(order);
       const p = (c.payments || {})[key];
       if (p) {
         for (const x of payLog(p)) lines.push(Object.assign({}, base, { type: 'payment', at: x.at || c.createdAt, credit: x.amount, method: x.method, by: x.by, legacy: !!x.legacy }));
@@ -1154,14 +1187,18 @@
       }
     }
     // dated order of events; an order comes before a payment made at the same moment
-    const rank = { order: 0, payment: 1, pending: 2 };
+    const rank = { order: 0, adjust: 1, payment: 2, pending: 3 };
     lines.sort((a, b) => (a.at - b.at) || (rank[a.type] - rank[b.type]));
     let run = 0, opening = 0;
     const from = opts.from || 0, to = opts.to || Infinity;
     const shown = [];
     for (const l of lines) {
-      if (l.type === 'order') run = round2(run - l.debit);
-      else if (l.type === 'payment') run = round2(run + l.credit);
+      if (l.type === 'order' || l.type === 'adjust') {
+        // money already in his wallet pays this first: say how much, in plain words
+        if (l.debit > 0 && run > 0.009) l.fromWallet = round2(Math.min(run, l.debit));
+        l.before = run;
+        run = round2(run - l.debit);
+      } else if (l.type === 'payment') run = round2(run + l.credit);
       l.balance = run;
       if (l.at < from) { opening = run; continue; }
       if (l.at > to) continue;
@@ -1174,7 +1211,7 @@
       key, name, phone, host, lines: inRange, opening, closing,
       balance: run,   // today, whatever the period
       orders: inRange.filter(l => l.type === 'order').length,
-      billed: sum('order', l => l.debit), paid: sum('payment', l => l.credit), pending: sum('pending', l => l.amount),
+      billed: round2(sum('order', l => l.debit) + sum('adjust', l => l.debit)), paid: sum('payment', l => l.credit), pending: sum('pending', l => l.amount),
       food: sum('order', l => l.sub),
       first: lines.length ? lines[0].at : 0
     };
