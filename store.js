@@ -344,6 +344,7 @@
     importGet(gid, restName) { return this.rpc('tq_import_get', { p_gid: gid, p_rest_name: restName }); }
     importReview(id, review, hints, baseMs) { return this.rpc('tq_import_review', { p_id: id, p_review: review, p_hints: hints || null, p_base_ms: baseMs == null ? null : baseMs }); }
     importClose(id, status) { return this.rpc('tq_import_close', { p_id: id, p_status: status }); }
+    importImage(id, idx) { return this.rpc('tq_import_image', { p_id: id, p_idx: idx }); }
     invoice(gid, cid, key, secret) { return this.rpc('tq_invoice', { p_gid: gid, p_cid: cid, p_key: key, p_secret: secret }, true); }
     static nulls(patch) { const o = {}; for (const k of Object.keys(patch)) o[k] = patch[k] === undefined ? null : patch[k]; return o; }
 

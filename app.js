@@ -290,6 +290,7 @@
     app.innerHTML = view();
     if (openKeys.size) { for (const k in seen) delete seen[k]; app.querySelectorAll('details').forEach(d => { if (!d.open && openKeys.has(dkey(d))) d.open = true; }); }
     tick();
+    vxThumbs();
     { const sb = document.querySelector('.steps.host'); document.documentElement.style.setProperty('--stick2', sb ? sb.offsetHeight + 'px' : '0px');
       const oc = document.querySelector('.cat-tabs .chip-btn.on'); if (oc) centerChip(oc); spyCats(); }
     { const on = document.querySelector('.tabs .tab.on'), bar = on && on.parentElement;   // keep the open tab visible in the tab bar
@@ -1696,19 +1697,20 @@
             const og = C.groupsFor(it, c.optGroups);
             const add = og.length ? 'pickOpts' : 'addMenu';
             const hay = (it.name + ' ' + (it.desc || '')).toLowerCase();
-            return `<li class="menu-item dish${n ? ' in' : ''}" data-name="${esc(hay)}"${q && !hay.includes(q) ? ' hidden' : ''}>
+            const ctl = n && mine ? `<div class="dish-step" role="group">
+                  <button data-act="qty" data-id="${esc(mine.id)}" data-d="-1" aria-label="−">−</button>
+                  <b class="tnum">${n}</b>
+                  <button data-act="${add}" data-id="${esc(it.id)}" aria-label="+">+</button>
+                </div>`
+              : `<button class="dish-add" data-act="${add}" data-id="${esc(it.id)}" aria-label="${esc(t('addOne', { name: it.name }))}">${plusIcon()}</button>`;
+            return `<li class="menu-item dish${n ? ' in' : ''}${it.photo ? ' has-pic' : ''}" data-name="${esc(hay)}"${q && !hay.includes(q) ? ' hidden' : ''}>
               <button class="dish-main" data-act="${add}" data-id="${esc(it.id)}" aria-label="${esc(t('addOne', { name: it.name }))}">
                 <strong class="dish-name">${esc(it.name)}</strong>
                 ${it.desc ? `<small class="dish-desc">${esc(it.desc)}</small>` : ''}
                 ${og.length ? `<small class="dish-opts">${esc(og.map(g => g.name).join(' · '))}</small>` : ''}
                 <span class="dish-price tnum">${esc(money(it.price))}</span>${altPrices(c, it)}
               </button>
-              ${n && mine ? `<div class="dish-step" role="group">
-                  <button data-act="qty" data-id="${esc(mine.id)}" data-d="-1" aria-label="−">−</button>
-                  <b class="tnum">${n}</b>
-                  <button data-act="${add}" data-id="${esc(it.id)}" aria-label="+">+</button>
-                </div>`
-                : `<button class="dish-add" data-act="${add}" data-id="${esc(it.id)}" aria-label="${esc(t('addOne', { name: it.name }))}">${plusIcon()}</button>`}
+              ${it.photo ? `<div class="dish-pic"><button class="dish-img" data-act="${add}" data-id="${esc(it.id)}" tabindex="-1" aria-hidden="true"><img src="${esc(it.photo)}" alt="" loading="lazy" decoding="async"></button>${ctl}</div>` : ctl}
             </li>`;
           }).join('')}</ul></div>`).join('')}
         <p class="empty small" id="no-match" hidden>${esc(t('noMatch'))}</p>
@@ -3301,6 +3303,13 @@
   function edItem(it, cats, d) {
     if (S.editItem === it.id && !S.pickMode) return `<li class="ed-open${it.fresh ? ' fresh' : ''}" data-item="${esc(it.id)}">
       <label class="field"><span>${esc(t('itemName'))}</span><textarea class="ei-name" id="ei-n-${esc(it.id)}" data-change="itemName" data-id="${esc(it.id)}" rows="${Math.max(1, Math.ceil(it.name.length / 30))}">${esc(it.name)}</textarea></label>
+      <div class="ei-photo">
+        ${it.photo ? `<img class="ei-pic" src="${esc(it.photo)}" alt="">` : `<span class="ei-pic empty" aria-hidden="true">🍽️</span>`}
+        <div class="btn-row">
+          <label class="ghost small file-btn"><input type="file" accept="image/*" class="sr-only" data-change="itemPhoto" data-id="${esc(it.id)}">${esc(it.photo ? t('photoChange') : t('itemPhotoAdd'))}</label>
+          ${it.photo ? `<button class="ghost small" data-act="itemPhotoDel" data-id="${esc(it.id)}">${esc(t('photoRemove'))}</button>` : ''}
+        </div>
+      </div>
       <label class="field"><span>${esc(t('itemDesc'))}</span><textarea class="ei-desc" data-change="itemDesc" data-id="${esc(it.id)}" rows="${Math.max(2, Math.ceil((it.desc || '').length / 40))}" placeholder="${esc(t('itemDescPh'))}">${esc(it.desc || '')}</textarea></label>
       <div class="grid2">
         <label class="field"><span>${esc(t('price'))}</span><input class="ei-price tnum" id="ei-p-${esc(it.id)}" data-change="itemPrice" data-id="${esc(it.id)}" inputmode="decimal" value="${esc(it.price)}">${d.sources && d.sources.length > 1 ? `<small>${esc(t('srcPriceHint', { s: srcName(curSrc(d)) }))}</small>` : ''}</label>
@@ -3319,7 +3328,7 @@
     const on = S.pickMode && S.picked.has(it.id);
     return `<li class="ed-row${it.fresh ? ' fresh' : ''}${on ? ' picked' : ''}" data-item="${esc(it.id)}"><button class="ed-sum" data-act="${S.pickMode ? 'pickItem' : 'editItem'}" data-id="${esc(it.id)}"${S.pickMode ? ` aria-pressed="${on}"` : ''}>
       ${S.pickMode ? `<span class="ed-tick" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
-      <span class="ed-name">${esc(it.name)}${it.desc ? `<small class="ed-desc">${esc(it.desc)}</small>` : ''}${ogTags(it, d)}${it.oldPrice && it.oldPrice !== it.price ? `<small class="was tnum">${esc(t('wasPrice', { p: C.fmtMoney(it.oldPrice) }))}</small>` : moveTag(d.name, it.name, C.num(it.price), true)}</span>
+      ${it.photo ? `<img class="ed-pic" src="${esc(it.photo)}" alt="" loading="lazy">` : ''}<span class="ed-name">${esc(it.name)}${it.desc ? `<small class="ed-desc">${esc(it.desc)}</small>` : ''}${ogTags(it, d)}${it.oldPrice && it.oldPrice !== it.price ? `<small class="was tnum">${esc(t('wasPrice', { p: C.fmtMoney(it.oldPrice) }))}</small>` : moveTag(d.name, it.name, C.num(it.price), true)}</span>
       <span class="ed-price tnum">${C.num(it.price) > 0 ? esc(C.fmtMoney(it.price)) : `<small class="muted">${esc(t('srcNotOnMenu', { s: srcName(curSrc(d)) }))}</small>`}</span>${S.pickMode ? '' : '<span class="ed-pen" aria-hidden="true">✎</span>'}
     </button></li>`;
   }
@@ -4141,7 +4150,7 @@
     const def = C.defaultSourceOf(r);
     if (!src || !C.sourceById(r, src)) src = def;
     const s = C.sourceById(r, src) || {};
-    const menuAll = (r.items || []).map(i => { const o = { id: i.id, name: i.name, price: i.price, prices: C.pricesOf(i, def), category: i.category || '' }; if (i.desc) o.desc = i.desc; const og = C.groupsFor(i, r.optGroups).map(g => g.id); if (og.length) o.og = og; return o; });
+    const menuAll = (r.items || []).map(i => { const o = { id: i.id, name: i.name, price: i.price, prices: C.pricesOf(i, def), category: i.category || '' }; if (i.desc) o.desc = i.desc; if (i.photo) o.photo = i.photo; const og = C.groupsFor(i, r.optGroups).map(g => g.id); if (og.length) o.og = og; return o; });
     return {
       restaurantId: r.id,
       restaurant: { name: r.name, phone: r.phone || '', talabatUrl: r.talabatUrl || '', webUrl: r.webUrl || '', logo: r.logo || '' },
@@ -4307,6 +4316,7 @@
       const f = n.closest('form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setTimeout(() => { const pr = $('#ai-price'); if (pr) pr.focus({ preventScroll: true }); }, 350);
     },
+    itemPhotoDel: el => { syncDraft(); const it = S.draft && S.draft.items.find(x => x.id === el.dataset.id); if (!it) return; delete it.photo; render(true); saveBarState(); },
     editItemDone: () => { syncDraft(); const prev = S.editItem; S.editItem = null; if (!prev || !redrawItem(prev)) render(true); saveBarState(); },
     pickStart: () => { syncDraft(); S.pickMode = !S.pickMode; S.picked = new Set(); S.editItem = null; S.confirmKey = null; render(true); },
     pickDone: () => { S.pickMode = false; S.picked = new Set(); render(true); },
@@ -4537,6 +4547,7 @@
     },
     vxRun: () => vxRun(),
     vxSave: () => vxSave(),
+    vxNoPhoto: el => { const V = S.vx; const it = V && (V.review || []).find(x => x.id === el.dataset.id); if (!it) return; it.photo = null; render(true); vxPush(); },
     vxDelRow: el => { const V = S.vx; if (!V || !V.review) return; V.review = V.review.filter(it => it.id !== el.dataset.id); vxReflag(); render(true); vxPush(); },
     vxRetry: () => vxRetry(),
     vxOnlyFlags: () => { if (S.vx) { S.vx.onlyFlags = !S.vx.onlyFlags; render(true); } },
@@ -5587,6 +5598,55 @@
     let d = null; try { d = await res.json(); } catch (e) { }
     return d || { ok: false, reason: 'http' + res.status };
   }
+  /* ---------- dish photos: the picture on each menu card, like in the Talabat menu ----------
+     The reader says where each card's photo is in its picture (image_box, 0–1000). The review cuts it out of the
+     stored import picture (tq_import_image), and «Confirm and save» uploads the cut photos to the public bucket
+     (menu-vision, action 'photo'); the menu item keeps only the photo's address. */
+  async function photoCall(photos) {
+    const st = S.store;
+    const res = await fetch(st.url + '/functions/v1/menu-vision', {
+      method: 'POST',
+      headers: { apikey: st.key, Authorization: 'Bearer ' + st.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: st.token, action: 'photo', gid: S.gid, photos })
+    });
+    let d = null; try { d = await res.json(); } catch (e) { }
+    if (!d || !d.ok) throw new Error((d && d.reason) || 'http' + res.status);
+    return d.urls || [];
+  }
+  const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const vxPics = {};
+  function vxPiece(jobId, page) {
+    const k = jobId + ':' + page;
+    if (!vxPics[k]) vxPics[k] = Promise.resolve().then(() => S.store.importImage(jobId, page - 1)).then(d => { if (!d) throw new Error('gone'); return loadImg(d); });
+    vxPics[k].catch(() => { delete vxPics[k]; });
+    return vxPics[k];
+  }
+  // cut one dish photo out of its picture: a square around the middle of the box (the cards' photos are square),
+  // a hair inside it so no card border or shadow comes along
+  async function cropPhoto(jobId, photo, max = 480) {
+    const im = await vxPiece(jobId, photo.page);
+    const W = im.naturalWidth, H = im.naturalHeight, [y0, x0, y1, x1] = photo.box;
+    let sx = x0 / 1000 * W, sy = y0 / 1000 * H; const sw = (x1 - x0) / 1000 * W, sh = (y1 - y0) / 1000 * H;
+    let side = Math.min(sw, sh); sx += (sw - side) / 2; sy += (sh - side) / 2;
+    const inset = side * 0.03; sx += inset; sy += inset; side -= 2 * inset;
+    const out = Math.max(64, Math.round(Math.min(max, side * 2)));
+    const c = document.createElement('canvas'); c.width = c.height = out;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, out, out);
+    x.drawImage(im, sx, sy, side, side, 0, 0, out, out);
+    return c.toDataURL('image/jpeg', 0.85);
+  }
+  const vxThumbCache = {};
+  function vxThumbs() {
+    const V = S.vx; if (!V || !V.jobId || !V.review) return;
+    document.querySelectorAll('.vx-thumb[data-id]:not(.done)').forEach(el => {
+      const it = V.review.find(x => x.id === el.dataset.id); if (!it || !it.photo) return;
+      el.classList.add('done');
+      const k = V.jobId + JSON.stringify(it.photo);
+      (vxThumbCache[k] || (vxThumbCache[k] = cropPhoto(V.jobId, it.photo, 160)))
+        .then(u => { el.style.backgroundImage = `url("${u}")`; el.classList.add('on'); })
+        .catch(() => { delete vxThumbCache[k]; el.classList.add('none'); });
+    });
+  }
   /* The reading is a job kept on the server: this device only prepares the pictures and sends them (seconds);
      the server reads them in the background, and any device that opens the restaurant follows the job,
      sees the result, edits the review (kept on the server too) and saves — or picks up where another left off. */
@@ -5743,6 +5803,26 @@
     const list = V.review.filter(it => (it.name || '').trim());
     const noPrice = list.filter(it => !(it.price > 0));
     if (noPrice.length) { toast(t('vxFixPrices', { n: noPrice.length }), 'warn'); const el = document.querySelector('.vx-row.flag-noPrice input'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } return; }
+    // the dish photos: cut out of the stored pictures, uploaded a dozen at a time (a failed one just leaves the item without a photo)
+    const urls = {};
+    const withPic = V.jobId ? list.filter(it => it.photo) : [];
+    if (withPic.length) {
+      V.busy = true; V.msg = t('vxPhotos', { d: 0, n: withPic.length }); render(true);
+      let done = 0;
+      for (let i = 0; i < withPic.length; i += 12) {
+        const chunk = withPic.slice(i, i + 12);
+        const data = await Promise.all(chunk.map(it => cropPhoto(V.jobId, it.photo).catch(e => { console.warn(e); return null; })));
+        const send = chunk.map((it, j) => ({ it, d: data[j] })).filter(x => x.d);
+        if (send.length) {
+          try { const got = await photoCall(send.map(x => x.d)); send.forEach((x, j) => { if (got[j]) urls[x.it.id] = got[j]; }); }
+          catch (e) { console.warn(e); }
+        }
+        done += chunk.length;
+        const el = $('#vx-status'); if (el) { el.hidden = false; el.textContent = t('vxPhotos', { d: done, n: withPic.length }); }
+      }
+      V.busy = false;
+      syncDraft();
+    }
     const at = Date.now(); let added = 0, changed = 0, same = 0;
     for (const it of list) {
       const k = C.vKey(it.name);
@@ -5751,8 +5831,9 @@
         if (C.num(ex.price) !== it.price) { ex.oldPrice = ex.oldPrice || ex.price; ex.price = it.price; ex.at = at; ex.fresh = true; changed++; } else same++;
         if (it.category) ex.category = it.category;
         if (it.description) ex.desc = it.description;
+        if (urls[it.id]) ex.photo = urls[it.id];
       } else {
-        S.draft.items.push({ id: rid(8), name: it.name.trim(), price: it.price, category: it.category || '', desc: it.description || undefined, fresh: true, at });
+        S.draft.items.push({ id: rid(8), name: it.name.trim(), price: it.price, category: it.category || '', desc: it.description || undefined, photo: urls[it.id] || undefined, fresh: true, at });
         added++;
       }
     }
@@ -5807,7 +5888,7 @@
   function vxBuildReview(V, pages) {
     const st = C.visionStitch(pages.filter(p => !p.error));
     V.hints = st.hints;
-    V.review = C.visionFlags(st.items).map(it => ({ id: rid(6), name: it.name, price: it.price, category: it.category || '', guessed: it.how === 'guessed', description: it.description || '', confidence: it.confidence, prices: it.prices, seen: it.seen.map(x => x.page), flags: it.flags }));
+    V.review = C.visionFlags(st.items).map(it => ({ id: rid(6), name: it.name, price: it.price, category: it.category || '', guessed: it.how === 'guessed', description: it.description || '', confidence: it.confidence, prices: it.prices, seen: it.seen.map(x => x.page), flags: it.flags, photo: it.photo || null }));
   }
   function goReview() { setTimeout(() => { const el = $('#vx-panel'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
   // step 6: the review — sections in menu order, each row editable (name, price, section) or removable; flagged rows in warning colour
@@ -5818,7 +5899,8 @@
     for (const it of items) { const c = it.category || ''; if (!secs.includes(c)) secs.push(c); }
     const allSecs = Array.from(new Set(secs.filter(Boolean).concat((S.draft.items || []).map(i => i.category).filter(Boolean))));
     const hints = (V.hints || []).map(h => `<li>${esc(h.next ? t('vxHintNext', { a: h.after, b: h.before }) : t('vxHintBefore', { a: h.before, b: h.after }))}</li>`).join('');
-    const row = it => `<div class="vx-row${it.flags.length ? ' flagged' : ''}${it.flags.map(f => ' flag-' + f).join('')}">
+    const row = it => `<div class="vx-row${it.flags.length ? ' flagged' : ''}${it.flags.map(f => ' flag-' + f).join('')}${it.photo && V.jobId ? ' has-pic' : ''}">
+        ${it.photo && V.jobId ? `<span class="vx-pic"><span class="vx-thumb" data-id="${it.id}" role="img" aria-label="${esc(t('itemPhoto'))}"></span><button class="vx-nopic" data-act="vxNoPhoto" data-id="${it.id}" aria-label="${esc(t('photoRemove'))}" title="${esc(t('photoRemove'))}">✕</button></span>` : ''}
         <div class="vx-fields">
           <input type="text" value="${esc(it.name)}" data-change="vxEdit" data-input="vx" data-id="${it.id}" data-f="name" aria-label="${esc(t('itemName'))}">
           <input type="text" inputmode="decimal" class="tnum vx-price" value="${it.price == null ? '' : esc(String(it.price))}" placeholder="${esc(t('price'))}" data-change="vxEdit" data-input="vx" data-id="${it.id}" data-f="price" aria-label="${esc(t('price'))}">
@@ -7048,6 +7130,17 @@
       else it.name = C.fixSpelling(C.cleanArabic(v));
       it.edited = true;   // a value the admin typed is trusted: no low-confidence flag for it any more
       vxReflag(); render(true); vxPush();
+    },
+    itemPhoto: async el => {
+      const f = el.files && el.files[0]; if (!f || !S.draft) return;
+      const id = el.dataset.id; el.value = '';
+      toast(t('itemPhotoUp'));
+      try {
+        const d = await logoImage(f, 480);
+        const [u] = await photoCall([d]); if (!u) throw new Error('upload');
+        syncDraft(); const it = S.draft.items.find(x => x.id === id); if (!it) return;
+        it.photo = u; render(true); saveBarState(); toast(t('itemPhotoReady'));
+      } catch (e) { console.warn(e); toast(t('photoFail'), 'warn'); }
     },
     myPhoto: async el => {
       const f = el.files && el.files[0]; if (!f) return;
