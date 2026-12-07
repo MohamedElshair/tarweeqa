@@ -6060,6 +6060,16 @@
     const kinds = new Set(rc.fees.filter((f, i) => R.fees[i] && f.amount > 0).map(f => f.kind));
     const kept = (c.charges || []).filter(ch => !ch.adjust && (!kinds.has(ch.kind) || ch.kind === 'tip' || ch.kind === 'shortage'));
     const fromReceipt = rc.fees.filter((f, i) => R.fees[i] && f.amount > 0).map(f => ({ id: rid(6), kind: f.kind, label: f.label || t('kind_' + f.kind), amount: f.amount, split: C.DEFAULT_SPLIT[f.kind] || 'equal' }));
+    // the same charge read twice (two overlapping screenshots): when the receipt total only adds up with one, keep one
+    if (rc.total != null) {
+      const base = rc.subtotal != null ? rc.subtotal : rc.itemsSum;
+      const off = () => Math.abs(rc.total - C.round2(base + fromReceipt.reduce((a, f) => a + (f.kind === 'discount' ? -f.amount : f.amount), 0)));
+      for (let i = fromReceipt.length - 1; i > 0 && off() > 0.05; i--) {
+        if (!fromReceipt.slice(0, i).some(f => f.kind === fromReceipt[i].kind && Math.abs(f.amount - fromReceipt[i].amount) < 0.01)) continue;
+        const before = off(), x = fromReceipt.splice(i, 1)[0];
+        if (off() >= before) fromReceipt.splice(i, 0, x);
+      }
+    }
     // the money must add up to what was actually paid: any gap left after matching is shared by food share
     const food = C.round2(C.aggregate(Object.assign({}, c, { members, shared })).lines.reduce((a, l) => a + l.qty * C.num(l.price), 0));
     const sub = rc.subtotal != null ? rc.subtotal : rc.itemsSum;
