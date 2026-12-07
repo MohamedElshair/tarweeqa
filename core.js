@@ -624,7 +624,12 @@
       if (price != null && (started || kind)) {
         if (kind === 'subtotal') out.subtotal = round2(price);
         else if (kind === 'total') out.total = round2(price);
-        else if (kind) fees.push({ kind, label: cleanName(label.replace(new RegExp('[-−]?\\d+(?:[.,]\\d+)?\\s*(?:' + CUR + '|a\\.?z|ac|az|حم)?\\.?', 'gi'), '')) || kind, amount: round2(Math.abs(price)) });
+        else if (kind) {
+          const fk = 'fee|' + kind + '|' + round2(Math.abs(price));
+          if (part > 0 && seenPrev.has(fk)) { last = null; continue; }   // the same charge line on two overlapping screenshots
+          seenThis.add(fk);
+          fees.push({ kind, label: cleanName(label.replace(new RegExp('[-−]?\\d+(?:[.,]\\d+)?\\s*(?:' + CUR + '|a\\.?z|ac|az|حم)?\\.?', 'gi'), '')) || kind, amount: round2(Math.abs(price)) });
+        }
         last = null;
         continue;
       }
@@ -645,6 +650,16 @@
     }
     const itemsSum = round2(items.reduce((s, i) => s + (i.total || 0), 0));
     out.itemsSum = itemsSum;
+    // a charge read twice (same kind, same amount) when the total only adds up with one of them: keep one
+    if (out.total != null) {
+      const base = out.subtotal != null ? out.subtotal : itemsSum;
+      const sumOf = list => round2(list.reduce((s, f) => s + (f.kind === 'discount' ? -f.amount : f.amount), 0));
+      for (let i = fees.length - 1; i > 0; i--) {
+        if (Math.abs(out.total - round2(base + sumOf(fees))) < 0.06) break;
+        const j = fees.findIndex((f, x) => x < i && f.kind === fees[i].kind && Math.abs(f.amount - fees[i].amount) < 0.01);
+        if (j >= 0 && Math.abs(out.total - round2(base + sumOf(fees) - (fees[i].kind === 'discount' ? -1 : 1) * fees[i].amount)) < Math.abs(out.total - round2(base + sumOf(fees)))) fees.splice(i, 1);
+      }
+    }
     const feeSum = round2(fees.reduce((s, f) => s + (f.kind === 'discount' ? -f.amount : f.amount), 0));
     out.checks = {
       subtotal: out.subtotal == null ? null : Math.abs(out.subtotal - itemsSum) < 0.06,
