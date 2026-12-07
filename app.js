@@ -1287,7 +1287,8 @@
     const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
     const row = k => {
       const m = c.members[k], got = !!H[k], ms = m.missing || [];
-      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}</li>`).join('');
+      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${canMiss && !it.shared ? ` <button class="miss-btn swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</li>
+        ${S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === i ? moveItemPicker(c, k, i) : ''}`).join('');
       return `<li class="dist-row${got ? ' got' : ''}">
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
         <ul class="dist-items">${lines}${ms.map((it, i) => `<li class="missing">${canMiss ? `<button class="miss-btn back" data-act="missBack" data-k="${esc(k)}" data-i="${i}">${esc(t('missBack'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> <s>${esc(C.fixSpelling(it.name))}</s> <small class="miss-tag">${esc(t('missTag'))}</small></li>`).join('')}</ul>
