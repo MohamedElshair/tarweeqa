@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    swapBtn: 'لحد تاني',
     closedEmpty: "الطلب مقفول — محدش طلب", closedEmptyBtn: "افتح الطلب", closedEmptySub: "الوقت خلص و0 من {n} طلبوا، فمفيش طلب. تقدر تفتحه تاني وتفكّر الناس، أو تقول إنك مش هتطلب النهارده.", reopenFor: "افتحه {m} دقيقة", awayBtn: "مش هطلب النهارده", awayConfirm: "متأكد؟ دوس تاني — الطلب هيتلغي والناس هتعرف", awayMine: "إنت قلت إنك مش هتطلب النهارده", awayMineSub: "الطلب الجماعي اتلغى، والطلب الثابت مش هيفتح النهارده. أي حد يفتح اللينك هيعرف.", awayTitle: "{name} مش موجود النهارده", awaySub: "مفيش طلب فطار جماعي النهارده — متطلبش على الجروب ده.", awayNotify: "{n} كانوا طلبوا — بلّغهم:", awayMsgOne: "صباح الخير {name} 👋\nأنا مش موجود النهارده، فطلب الفطار من {r} اتلغى. آسف! 🙏", awayMsgGroup: "صباح الخير 👋\nأنا مش موجود النهارده، فمفيش طلب فطار جماعي. اللي كان طلب، طلبه اتلغى. آسف! 🙏", awayTellGroup: "قول للجروب", awayUndo: "لا، أنا موجود", awayDone: "تمام — الناس هتعرف إنك مش موجود النهارده", awayBack: "تمام — تقدر تفتح الطلب عادي", usualTitle: "طلبي المعتاد", usualGo: "اطلبه", usualOther: "حاجة تانية", usualOut: "مش هفطر",
     twNoOrders: "لسه محدش عمل طلب جماعي غيرك",
     twFeeIs: "لترويقة {a}",
@@ -485,6 +486,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    swapBtn: 'to someone else',
     closedEmpty: "The order is closed — nobody ordered", closedEmptyBtn: "Open the order", closedEmptySub: "Time’s up and 0 of {n} ordered, so there’s no order. Open it again and remind people, or say you’re not ordering today.", reopenFor: "Open for {m} min", awayBtn: "Not ordering today", awayConfirm: "Sure? Tap again — the order is cancelled and people will know", awayMine: "You said you’re not ordering today", awayMineSub: "The group order is cancelled and the daily order won’t open today. Anyone opening the link will know.", awayTitle: "{name} isn’t here today", awaySub: "No group breakfast today — don’t order on this group.", awayNotify: "{n} had ordered — tell them:", awayMsgOne: "Good morning {name} 👋\nI’m not in today, so the breakfast order from {r} is cancelled. Sorry! 🙏", awayMsgGroup: "Good morning 👋\nI’m not in today, so there’s no group breakfast. Anyone who ordered, it’s cancelled. Sorry! 🙏", awayTellGroup: "Tell the group", awayUndo: "No, I’m here", awayDone: "Done — people will see you’re not in today", awayBack: "Done — you can open the order as usual", usualTitle: "My usual", usualGo: "Order it", usualOther: "Something else", usualOut: "Not eating",
     twNoOrders: "Nobody else has run a group order yet",
     twFeeIs: "Tarweeqa {a}",
