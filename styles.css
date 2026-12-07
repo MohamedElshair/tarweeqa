@@ -1773,3 +1773,5 @@ html, body { overflow-x: clip; }
 .usual { background: var(--surface-2); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .usual .label { margin: 0; }
 .usual-items { margin: 0; }
+.dist-items .miss-btn.swap { border-color: #b9c7de; color: #2f4f86; margin-inline-start: 8px; margin-inline-end: 0; }
+.dist-items .mv-pick { list-style: none; background: #f3f6fb; border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
