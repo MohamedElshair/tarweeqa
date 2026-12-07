@@ -1,22 +1,15 @@
-// ترويقة — menu-vision: step 2 of the menu pipeline.
-// All the pieces of a Talabat menu (screenshots, long ones cut in order) in ONE request → the menu cards out,
-// as strict JSON (no free text). One request per menu keeps it inside free-tier daily limits.
-// Admins only (checked with the app's own sign-in token). Nothing is saved here.
-//
-// POST { token, images: ["data:image/jpeg;base64,…", …] }   (up to MAX_PIECES, in scroll order; or { image } for one)
-//   → { ok: true, items: [{ piece, category_name, item_name, description, price, confidence_score }], provider, model, ms }
-//   | { ok: false, reason: 'adminsOnly' | 'noKey' | 'badImage' | 'model' , detail? }
-//
-// The model is chosen by which secret is set in Supabase (Edge Functions → Secrets):
-//   GEMINI_API_KEY    → Google Gemini (has a free tier). Model: GEMINI_MODEL (default below).
-//   ANTHROPIC_API_KEY → Claude. Model: ANTHROPIC_MODEL (default below).
-// If both are set, MENU_VISION_PROVIDER = 'gemini' | 'anthropic' picks one (default: gemini).
+// ترويقة — menu-vision: reads Talabat menu pictures with a vision model (strict JSON), and keeps dish photos.
+// Admins only (checked with the app's own sign-in token). Nothing is saved to a menu here.
 //
 // Jobs (the normal way): POST { token, action: 'run', jobId, meta? } — the pictures were stored with tq_import_put_images.
-//   The answer comes at once ({ ok: true }); the reading goes on in the background, BATCH pieces per run of this
-//   function (each run saves its batch into tq_import_jobs.result and starts the next run), so a long menu never hits
-//   the time limit, and any device can follow the progress. 'run' again on a failed or stalled job goes on from the
-//   first batch not read (its pictures are kept until the job is saved or cancelled).
+//   The answer comes at once; the reading goes on in the background, BATCH pieces per run of this function (each run
+//   saves its batch into tq_import_jobs.result and starts the next run), so a long menu never hits the time limit and
+//   any device can follow the progress. 'run' again on a failed or stalled job goes on from the first batch not read.
+// Photos: POST { token, action: 'photo', gid, photos: [dataUrl…] } → { ok, urls } (public storage bucket dish-photos).
+// Direct: POST { token, images: [...] } (up to MAX_PIECES) → { ok, items, ... }
+//
+// The model is chosen by which secret is set in Supabase (Edge Functions → Secrets):
+//   GEMINI_API_KEY → Google Gemini (free tier). ANTHROPIC_API_KEY → Claude. MENU_VISION_PROVIDER picks if both.
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -27,7 +20,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash';
 const ANTHROPIC_MODEL = Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5';
-const MAX_TOTAL = 15_000_000;   // characters of base64, all pieces together
+const MAX_TOTAL = 15_000_000;
 const MAX_PIECES = 16;
 
 const PROMPT = `You read pieces of screenshots of ONE restaurant menu in a food-delivery app (Talabat, Egypt). Text is mostly Arabic.
@@ -42,6 +35,7 @@ Go piece by piece. For every MENU ITEM card visible in a piece, top to bottom, r
 - description: the smaller gray text under the name, exactly as printed, or null if there is none or it is unreadable.
 - price: the CURRENT price as a plain number without currency (e.g. 27 or 27.5). If two prices are shown (an old crossed-out one and a new one), use the new one, never the crossed-out one. If the price is not visible in that piece (card cut off), use null.
 - confidence_score: a number from 0 to 1: how sure you are that item_name AND price are read exactly right. Use below 0.85 when text is blurry, tiny, partly hidden or cut by the edge.
+- image_box: where this card's FOOD PHOTO is in this piece (the dish picture, usually a rounded square at the side of the card), as [ymin, xmin, ymax, xmax] on a 0-1000 scale of this piece (0,0 = top-left). Tight around the photo only: not the "+" button, not the text, not the card border. null if the card has no photo or its photo is not visible in this piece.
 
 Ignore completely (never output as items or categories): the phone status bar (time, battery, signal), search bars, the restaurant header, ratings and review counts, delivery time and delivery fee, minimum order, "+" / "أضف" / add buttons, quantity steppers, badges like "الأكثر مبيعاً" / "الأكثر طلباً" / "خصم" / "جديد" / percentages, the basket/cart bar ("عرض السلة", "اعرض السلة"), group-order banners, and the category tabs row.
 Do not invent items. If no piece has a menu item, return an empty list.`;
@@ -53,6 +47,7 @@ const ITEM_PROPS = {
   description: { type: ['string', 'null'] },
   price: { type: ['number', 'null'] },
   confidence_score: { type: 'number', minimum: 0, maximum: 1 },
+  image_box: { type: ['array', 'null'], items: { type: 'integer' } },
 };
 const ITEM_KEYS = Object.keys(ITEM_PROPS);
 const CLAUDE_SCHEMA = {
@@ -74,6 +69,7 @@ const GEMINI_SCHEMA = {
           description: { type: 'STRING', nullable: true },
           price: { type: 'NUMBER', nullable: true },
           confidence_score: { type: 'NUMBER' },
+          image_box: { type: 'ARRAY', items: { type: 'INTEGER' }, nullable: true },
         },
         required: ITEM_KEYS,
         propertyOrdering: ITEM_KEYS,
@@ -141,6 +137,7 @@ function strict(out: any, pieces: number) {
     description: typeof it.description === 'string' && it.description.trim() ? it.description : null,
     price: typeof it.price === 'number' && isFinite(it.price) ? it.price : (typeof it.price === 'string' && it.price.trim() ? it.price : null),
     confidence_score: Math.max(0, Math.min(1, Number(it.confidence_score) || 0)),
+    image_box: Array.isArray(it.image_box) && it.image_box.length === 4 && it.image_box.every((x: any) => isFinite(Number(x))) ? it.image_box.map((x: any) => Math.max(0, Math.min(1000, Math.round(Number(x))))) : null,
   }));
 }
 
@@ -253,6 +250,25 @@ Deno.serve(async (req) => {
     await later(runBatch(String(body.jobId || '')).catch(e => console.warn(e)));
     return json({ ok: true });
   }
+  if (body.action === 'photo') {
+    // dish photos (cut out of the import pictures, or picked by hand) → public storage; admins of the group only
+    try { await rpcAnon('tq_admin_check', { p_token: String(body.token || ''), p_gid: String(body.gid || '') }); }
+    catch (e) { return json({ ok: false, reason: 'adminsOnly', detail: String((e as Error).message) }, 403); }
+    const list = Array.isArray(body.photos) ? body.photos.slice(0, 24) : [];
+    const gid = String(body.gid).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'g';
+    const urls = await Promise.all(list.map(async (u: string) => {
+      const m = String(u || '').match(/^data:(image\/(?:jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!m || m[2].length > 520000) return null;
+      const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
+      const path = `${gid}/${crypto.randomUUID()}.${m[1] === 'image/webp' ? 'webp' : 'jpg'}`;
+      const r = await fetch(SB_URL() + '/storage/v1/object/dish-photos/' + path, {
+        method: 'POST', headers: { apikey: SERVICE(), Authorization: 'Bearer ' + SERVICE(), 'Content-Type': m[1], 'Cache-Control': 'max-age=31536000' }, body: bytes,
+      });
+      if (!r.ok) { console.warn('photo upload', r.status, await r.text().catch(() => '')); return null; }
+      return SB_URL() + '/storage/v1/object/public/dish-photos/' + path;
+    }));
+    return json({ ok: true, urls });
+  }
   if (body.action === 'run') {
     // a job: checked against the group's admins by the database, then read in the background, batch after batch
     let job: any;
@@ -278,22 +294,14 @@ Deno.serve(async (req) => {
 
   const list = Array.isArray(body.images) ? body.images : body.image ? [body.image] : [];
   if (!list.length || list.length > MAX_PIECES) return json({ ok: false, reason: 'badImage' });
-  const imgs: Img[] = [];
-  for (const u of list) {
-    const m = String(u || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-    if (!m) return json({ ok: false, reason: 'badImage' });
-    imgs.push({ mime: m[1], data: m[2] });
-  }
+  const imgs = toImgs(list);
+  if (!imgs) return json({ ok: false, reason: 'badImage' });
   if (imgs.reduce((a, im) => a + im.data.length, 0) > MAX_TOTAL) return json({ ok: false, reason: 'tooBig' });
-
-  const gem = Deno.env.get('GEMINI_API_KEY'), ant = Deno.env.get('ANTHROPIC_API_KEY');
-  const pref = (Deno.env.get('MENU_VISION_PROVIDER') || 'gemini').toLowerCase();
-  const use = gem && (pref !== 'anthropic' || !ant) ? 'gemini' : ant ? 'anthropic' : '';
-  if (!use) return json({ ok: false, reason: 'noKey' });
-
+  const P = provider();
+  if (!P.use) return json({ ok: false, reason: 'noKey' });
   const t0 = Date.now();
   try {
-    const r = use === 'gemini' ? await viaGemini(gem!, imgs) : await viaClaude(ant!, imgs);
+    const r = P.use === 'gemini' ? await viaGemini(P.gem!, imgs) : await viaClaude(P.ant!, imgs);
     return json({ ok: true, items: strict(r.out, imgs.length), pieces: imgs.length, provider: r.provider, model: r.model, usage: r.usage, ms: Date.now() - t0 });
   } catch (e) {
     return json({ ok: false, reason: 'model', detail: String((e as Error).message || e).slice(0, 400) });

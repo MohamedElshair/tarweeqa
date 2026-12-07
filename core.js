@@ -287,9 +287,24 @@
         item_name: text(it.item_name, true),
         description: desc || null,
         price: it.price == null || it.price === '' ? null : visionPrice(it.price),
-        confidence_score: isFinite(conf) ? Math.max(0, Math.min(1, Math.round(conf * 100) / 100)) : 0
+        confidence_score: isFinite(conf) ? Math.max(0, Math.min(1, Math.round(conf * 100) / 100)) : 0,
+        image_box: photoBox(it.image_box)
       };
     });
+  }
+  // the dish photo of a card: [top, left, bottom, right] on a 0–1000 scale of its picture, or null
+  function photoBox(b) {
+    if (!Array.isArray(b) || b.length !== 4) return null;
+    const v = b.map(Number); if (!v.every(isFinite)) return null;
+    const [y0, x0, y1, x1] = v.map(x => Math.max(0, Math.min(1000, x)));
+    return y1 - y0 >= 40 && x1 - x0 >= 40 ? [y0, x0, y1, x1] : null;   // too small to be a photo
+  }
+  // how good a photo box is: a whole photo (not cut by the picture's edge) first, then the bigger one
+  function boxScore(b) {
+    if (!b) return -1;
+    const cut = b[0] < 6 || b[2] > 994;
+    const h = b[2] - b[0], w = b[3] - b[1], squareish = Math.min(h, w) / Math.max(h, w);
+    return (cut ? 0 : 1e7) + h * w * (0.5 + squareish / 2);
   }
 
   /* ---------------- Menu pipeline, step 4: stitch the pages, one copy of each item ----------------
@@ -344,7 +359,8 @@
         const at = { page: pg.page, idx, last: idx === list.length - 1 };
         const same = out.find(o => o.key === k || (k.length >= 5 && editRatio(o.key, k) >= 0.88 && (o.price == null || it.price == null || o.price === it.price)));
         if (!same) {
-          out.push({ key: k, category, how, name: it.item_name, description: it.description, price: it.price, confidence: it.confidence_score, seen: [at], prices: it.price == null ? [] : [it.price] });
+          out.push({ key: k, category, how, name: it.item_name, description: it.description, price: it.price, confidence: it.confidence_score, seen: [at], prices: it.price == null ? [] : [it.price],
+            photo: it.image_box ? { page: pg.page, box: it.image_box } : null });
           return;
         }
         // the same card again: keep the better reading, take what it lacked from the other
@@ -356,6 +372,7 @@
         if (same.price == null && it.price != null) same.price = it.price;
         if (!same.description || (it.description && it.description.length > same.description.length)) same.description = it.description || same.description;
         if (same.how === 'guessed' && how !== 'guessed') { same.category = category; same.how = how; }
+        if (it.image_box && boxScore(it.image_box) > boxScore(same.photo && same.photo.box)) same.photo = { page: pg.page, box: it.image_box };
         // overlap should be: end of one page → start of the next page. Anything else means the pictures are out of order.
         if (pg.page !== first.page) {
           if (first.idx === 0 && at.last) hints.push({ before: pg.page, after: first.page });
