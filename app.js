@@ -1372,7 +1372,7 @@
     const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
     const row = k => {
       const m = c.members[k], got = !!H[k], ms = m.missing || [];
-      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${canMiss && !it.shared ? ` <button class="miss-btn swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</li>
+      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${canMiss && !it.shared ? ` <button class="miss-btn swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</li>
         ${S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === i ? moveItemPicker(c, k, i) : ''}`).join('');
       return `<li class="dist-row${got ? ' got' : ''}">
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
@@ -1655,7 +1655,8 @@
     const m = (c.members || {})[key] || { items: [], status: null, done: false };
     const open = st === 'ordering' || inGrace(c, key);
     // the host can still fix items after ordering (wrong item, swap) until the bill is final (receipt saved / paid)
-    const canEdit = (open && !billed(c)) || (host && (st === 'closed' || st === 'ordered') && hostCanFix(c));
+    // the host can still fix an order after the receipt and invoices (until the account is closed): invoices update themselves
+    const canEdit = (open && !billed(c)) || (host && (st === 'closed' || st === 'ordered') && stageOf(c) !== 'settled');
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
@@ -4740,8 +4741,10 @@
       }
       it.qty = C.num(it.qty) + (+el.dataset.d);
       if (it.qty <= 0) m.items = m.items.filter(i => i.id !== it.id);
-      m.done = false;
-      saveMember(c, key, m);
+      const host = isHost(c), placed = ['ordered', 'closed'].includes(stageOf(c));
+      if (!(host && placed)) m.done = false;   // a fix by the host after ordering doesn't reopen the person's order
+      saveMember(c, key, m, host && stageOf(c) !== 'settled');
+      if (host && placed && +el.dataset.d < 0) toast(it.qty > 0 ? t('qtyLessOk', { name: C.fixSpelling(it.name), n: it.qty }) : t('qtyGoneOk', { name: C.fixSpelling(it.name) }));
     },
     // "I'm done" first shows the basket: the person checks every item, then confirms
     done: () => { const c = curCart(); if (!c) return; S.basket = { cid: c.id, key: actKey(c), ask: true }; render(true); },

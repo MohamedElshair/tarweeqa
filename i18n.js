@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    missOneOf: 'واحد ما وصلش', qtyLessOk: '«{name}» بقى {n} — الحساب اتظبط', qtyGoneOk: '«{name}» اتشال — الحساب اتظبط',
     dnTitle: 'عليك فلوس من طلبات قبل كده', dnLead: 'يا {name}، لسه عليك {a} لـ {host}.', dnNote: 'المبلغ ده هيتضاف على فاتورة طلب النهارده، وتدفعه مع حساب النهارده.', dnOk: 'تمام، فهمت',
     stChPrice: '{name}: السعر اتغير من {a} لـ {b}', stChQty: '{name}: العدد اتغير من {a} لـ {b}', stChAdded: 'اتضاف: {name}', stChRemoved: 'اتشال: {name}', stChCharges: 'المصاريف: من {a} لـ {b}', stChOther: 'فرق تقريب', stAdjUp: 'زيادة على حساب {r}', stAdjDown: 'تخفيض على حساب {r}', stAdjWas: 'الفاتورة كانت {a} وبقت {b}', stAdjReceipt: 'بعد مراجعة الإيصال', stFromWallet: 'اتخصم من محفظتك {a}', stAsSent: 'ده الحساب زي ما اتبعت في الفاتورة — التعديل اللي حصل بعده مكتوب في سطر لوحده.',
     invGoHome: 'افتح ترويقة', invGoMoney: 'كشف حسابي وفلوسي',
@@ -491,6 +492,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    missOneOf: 'One didn\'t come', qtyLessOk: '“{name}” is now {n} — bill updated', qtyGoneOk: '“{name}” removed — bill updated',
     dnTitle: 'You still owe from earlier orders', dnLead: '{name}, you still owe {a} to {host}.', dnNote: 'This amount will be added to today\'s invoice, to pay with today\'s bill.', dnOk: 'OK, got it',
     stChPrice: '{name}: price changed from {a} to {b}', stChQty: '{name}: quantity changed from {a} to {b}', stChAdded: 'Added: {name}', stChRemoved: 'Removed: {name}', stChCharges: 'Charges: from {a} to {b}', stChOther: 'Rounding difference', stAdjUp: 'Increase on {r}', stAdjDown: 'Reduction on {r}', stAdjWas: 'The invoice was {a}, now {b}', stAdjReceipt: 'after checking the receipt', stFromWallet: '{a} taken from your wallet', stAsSent: 'This is the bill as sent on the invoice — the change after it is on its own line.',
     invGoHome: 'Open Tarweeqa', invGoMoney: 'My statement & money',
