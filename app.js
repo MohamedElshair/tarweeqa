@@ -268,6 +268,52 @@
   }, true);
   document.addEventListener('input', ev => { const el = ev.target; if (el && el.id && el.id.startsWith('lamt_')) (S.lamt = S.lamt || {})[el.id.slice(5)] = el.value;
     if (el && (el.id === 'walAmt' || el.id === 'walNote')) { S.wal = S.wal || {}; S.wal[el.id === 'walAmt' ? 'amt' : 'note'] = el.value; if (el.id === 'walAmt') { clearTimeout(S._walT); S._walT = setTimeout(() => { const b = document.querySelector('[data-act=walSave]'); if (b) b.disabled = !(C.num(el.value) > 0); }, 50); } } }, true);
+  /* Redraw by patching: only the parts of the page that changed are touched. Replacing the whole page on every tap made the
+     phone lay out and re-shape all the Arabic text again each time (slow, and taps got lost while it worked). */
+  function morphInto(root, html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    morphChildren(root, tpl.content);
+  }
+  function sameKind(a, b) {
+    if (a.nodeType !== b.nodeType) return false;
+    if (a.nodeType !== 1) return true;
+    return a.tagName === b.tagName && (a.id || '') === (b.id || '') && (a.getAttribute('data-k') || a.getAttribute('data-key') || '') === (b.getAttribute('data-k') || b.getAttribute('data-key') || '');
+  }
+  function morphChildren(from, to) {
+    let f = from.firstChild, n = to.firstChild;
+    while (n) {
+      const next = n.nextSibling;
+      if (!f) { from.appendChild(n); n = next; continue; }
+      if (sameKind(f, n)) { morphNode(f, n); f = f.nextSibling; n = next; continue; }
+      // one node removed here: drop it and match the next one
+      const nf = f.nextSibling;
+      if (nf && sameKind(nf, n) && !sameKind(f, next || {})) { const gone = f; f = nf; from.removeChild(gone); continue; }
+      from.insertBefore(n, f); n = next;
+    }
+    while (f) { const x = f.nextSibling; from.removeChild(f); f = x; }
+  }
+  function morphNode(f, n) {
+    if (f.nodeType !== 1) { if (f.nodeValue !== n.nodeValue) f.nodeValue = n.nodeValue; return; }
+    if (f.isEqualNode(n)) { syncFormProps(f, n); return; }
+    const tag = f.tagName;
+    // attributes
+    for (const a of Array.from(f.attributes)) {
+      if (!n.hasAttribute(a.name) && !(tag === 'DETAILS' && a.name === 'open')) f.removeAttribute(a.name);
+    }
+    for (const a of Array.from(n.attributes)) if (f.getAttribute(a.name) !== a.value) f.setAttribute(a.name, a.value);
+    const want = tag === 'SELECT' ? (n.querySelector('option[selected]') || n.querySelector('option')) : null;
+    const wantVal = want ? want.value : null;
+    if (tag === 'TEXTAREA') { if (f.value !== n.value) f.value = n.value; f.defaultValue = n.defaultValue; return; }
+    morphChildren(f, n);
+    if (tag === 'SELECT' && wantVal != null && f.value !== wantVal) f.value = wantVal;
+    syncFormProps(f, n);
+  }
+  function syncFormProps(f, n) {
+    if (f.tagName !== 'INPUT') return;
+    if (f.type === 'checkbox' || f.type === 'radio') { const c = n.hasAttribute('checked'); if (f.checked !== c) f.checked = c; }
+    else if (f.type !== 'file' && f !== document.activeElement) { const v = n.getAttribute('value') || ''; if (f.value !== v) f.value = v; }
+  }
   function render(force) {
     const app = $('#app');
     if (!force && picking && Date.now() - picking < 180000) { S.dirty = true; return; }
@@ -277,7 +323,7 @@
     }
     // a finger/mouse is pressing something: drawing the page now would swallow that tap. Draw right after it.
     if (!force && pressing) { S.dirty = true; return; }
-    S.dirty = false;
+    S.dirty = false; S._drawnAt = Date.now();
     document.documentElement.lang = S.lang;
     document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
     setTitle(t('appName'));
@@ -287,7 +333,7 @@
     const sameRoute = S.lastRouteKey === JSON.stringify(S.route);
     if (sameRoute) app.querySelectorAll('details').forEach(d => { const k = dkey(d); if (d.open) openKeys.add(k); });
     S.lastRouteKey = JSON.stringify(S.route);
-    app.innerHTML = view();
+    morphInto(app, view());
     if (openKeys.size) { for (const k in seen) delete seen[k]; app.querySelectorAll('details').forEach(d => { if (!d.open && openKeys.has(dkey(d))) d.open = true; }); }
     tick();
     vxThumbs();
@@ -4142,6 +4188,7 @@
     lastStates = states;
     if (Date.now() - lastSch > 5000) { lastSch = Date.now(); try { runScheduleLocal(); } catch (e) { console.warn(e); } }
     try { ledgerTick(); } catch (e) { console.warn(e); }
+    if (Date.now() - (S._drawnAt || 0) > 30000) scheduleRender();   // "x minutes ago" and the like stay fresh
   }
   let lastSch = 0;
   setInterval(tick, 1000);
