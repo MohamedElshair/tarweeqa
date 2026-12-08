@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    dnTitle: 'عليك فلوس من طلبات قبل كده', dnLead: 'يا {name}، لسه عليك {a} لـ {host}.', dnNote: 'المبلغ ده هيتضاف على فاتورة طلب النهارده، وتدفعه مع حساب النهارده.', dnOk: 'تمام، فهمت',
     stChPrice: '{name}: السعر اتغير من {a} لـ {b}', stChQty: '{name}: العدد اتغير من {a} لـ {b}', stChAdded: 'اتضاف: {name}', stChRemoved: 'اتشال: {name}', stChCharges: 'المصاريف: من {a} لـ {b}', stChOther: 'فرق تقريب', stAdjUp: 'زيادة على حساب {r}', stAdjDown: 'تخفيض على حساب {r}', stAdjWas: 'الفاتورة كانت {a} وبقت {b}', stAdjReceipt: 'بعد مراجعة الإيصال', stFromWallet: 'اتخصم من محفظتك {a}', stAsSent: 'ده الحساب زي ما اتبعت في الفاتورة — التعديل اللي حصل بعده مكتوب في سطر لوحده.',
     invGoHome: 'افتح ترويقة', invGoMoney: 'كشف حسابي وفلوسي',
     jrWaitT: 'مستني موافقة صاحب الجروب', jrWaitSub: 'طلبك تدخل «{name}» اتبعت لصاحب الجروب. أول ما يوافق، الصفحة دي هتفتح الطلب لوحدها.', jrDeniedT: 'صاحب الجروب ما وافقش', jrDeniedSub: 'مش هتقدر تطلب مع «{name}». لو ده غلط كلّم صاحب الجروب.', jrAskAgain: 'اطلب الدخول تاني', jrIn: 'اتوافق عليك — أهلاً بيك في «{name}»', jrHostT: 'ناس عايزة تدخل الجروب ({n})', jrYes: 'دخّله', jrNo: 'لأ', jrHostHint: 'دول فتحوا لينك الجروب ومش موجودين في قايمتك. مش هيقدروا يطلبوا إلا لما توافق.', jrYesDone: '{name} دخل الجروب ✓', jrNoDone: 'اترفض طلب {name}',
@@ -490,6 +491,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    dnTitle: 'You still owe from earlier orders', dnLead: '{name}, you still owe {a} to {host}.', dnNote: 'This amount will be added to today\'s invoice, to pay with today\'s bill.', dnOk: 'OK, got it',
     stChPrice: '{name}: price changed from {a} to {b}', stChQty: '{name}: quantity changed from {a} to {b}', stChAdded: 'Added: {name}', stChRemoved: 'Removed: {name}', stChCharges: 'Charges: from {a} to {b}', stChOther: 'Rounding difference', stAdjUp: 'Increase on {r}', stAdjDown: 'Reduction on {r}', stAdjWas: 'The invoice was {a}, now {b}', stAdjReceipt: 'after checking the receipt', stFromWallet: '{a} taken from your wallet', stAsSent: 'This is the bill as sent on the invoice — the change after it is on its own line.',
     invGoHome: 'Open Tarweeqa', invGoMoney: 'My statement & money',
     jrWaitT: 'Waiting for the host', jrWaitSub: 'Your request to join “{name}” was sent to the host. As soon as they accept, this page opens the order by itself.', jrDeniedT: 'The host didn\'t accept', jrDeniedSub: 'You can\'t order with “{name}”. If this is a mistake, talk to the host.', jrAskAgain: 'Ask to join again', jrIn: 'You\'re in — welcome to “{name}”', jrHostT: 'People asking to join ({n})', jrYes: 'Let in', jrNo: 'No', jrHostHint: 'They opened the group link but aren\'t on your list. They can\'t order until you accept.', jrYesDone: '{name} joined ✓', jrNoDone: '{name} was turned down',

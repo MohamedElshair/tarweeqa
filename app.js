@@ -1171,7 +1171,27 @@
       ${st !== 'voting' && !host ? sourceBar(c, st, host) : ''}`;
     if (st === 'voting') return head + alerts + moreBox(c, st, host) + votingView(c);
     if (c.restaurant && !S.history[c.restaurant.name] && !isOpenStage(st)) { S.history[c.restaurant.name] = []; loadHistory(c.restaurant.name, true); }
-    return host ? head + hostFlow(c, st, tab, keys, waiting, alerts) : head + memberFlow(c, st, alerts);
+    return host ? head + hostFlow(c, st, tab, keys, waiting, alerts) : head + memberFlow(c, st, alerts) + debtNotice(c, st);
+  }
+  /* a reminder only (nothing to choose): when someone opens an order while he still owes this host money,
+     a big notice tells him how much and from which orders, and that it will be added to today's bill. Once per order. */
+  function debtNotice(c, st) {
+    if (!isOpenStage(st) || c.solo || isHost(c)) return '';
+    const seenKey = 'tq.debtSeen.' + c.id;
+    if (S.debtSeen && S.debtSeen[c.id] || LS.get(seenKey)) return '';
+    const owe = C.round2(-(C.prevFor(moneyCarts(), c)[me()] || 0));
+    if (owe < 0.5) return '';
+    const list = (C.prevDetail(moneyCarts(), c)[me()] || []).filter(x => !x.credit);
+    return `<div class="debt-notice-back" role="dialog" aria-modal="true" aria-labelledby="dn-t">
+      <div class="debt-notice">
+        <div class="dn-icon">💰</div>
+        <h2 id="dn-t">${esc(t('dnTitle'))}</h2>
+        <p class="dn-lead">${esc(t('dnLead', { name: (S.profile || {}).name || '', a: money(owe), host: c.ownerName || '' }))}</p>
+        ${list.length ? `<ul class="dn-list tnum">${list.map(x => `<li><span>${esc(x.rest)} <small class="muted">· ${esc(fmtDate(x.at))}</small></span><b>${esc(money(x.due))}</b></li>`).join('')}</ul>` : ''}
+        <p class="dn-note">📌 ${esc(t('dnNote'))}</p>
+        <button class="primary block big" data-act="debtSeen">${esc(t('dnOk'))}</button>
+      </div>
+    </div>`;
   }
 
   /* the extras that are needed now and then: time, sharing the link, ordering alone — folded under "More" */
@@ -4827,6 +4847,7 @@
       el.disabled = true;
       if (await guard(S.store.decideJoin(S.gid, uid, ok)) !== null) toast(t(ok ? 'jrYesDone' : 'jrNoDone', { name: r.name || '' }));
     },
+    debtSeen: () => { const c = curCart(); if (!c) return; (S.debtSeen = S.debtSeen || {})[c.id] = 1; LS.set('tq.debtSeen.' + c.id, 1); render(true); },
     walMode: el => { S.wal = Object.assign(S.wal || {}, { mode: el.dataset.m }); render(true); },
     walSave: async el => {
       const W = S.wal || {}; const amt = C.round2(C.num(W.amt));
