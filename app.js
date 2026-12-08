@@ -4236,7 +4236,9 @@
   // a receipt's delivery, service and tax become the restaurant's usual amounts (as on the invoice, not %)
   function learnFees(fees, rc) {
     for (const f of rc.fees || []) {
-      if (f.kind === 'delivery') fees.delivery = f.amount;
+      // free delivery on the receipt (Talabat Pro and the like) is the host's account, not the restaurant's price:
+      // it never wipes the delivery people pay
+      if (f.kind === 'delivery') { if (f.amount > 0) fees.delivery = f.amount; }
       else if (f.kind === 'service' && f.amount > 0) { fees.service = f.amount; fees.servicePct = 0; }
       else if (f.kind === 'tax' && f.amount > 0) { fees.tax = f.amount; fees.taxPct = 0; }
     }
