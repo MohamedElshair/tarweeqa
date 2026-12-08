@@ -389,8 +389,14 @@
         const b = await this.rpc('tq_bundle', { p_gid: gid, p_since: c.since });
         if (b.member && !c.member) c.since = 0;
         const wasMember = c.member;
+        // tell the page only when something really changed: a redraw every few seconds for nothing made taps slow
+        let changed = c.group === undefined || wasMember !== !!b.member;
+        const gSig = JSON.stringify(b.group); if (gSig !== c.gSig) { c.gSig = gSig; changed = true; }
         c.group = b.group; c.member = !!b.member;
         if (b.member) {
+          if ((b.restaurants || []).length || (b.carts || []).length) changed = true;
+          const xSig = JSON.stringify([b.ext || [], b.aliases || {}]); if (xSig !== c.xSig) { c.xSig = xSig; changed = true; }
+          const before = c.rest.size + ':' + c.carts.size;
           for (const r of b.restaurants || []) c.rest.set(r.id, spell(r));
           for (const x of b.carts || []) c.carts.set(x.id, spell(x));
           c.ext = b.ext || [];   // placed orders from other group orders, for wallets and unpaid shares
@@ -398,13 +404,15 @@
           const rIds = new Set(b.restaurantIds || []), cIds = new Set(b.cartIds || []);
           for (const id of Array.from(c.rest.keys())) if (!rIds.has(id)) c.rest.delete(id);
           for (const id of Array.from(c.carts.keys())) if (!cIds.has(id)) c.carts.delete(id);
+          if (c.rest.size + ':' + c.carts.size !== before) changed = true;
           const missing = [...rIds].some(id => !c.rest.has(id)) || [...cIds].some(id => !c.carts.has(id));
           const askedAll = c.since === 0;
           c.since = missing ? 0 : Math.max(0, b.now - 3000);
           if (missing && !askedAll) c.again = true;   // something we never saw: fetch everything once
         }
-        for (const f of Array.from(c.subs)) { try { f(c); } catch (e) { console.error(e); } }
+        if (changed || c.failed) { c.failed = false; for (const f of Array.from(c.subs)) { try { f(c); } catch (e) { console.error(e); } } }
       } catch (e) {
+        c.failed = true;
         console.warn(e);
         for (const f of Array.from(c.subs)) { try { f(c, e); } catch (e2) { } }
       } finally {
