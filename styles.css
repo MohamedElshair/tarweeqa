@@ -1837,3 +1837,17 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .dn-list li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed #eccaca; }
 .dn-list b { color: #9b1c1c; }
 .dn-note { background: #fff4e0; border-radius: 12px; padding: 10px 12px; font-weight: 600; }
+
+/* ---------- a separate menu: today's orders (the step 2 list, to pick from) ---------- */
+.today-btn { margin-bottom: 10px; }
+.tsheet .ticket { margin-block: 8px 12px; padding-block: 4px; }
+.today-agg li { align-items: center; }
+.today-agg li.mine { background: var(--accent-soft, rgba(200, 60, 40, .06)); margin-inline: -16px; padding-inline: 16px; }
+.today-agg .t-end { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.today-agg .t-ctl { display: flex; gap: 6px; align-items: center; }
+.today-agg .t-ctl .icon-btn { width: 32px; height: 32px; }
+.today-agg .t-add { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 1.2rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.today-agg .t-mine { color: var(--accent); font-weight: 600; }
+.tsheet { align-items: flex-end; }
+.tsheet .rmodal-box { max-width: 560px; border-radius: 18px 18px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 88vh; overflow: auto; }
+.today-agg .t-end .p { white-space: nowrap; }
