@@ -1390,7 +1390,10 @@
     else if (sel === 3) body = tabDist(c, st);
     else if (sel === 4) body = tabBill(c, st, true);
     else body = `${seg([['sheet', esc(t('hSegSheet'))], ['bill', esc(t('hSegBill'))]])}${tabBill(c, st, true)}`;
-    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${next}${alerts || ''}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
+    // what to do now (and its banner, like "ready, let's order") belongs to the stage the order is at; another stage tapped by hand shows its own content only
+    const atNow = sel === want;
+    const goNow = atNow ? '' : `<p class="next-line other-step"><button class="ghost small" data-act="hostStep" data-tab="${HOST_STEPS[want][0]}">↩ ${esc(t('backToNow', { s: names[want] }))}</button></p>`;
+    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${atNow ? next + (alerts || '') : goNow}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
   }
 
   /* hand out the food: each person, what they ordered, and a tap when they got it */
