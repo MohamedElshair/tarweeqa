@@ -1752,11 +1752,39 @@
 
     const q = S.menuQuery.trim().toLowerCase();
     const groups = groupByCategory(c.menu || []);
+    // «today's orders»: what the others in this order picked (same item, same options and note), to pick from a short list
+    const picks = canEdit ? todayPicks(c, key) : [];
+    const view = picks.length ? menuView() : 'all';
+    const mineBySig = {};
+    for (const it of items) { const sg = pickSig(it); mineBySig[sg] = (mineBySig[sg] || 0) + C.num(it.qty); }
+    const todayList = picks.length ? `<div class="menu-group today-picks" data-group${q && !picks.some(x => x.hay.includes(q)) ? ' hidden' : ''}>
+        <h3 class="cat"><span class="cat-ico" aria-hidden="true">🔥</span><span class="cat-name">${esc(t('todayPicks'))}</span><small class="cat-n tnum">${esc(t('itemsCount', { n: picks.length }))}</small></h3>
+        <p class="muted small-text">${esc(t('todayPicksHint'))}</p>
+        <ul class="dishes">${picks.map(x => {
+          const n = mineBySig[x.sig] || 0;
+          const names = x.who.map(k => (ppl[k] || {}).name || '').filter(Boolean);
+          const whoTxt = names.length > 2 ? t('pickWhoMore', { a: names.slice(0, 2).join(comma()), n: names.length - 2 }) : names.join(comma());
+          return `<li class="menu-item dish pick${n ? ' in' : ''}${x.photo ? ' has-pic' : ''}" data-name="${esc(x.hay)}"${q && !x.hay.includes(q) ? ' hidden' : ''}>
+            <button class="dish-main" data-act="addLike" data-sig="${esc(x.sig)}" aria-label="${esc(t('addOne', { name: x.name }))}">
+              <strong class="dish-name">${esc(x.name)}</strong>
+              ${x.optText ? `<small class="dish-opts">${esc(x.optText)}</small>` : ''}${x.note ? `<small class="dish-desc">📝 ${esc(x.note)}</small>` : ''}
+              <span class="pick-who"><span class="pick-avs">${x.who.slice(0, 3).map(k => av((ppl[k] || {}).name, k)).join('')}</span><small>${esc(whoTxt)}${x.qty > x.who.length ? ' · ' + esc(t('pickQty', { n: x.qty })) : ''}</small></span>
+              <span class="dish-price tnum">${esc(money(x.price))}</span>
+            </button>
+            ${(() => { const ctl = n ? `<div class="dish-step" role="group"><button data-act="lessLike" data-sig="${esc(x.sig)}" aria-label="−">−</button><b class="tnum">${n}</b><button data-act="addLike" data-sig="${esc(x.sig)}" aria-label="+">+</button></div>`
+              : `<button class="dish-add" data-act="addLike" data-sig="${esc(x.sig)}" aria-label="${esc(t('addOne', { name: x.name }))}">${plusIcon()}</button>`;
+              return x.photo ? `<div class="dish-pic"><button class="dish-img" data-act="addLike" data-sig="${esc(x.sig)}" tabindex="-1" aria-hidden="true"><img src="${esc(x.photo)}" alt="" loading="lazy" decoding="async"></button>${ctl}</div>` : ctl; })()}
+          </li>`;
+        }).join('')}</ul></div>` : '';
     const menu = canEdit ? `<section class="menu">
         <div class="section-head"><h2>${esc(t('menuTitle'))}</h2><small class="muted">${esc(c.restaurant.name)}</small></div>
+        ${picks.length ? `<div class="seg menu-view" role="group">
+          <button class="${view === 'today' ? 'on' : ''}" aria-pressed="${view === 'today'}" data-act="menuView" data-v="today">🔥 ${esc(t('todayPicks'))} <span class="tnum">(${picks.length})</span></button>
+          <button class="${view === 'all' ? 'on' : ''}" aria-pressed="${view === 'all'}" data-act="menuView" data-v="all">📋 ${esc(t('fullMenu'))}</button>
+        </div>` : ''}
         <input type="search" id="menu-search" class="search" data-input="search" placeholder="${esc(t('search'))}" value="${esc(S.menuQuery)}">
-        ${catTabs(groups, 'mc')}
-        ${groups.map((g, gi) => `<div class="menu-group" id="mc-${gi}" data-group${q && !g.items.some(it => it.name.toLowerCase().includes(q)) ? ' hidden' : ''}>
+        ${view === 'today' ? todayList + `<button class="ghost block" data-act="menuView" data-v="all">📋 ${esc(t('fullMenuGo'))}</button>` : catTabs(groups, 'mc')}
+        ${view === 'today' ? '' : groups.map((g, gi) => `<div class="menu-group" id="mc-${gi}" data-group${q && !g.items.some(it => it.name.toLowerCase().includes(q)) ? ' hidden' : ''}>
           ${g.name || g.other ? catHead(g) : ''}
           <ul class="dishes">${g.items.map(it => {
             const n = qtyById[it.id] || 0;
@@ -1908,6 +1936,34 @@
   const CAT_EMOJI = [[/فول/, '🫘'], [/فلافل|طعمي/, '🧆'], [/بطاطس|بوريه/, '🍟'], [/بيض|اومليت|أومليت/, '🍳'], [/لحوم|فراخ|كبد|سجق/, '🍗'], [/جبن/, '🧀'],
     [/سلط|جانبي/, '🥗'], [/عيش|خبز|إضاف|اضاف/, '🥖'], [/مشروب|شاي|قهو|عصير/, '🥤'], [/حلو/, '🍰'], [/علب|بوكس|box/i, '🥡']];
   const catEmoji = name => { for (const [re, e] of CAT_EMOJI) if (re.test(name || '')) return e; return '🍽️'; };
+  /* ---------- today's orders: pick what a colleague picked ---------- */
+  // one line = same item + same options + same note
+  const pickSig = it => (it.menuId && !it.custom ? 'm:' + it.menuId : 'c:' + C.normName(it.name)) + '|' + C.optKey(it) + '|' + (it.note || '').trim();
+  function todayPicks(c, key) {
+    const byId = {}; for (const mi of c.menu || []) byId[mi.id] = mi;
+    const map = new Map();
+    for (const [k, mm] of Object.entries(c.members || {})) {
+      if (k === key || !mm || mm.status === 'out') continue;
+      for (const it of mm.items || []) {
+        const mi = it.menuId && !it.custom ? byId[it.menuId] : null;
+        if (!mi && !(it.custom && C.num(it.price) > 0)) continue;   // gone from the menu, or a free-text item without a price
+        const sig = pickSig(it);
+        let x = map.get(sig);
+        if (!x) {
+          const extra = C.optDelta(it);
+          x = { sig, src: it, mi, name: mi ? mi.name : it.name, photo: mi && mi.photo, note: (it.note || '').trim(), optText: (it.opts || []).length ? C.optText(it) + (extra ? ' · +' + C.fmtMoney(extra) : '') : '',
+            price: mi ? C.round2(C.num(mi.price) + extra) : C.num(it.price), who: [], qty: 0, n: 0 };
+          x.hay = (x.name + ' ' + x.optText + ' ' + x.note + ' ' + ((mi && mi.desc) || '')).toLowerCase();
+          map.set(sig, x);
+        }
+        x.qty += C.num(it.qty) || 1;
+        if (!x.who.includes(k)) x.who.push(k);
+      }
+    }
+    return [...map.values()].sort((a, b) => b.who.length - a.who.length || b.qty - a.qty || a.name.localeCompare(b.name, 'ar'));
+  }
+  // which list the menu opens on (kept on this device)
+  function menuView() { if (!S.menuView) { try { S.menuView = localStorage.getItem('tarweeqa.menuView') || 'today'; } catch (e) { S.menuView = 'today'; } } return S.menuView; }
   // a row of section chips that jumps to each section
   function catTabs(groups, prefix) {
     if (groups.length < 2) return '';
@@ -4720,6 +4776,34 @@
       m.status = 'in'; m.done = !!el.dataset.done;
       if (m.done) toast(t('rpDoneToast'));
       saveMember(c, key, m);
+    },
+    menuView: el => {
+      S.menuView = el.dataset.v === 'all' ? 'all' : 'today';
+      try { localStorage.setItem('tarweeqa.menuView', S.menuView); } catch (e) { }
+      render(true);
+      const m = document.querySelector('section.menu'); if (m && m.getBoundingClientRect().top < 0) m.scrollIntoView({ block: 'start' });
+    },
+    // the same line a colleague has: same item, options and note (price from today's menu)
+    addLike: el => {
+      const c = curCart(); if (!c) return; const key = actKey(c);
+      const x = todayPicks(c, key).find(p => p.sig === el.dataset.sig); if (!x) return;
+      const m = memberFor(c, key);
+      const ex = m.items.find(i => pickSig(i) === x.sig);
+      if (ex) ex.qty = C.num(ex.qty) + 1;
+      else {
+        const it = x.src, extra = C.optDelta(it);
+        const o = { id: rid(8), menuId: x.mi ? x.mi.id : it.menuId, name: x.name, price: x.price, qty: 1, note: x.note };
+        if (!x.mi) o.custom = true;
+        if ((it.opts || []).length) { o.opts = clone(it.opts); o.optDelta = extra; o.base = x.mi ? x.mi.price : C.round2(C.num(it.price) - extra); }
+        m.items.push(o);
+      }
+      m.status = 'in'; m.done = false;
+      saveMember(c, key, m);
+    },
+    lessLike: el => {
+      const c = curCart(); if (!c) return; const key = actKey(c), m = memberFor(c, key);
+      const ex = m.items.filter(i => pickSig(i) === el.dataset.sig).pop(); if (!ex) return;
+      return actions.qty({ dataset: { id: ex.id, d: '-1' } });
     },
     addMenu: el => {
       const c = curCart(), key = actKey(c);
