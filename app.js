@@ -458,7 +458,7 @@
       home: viewHome, newOrder: viewNewOrder, cart: viewCart, restaurants: viewRestaurants,
       restaurant: viewRestaurantEdit, money: viewMoney, statement: viewStatement, group: viewGroup, profile: viewProfile, admin: viewAdmin
     }[r] || viewHome)();
-    return shell(body) + receiptModal() + optSheet() + basketSheet();
+    return shell(body) + receiptModal() + optSheet() + basketSheet() + todaySheet();
   }
 
   // section chips follow the scroll: the section just under the chips row is the highlighted chip (it stays put across redraws)
@@ -1754,6 +1754,7 @@
     const groups = groupByCategory(c.menu || []);
     const menu = canEdit ? `<section class="menu">
         <div class="section-head"><h2>${esc(t('menuTitle'))}</h2><small class="muted">${esc(c.restaurant.name)}</small></div>
+        ${(() => { const n = todayLines(c, key).length; return n ? `<button class="secondary block today-btn" data-act="todayOpen">📋 ${esc(t('todayOpen'))} <small class="muted tnum">(${esc(t('itemsCount', { n }))})</small></button>` : ''; })()}
         <input type="search" id="menu-search" class="search" data-input="search" placeholder="${esc(t('search'))}" value="${esc(S.menuQuery)}">
         ${catTabs(groups, 'mc')}
         ${groups.map((g, gi) => `<div class="menu-group" id="mc-${gi}" data-group${q && !g.items.some(it => it.name.toLowerCase().includes(q)) ? ' hidden' : ''}>
@@ -4721,6 +4722,33 @@
       if (m.done) toast(t('rpDoneToast'));
       saveMember(c, key, m);
     },
+    todayOpen: () => { const c = curCart(); if (!c) return; S.todaySheet = { cid: c.id }; render(true); },
+    todayClose: () => { S.todaySheet = null; render(true); },
+    // one more of a colleague's line: same item, extras and note (price from today's menu)
+    todayAdd: el => {
+      const c = curCart(); if (!c) return; const key = actKey(c);
+      const l = todayLines(c, key)[+el.dataset.i]; if (!l) return;
+      const src = l.src, mi = src.menuId && !src.custom ? (c.menu || []).find(x => x.id === src.menuId) : null;
+      const m = memberFor(c, key), sig = lineSig(src);
+      const ex = m.items.find(i => lineSig(i) === sig);
+      if (ex) ex.qty = C.num(ex.qty) + 1;
+      else {
+        const extra = C.optDelta(src);
+        const o = { id: rid(8), menuId: mi ? mi.id : src.menuId, name: mi ? mi.name : src.name, price: mi ? C.round2(C.num(mi.price) + extra) : C.num(src.price), qty: 1, note: src.note || '' };
+        if (!mi) o.custom = true;
+        if ((src.opts || []).length) { o.opts = clone(src.opts); o.optDelta = extra; o.base = mi ? mi.price : C.round2(C.num(src.price) - extra); }
+        m.items.push(o);
+      }
+      m.status = 'in'; m.done = false;
+      Promise.resolve(saveMember(c, key, m)).then(() => { if (S.todaySheet) render(true); });
+      toast(t('todayAdded', { name: l.name }));
+    },
+    todayLess: el => {
+      const c = curCart(); if (!c) return; const key = actKey(c);
+      const l = todayLines(c, key)[+el.dataset.i]; if (!l) return;
+      const ex = memberFor(c, key).items.filter(i => lineSig(i) === lineSig(l.src)).pop(); if (!ex) return;
+      return Promise.resolve(actions.qty({ dataset: { id: ex.id, d: '-1' } })).then(() => { if (S.todaySheet) render(true); });
+    },
     addMenu: el => {
       const c = curCart(), key = actKey(c);
       const mi = (c.menu || []).find(x => x.id === el.dataset.id); if (!mi) return;
@@ -6566,6 +6594,40 @@
   }
 
   /* my basket: what I picked, the estimate, and (on "I'm done") one last check before confirming */
+  /* ---------- a separate menu: today's orders, the same list as step 2 «Order», to pick from ---------- */
+  // the others' lines in this order, put together like step 2 (same name, price and options = one line)
+  function todayLines(c, key) {
+    const byId = {}; for (const mi of c.menu || []) byId[mi.id] = mi;
+    const members = {};
+    for (const [k, mm] of Object.entries(c.members || {})) {
+      if (k === key || !mm) continue;
+      const items = (mm.items || []).filter(it => (it.menuId && !it.custom && byId[it.menuId]) || (it.custom && C.num(it.price) > 0));
+      if (items.length) members[k] = Object.assign({}, mm, { items });
+    }
+    return C.aggregate({ members, shared: [] }).lines.map(l => {
+      const w = l.who[0]; l.src = members[w.key].items[w.idx]; return l;
+    });
+  }
+  const lineSig = it => (it.menuId && !it.custom ? 'm:' + it.menuId : 'n:' + C.normName(it.name)) + '|' + C.optKey(it) + '|' + String(it.note || '').trim();
+  function todaySheet() {
+    const T = S.todaySheet; if (!T) return '';
+    const c = cartById(T.cid); if (!c || !curCart() || curCart().id !== c.id) { S.todaySheet = null; return ''; }
+    const key = actKey(c), lines = todayLines(c, key);
+    const mine = {}; for (const it of ((c.members || {})[key] || {}).items || []) { const g = lineSig(it); mine[g] = (mine[g] || 0) + C.num(it.qty); }
+    return `<div class="rmodal tsheet" role="dialog" aria-modal="true" aria-label="${esc(t('todayTitle'))}"><div class="rmodal-box">
+      <div class="rmodal-head"><b>📋 ${esc(t('todayTitle'))}</b><small class="muted">${esc(c.restaurant ? c.restaurant.name : '')}</small>
+        <button class="icon-btn" data-act="todayClose" aria-label="${esc(t('close'))}">×</button></div>
+      <p class="muted small-text">${esc(t('todayHint'))}</p>
+      ${lines.length ? `<div class="ticket">
+        <ul class="agg today-agg">${lines.map((l, i) => { const n = mine[lineSig(l.src)] || 0; return `<li class="${n ? 'mine' : ''}">
+          <span class="q tnum">${l.qty}×</span>
+          <span class="n">${esc(l.name)}${l.note ? `<em>${esc(l.note)}</em>` : ''}<small class="muted">${esc(t('forWho'))}: ${esc(l.who.map(w => w.name + (w.qty > 1 ? ' ×' + w.qty : '')).join(comma()))}</small>${n ? `<small class="t-mine">✓ ${esc(t('todayMine', { n }))}</small>` : ''}</span>
+          <span class="t-end"><span class="p tnum">${esc(money(l.price))}</span>
+            <span class="t-ctl">${n ? `<button class="icon-btn" data-act="todayLess" data-i="${i}" aria-label="−">−</button>` : ''}<button class="t-add" data-act="todayAdd" data-i="${i}" aria-label="${esc(t('addOne', { name: l.name }))}">+</button></span></span>
+        </li>`; }).join('')}</ul></div>` : `<p class="empty">${esc(t('todayNone'))}</p>`}
+      <button class="primary block" data-act="todayClose">${esc(t('todayDone'))}</button>
+    </div></div>`;
+  }
   function basketSheet() {
     const B = S.basket; if (!B) return '';
     const c = cartById(B.cid); if (!c) { S.basket = null; return ''; }
