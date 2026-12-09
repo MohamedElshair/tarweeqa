@@ -753,6 +753,7 @@
       <h1>${esc(t('hello'))} ${esc(S.profile.name)}</h1>
       <p class="lead">${esc(t('waitInviteOrOwn'))}</p>
       ${quickCta(true)}
+      ${dirSection(false)}
       ${S.groups.length ? `<section class="panel"><p class="label">${esc(t('myGroups'))}</p>${S.groups.map(g => `<button class="row-link" data-act="switchGroup" data-id="${esc(g.id)}"><span><strong>${esc(g.name)}</strong></span><span class="chev">›</span></button>`).join('')}</section>` : ''}
       <div class="btn-row center"><button class="secondary small" data-act="openHistory">${esc(t('myOrders'))}</button><button class="ghost small" data-act="logout">${esc(t('logout'))}</button></div>
     </main>`;
@@ -796,6 +797,7 @@
       ${rateNudges()}
       ${quickCta()}
       ${groupStrip()}
+      ${dirSection(true)}
       ${todaySection(true)}
       ${active.filter(c => c.solo).length ? `<p class="label">${esc(t('soloMine'))}</p><section class="stack">${active.filter(c => c.solo).map(activeCard).join('')}</section>` : ''}
       ${staleSection()}
@@ -806,6 +808,37 @@
   /* ---- the "today" home: the group as a small heading, today's order in one focused card, old unfinished orders
      folded away, the money in one line, and a one-tap start when there's no order today ---- */
   const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  /* ---------- every group order is visible to everyone; only its members order in it ----------
+     Not a member: «ask to join». Whoever the host already put on the list gets in at once; anyone else waits for the
+     host's OK (the host sees the request on the home page and approves or refuses). */
+  async function loadDir() {
+    if (!S.store || !S.store.groupDirectory || !S.profile || document.visibilityState === 'hidden') return;
+    let list; try { list = await S.store.groupDirectory(); } catch (e) { console.warn('dir', e); return; }
+    if (!Array.isArray(list)) return;
+    const was = S.dir || [];
+    // a request that was waiting and is gone from the list: the host said yes
+    const inNow = was.filter(d => d.pending && !list.some(x => x.id === d.id));
+    S.dir = list;
+    if (inNow.length) { if (S.store.refreshGroups) await S.store.refreshGroups(); toast(t('dirApproved', { g: inNow[0].name })); }
+    if (JSON.stringify(was) !== JSON.stringify(list) && !document.querySelector('input:focus, textarea:focus')) render(true);
+  }
+  setTimeout(function dirLoop() { loadDir(); setTimeout(dirLoop, 45000); }, 2500);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDir(); });
+  // compact: only groups ordering right now (home); full: all of them (group page)
+  function dirSection(compact) {
+    const list = (S.dir || []).filter(d => !compact || d.open);
+    if (!list.length) return '';
+    return `<section class="panel dir"><p class="label">🌐 ${esc(t(compact ? 'dirOpenNow' : 'dirTitle'))}</p>
+      ${compact ? '' : `<p class="muted small-text">${esc(t('dirHint'))}</p>`}
+      <ul class="dir-list">${list.map(d => `<li>
+        <span class="gf-icon" aria-hidden="true">👥</span>
+        <span class="dir-main"><b>${esc(d.name)}</b>
+          <small class="muted">${esc(t('gfPeople', { n: d.n }))}${d.owner ? ' · ' + esc(t('dirBy', { name: d.owner })) : ''}</small>
+          ${d.open ? `<small class="gf-status">🟢 ${esc(t('gfOpen', { r: d.open }))}</small>` : ''}</span>
+        <span class="dir-act">${d.pending ? `<span class="chip chip-open">⏳ ${esc(t('dirWaiting'))}</span>`
+          : `<button class="${d.listed ? 'primary' : 'secondary'} small" data-act="dirJoin" data-id="${esc(d.id)}">${esc(t(d.listed ? 'dirEnter' : d.denied ? 'dirAskAgain' : 'dirAsk'))}</button>`}</span>
+      </li>`).join('')}</ul></section>`;
+  }
   function groupStrip() {
     const list = (S.groups || []).filter(x => !x.deletedAt);
     if (!list.length) return '';
@@ -983,7 +1016,7 @@
     const mySolo = S.carts.filter(c => c.solo && c.ownerId === me() && isActive(c)).sort((a, b) => b.createdAt - a.createdAt);
     const inGroup = groupCarts.filter(c => personStatus(c, me()) !== 'out');
     const hello = `<section class="hello"><h1>${esc(hour < 12 ? t('morning') : t('hello'))}${comma()}${esc(S.profile.name)}</h1></section>`
-      + rateNudges() + quickCta() + groupStrip() + (awayToday() || todayList().length || inGroup.length ? todaySection(false) : '');
+      + rateNudges() + quickCta() + groupStrip() + dirSection(true) + (awayToday() || todayList().length || inGroup.length ? todaySection(false) : '');
     if (inGroup.length) {
       const c = inGroup[0];
       const open = stageOf(c) === 'ordering';
@@ -2882,7 +2915,7 @@
     const tabs = [['orders', '🧾 ' + t('gtOrders')], ['people', '👥 ' + t('gtPeople', { n: keys.length })], ['money', '💰 ' + t('gtMoney')]].concat(adm ? [['settings', '⚙️ ' + t('gtSettings')]] : []);
     const gt = tabs.some(([k]) => k === S.gTab) ? S.gTab : 'orders';
     let inner = '';
-    if (gt === 'orders') inner = groupOrdersView(g);
+    if (gt === 'orders') inner = groupOrdersView(g) + dirSection(false);
     else if (gt === 'people') inner = `<section>
         <div class="section-head"><h2>${esc(t('membersN', { n: keys.length }))}</h2></div>
         <ul class="people">${keys.map(memberRow).join('')}</ul>
@@ -4536,6 +4569,16 @@
     payGo: el => { try { navigator.clipboard.writeText(el.dataset.text).catch(() => { }); } catch (e) { } toast(t('amountCopied', { a: el.dataset.text })); },
     switchGroup: el => setGroup(el.dataset.id),
     joinGroup: () => joinPending(),
+    dirJoin: async el => {
+      const gid = el.dataset.id, d = (S.dir || []).find(x => x.id === gid); if (!d) return;
+      el.disabled = true;
+      const st = await guard(S.store.joinGroup(gid, { name: S.profile.name, phone: S.profile.phone, joinedAt: Date.now() }));
+      if (st === null) { el.disabled = false; return; }
+      if (st === 'pending') { d.pending = true; d.denied = false; render(true); toast(t('dirAsked', { g: d.name })); return; }
+      S.dir = (S.dir || []).filter(x => x.id !== gid);
+      if (S.store.refreshGroups) await S.store.refreshGroups();
+      setGroup(gid, true); go('home'); toast(t('dirIn', { g: d.name }));
+    },
 
     /* restaurants */
     newRestaurant: () => { const from = S.route.name; syncNewOrder(); S.draft = draftOpen({ name: '', phone: '', talabatUrl: '', webUrl: '', menuUrl: '', fees: {}, items: [], sources: [{ id: 'talabat', kind: 'talabat', fees: {} }, { id: 'direct', kind: 'direct', fees: {} }], defaultSource: 'talabat' }); S.draftBase = null; S.edQuery = ''; S.savedFlash = false; S.ocr = null; S.pl = null; S.placeEdit = false; S.pendingMenu = null; vxDrop(); S.imp = null; go('restaurant', { from: from === 'newOrder' ? 'newOrder' : from === 'admin' ? 'admin' : 'restaurants' }); },
