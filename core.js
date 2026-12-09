@@ -1148,6 +1148,19 @@
         bal[h][r.key] = round2((bal[h][r.key] || 0) + r.paid - r.total);
       }
       const r = bill.rows.find(x => x.key === key);
+      // what he ordered but didn't reach him: items the restaurant didn't send, and items the host gave to someone else
+      const mm = (c.members || {})[key] || {};
+      const missing = (mm.missing || []).map(it => ({ name: it.name, qty: num(it.qty), price: num(it.price), opts: it.opts || null }));
+      const movedTo = [];
+      for (const [k2, m2] of Object.entries(c.members || {})) for (const it of ((m2 && m2.items) || [])) if (it.movedFrom === key && k2 !== key) movedTo.push({ key: k2, name: (m2 && m2.name) || '', at: it.movedAt || 0, item: { name: it.name, qty: num(it.qty), price: num(it.price), opts: it.opts || null } });
+      if (!r && (missing.length || movedTo.length) && key !== c.ownerId) {
+        // nothing left to pay for this order, but it still shows on his statement with the reason (and what he was asked before)
+        const inv = (c.invoices || {})[key];
+        name = mm.name || name; phone = mm.phone || phone;
+        lines.push({ type: 'note', at: c.createdAt, cartId: c.id, groupId: c.groupId || '', rest: (c.restaurant && c.restaurant.name) || '', title: c.title || '', host: h, hostName: c.ownerName || '',
+          missing, movedTo, asked: inv ? round2(num(inv.issuedTotal != null ? inv.issuedTotal : inv.total)) : 0, debit: 0 });
+        continue;
+      }
       if (!r || r.isHost) continue;
       name = r.name || name; phone = r.phone || phone;
       const base = { cartId: c.id, groupId: c.groupId || '', rest: (c.restaurant && c.restaurant.name) || '', title: c.title || '', host: h, hostName: c.ownerName || '' };
@@ -1160,7 +1173,8 @@
         items: nowItems,
         sub: round2(r.subtotal), charges, covers, share: round2(share || 0),
         debit: round2(r.total), paidBy: r.paidBy ? { key: r.paidBy, name: r.paidByName } : null,
-        roundUp: round2(r.total - r.exact > 0 && !r.paidBy ? r.total - r.exact : 0)
+        roundUp: round2(r.total - r.exact > 0 && !r.paidBy ? r.total - r.exact : 0),
+        missing, movedTo
       });
       // the bill changed after his invoice was sent (receipt prices, an item moved, a charge): the order shows what he was
       // asked for, and a separate dated line shows the change — item by item — so every pound is explained
@@ -1204,7 +1218,7 @@
       }
     }
     // dated order of events; an order comes before a payment made at the same moment
-    const rank = { order: 0, adjust: 1, payment: 2, pending: 3 };
+    const rank = { note: 0, order: 0, adjust: 1, payment: 2, pending: 3 };
     lines.sort((a, b) => (a.at - b.at) || (rank[a.type] - rank[b.type]));
     let run = 0, opening = 0;
     const from = opts.from || 0, to = opts.to || Infinity;

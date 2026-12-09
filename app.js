@@ -2693,6 +2693,10 @@
       } else if (l.type === 'pending') {
         L.push('');
         L.push('⏳ ' + stDate(l.at) + ' · ' + t('stPendingTxt', { a: money(l.amount) }));
+      } else if (l.type === 'note') {
+        L.push('');
+        L.push('📅 ' + stDate(l.at) + ' · ' + l.rest + ' — ' + t('stNoteNothing'));
+        for (const x of stGoneText(l)) L.push('   ' + x);
       }
     }
     L.push('—————');
@@ -2718,6 +2722,16 @@
   const stAdjSub = l => t('stAdjWas', { a: C.fmtMoney(l.from), b: C.fmtMoney(l.to) }) + (l.afterReceipt ? ' · ' + t('stAdjReceipt') : '');
   const stChargeName = x => x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind));
   // one order as a small receipt: the items, the food, each charge, the rounding, people paid for → what this order asks of him
+  // items he ordered that didn't reach him: not charged, shown so nothing disappears silently
+  function stGoneRows(l) {
+    const out = [];
+    for (const it of l.missing || []) out.push(`<tr class="sb-ch sb-gone"><td>🚫 ${esc(t('stMissingItem', { item: stItemTxt(it) }))}</td><td><s>${esc(C.fmtMoney(it.price * it.qty))}</s></td></tr>`);
+    for (const m of l.movedTo || []) out.push(`<tr class="sb-ch sb-gone"><td>⇄ ${esc(t('stMovedItem', { item: stItemTxt(m.item), name: m.name }))}</td><td><s>${esc(C.fmtMoney(m.item.price * m.item.qty))}</s></td></tr>`);
+    return out;
+  }
+  function stGoneText(l) {
+    return (l.missing || []).map(it => t('stMissingItem', { item: stItemTxt(it) })).concat((l.movedTo || []).map(m => t('stMovedItem', { item: stItemTxt(m.item), name: m.name })));
+  }
   function stBreakdown(l, screen) {
     const R2 = [];
     for (const it of l.items) R2.push(`<tr><td>${esc(stItemTxt(it))}${it.note ? `<small> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`);
@@ -2726,6 +2740,7 @@
     for (const cv of l.covers) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stCovered', { name: cv.name }))}${cv.items.length ? `<small> · ${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</td><td dir="ltr">+${esc(C.fmtMoney(cv.amount))}</td></tr>`);
     if (l.roundUp > 0.009) R2.push(`<tr class="sb-ch"><td>${esc(t('stRoundShort'))}</td><td dir="ltr">+${esc(C.fmtMoney(l.roundUp))}</td></tr>`);
     if (l.paidBy) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stPaidByTxt', { a: C.fmtMoney(l.share), name: l.paidBy.name }))}</td><td dir="ltr">−${esc(C.fmtMoney(l.share))}</td></tr>`);
+    R2.push(...stGoneRows(l));
     R2.push(`<tr class="sb-tot"><td>${esc(t('stShare'))}</td><td>${esc(screen ? money(l.debit) : C.fmtMoney(l.debit))}</td></tr>`);
     return `<table class="st-bd tnum"><tbody>${R2.join('')}</tbody></table>`;
   }
@@ -2789,6 +2804,10 @@
     const perSeg = `<div class="seg small st-per">${[['all', t('stPerAll')], ['month', t('stPerMonth')], ['prev', t('stPerPrev')], ['30', t('stPer30')]].map(([k, l]) => `<button class="${per === k ? 'on' : ''}" data-act="stPer" data-v="${k}">${esc(l)}</button>`).join('')}</div>`;
     const hostSeg = mine && hosts.length > 1 && R.src !== 'ledger' ? `<div class="seg small">${hosts.map(h => `<button class="${h.host === host ? 'on' : ''}" data-act="stHost" data-v="${esc(h.host)}">${esc(t('stWith', { h: h.name }))}</button>`).join('')}</div>` : '';
     const row = l => {
+      if (l.type === 'note') return `<li class="st-line st-note">
+          <span class="st-date tnum">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></span>
+          <span class="st-desc"><strong>🧾 ${esc(l.rest)}</strong>${stGoneText(l).map(x => `<small class="muted">${esc(x)}</small>`).join('')}${l.asked > 0.009 ? `<small class="muted">${esc(t('stNoteAsked', { a: money(l.asked) }))}</small>` : ''}</span>
+          <span class="st-amt tnum"><b class="muted">0</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
       if (l.type === 'pending') return `<li class="st-line st-pending">
           <span class="st-date tnum">${esc(stDate(l.at))}</span>
           <span class="st-desc"><strong>⏳ ${esc(t('stPending'))}</strong><small class="muted">${esc(t('method_' + (l.method || 'cash')))} · ${esc(l.rest)} · ${esc(t('stPendingHint'))}</small></span>

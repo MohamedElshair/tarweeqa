@@ -1858,3 +1858,6 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .dir-list li:first-child { border-top: 0; }
 .dir-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dir-act { flex: none; }
+.st-note { opacity: .85; }
+.st-note .st-desc small { display: block; }
+.st-bd .sb-gone td { color: var(--muted); }
