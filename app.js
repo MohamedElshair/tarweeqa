@@ -6183,9 +6183,15 @@
     const map = {};
     const cap = rc.items.map(it => Math.max(1, C.num(it.qty) || 1));
     const key = l => l.name.trim() + '|' + C.num(l.price) + '|' + l.note;
+    // the words that tell sandwiches apart ("باذنجان", "شامي"…): a receipt line carrying all of ours is the better match
+    const STOP = new Set(['ساندويتش', 'سندويتش', 'ساندوتش', 'سندوتش', 'مع', 'و', 'علبه', 'علبة', '-']);
+    const words = n => C.normName(n).split(/\s+/).map(w => w.replace(/^و(?=..)/, '').replace(/^بال/, '').replace(/^ال/, '').replace(/^ب(?=...)/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')).filter(w => w && !STOP.has(w));
+    const hasWord = (list, w) => list.some(x => x === w || C.similarity(x, w) >= 0.8);
+    const cover = (a, b) => { const A = words(a), B = words(b); if (!A.length) return 0; const miss = A.filter(w => !hasWord(B, w)).length; return (A.length - miss) / A.length - 0.35 * miss - 0.08 * B.filter(w => !hasWord(A, w)).length; };
     const score = (l, it) => {
-      let sc = C.similarity(l.name, it.name);
-      if (sameName(l.name, it.name)) sc += 0.3;
+      const cv = cover(l.name, it.name);
+      let sc = C.similarity(l.name, it.name) + 0.5 * cv;
+      if (sameName(l.name, it.name) && cv > 0.5) sc += 0.3;   // "same" only when no word of ours is missing from it
       if (it.unit != null && Math.abs(C.num(l.price) - it.unit) < 0.01) sc += 0.15;
       if (l.qty === it.qty) sc += 0.1;
       return sc;
@@ -6198,9 +6204,12 @@
       if (p.sc < 0.4 || p.k in map || cap[p.j] < p.l.qty) continue;
       map[p.k] = p.j; cap[p.j] -= p.l.qty;
     }
-    // 2) what is left: the closest receipt line that still has room for it
+    // 2) what is left: the closest receipt line that still has room — only when it's really the same kind of thing.
+    //    A line the receipt reading missed stays unmatched (it keeps its own price) instead of borrowing a wrong line's price.
     for (const p of pairs) {
-      if (p.k in map || cap[p.j] < p.l.qty) continue;
+      if (p.k in map || cap[p.j] < p.l.qty || p.sc < 0.3) continue;
+      const it = rc.items[p.j];
+      if (it.unit != null && C.num(p.l.price) > 0 && Math.abs(it.unit - C.num(p.l.price)) / C.num(p.l.price) > 0.6) continue;
       map[p.k] = p.j; cap[p.j] -= p.l.qty;
     }
     return map;
