@@ -7285,11 +7285,20 @@
       const r = billFor(c).rows.find(x => x.key === k); if (!r) return;
       const old = (c.payments || {})[k];
       const left = C.round2(Math.max(0, r.net) - C.confirmedOf(old));
+      /* "paid" never adds money on its own once an amount is written: typing 80 in "received" and then tapping "paid"
+         used to record the missing part too (80 + 16.69 = all paid). Now an amount already received stays as it is,
+         and the rest stays owed — to record more, the host writes the full amount in "received". */
+      if (el.checked && left > 0.009 && (C.confirmedOf(old) > 0.009 || Date.now() - (S.lastPaidAmountAt || 0) < 3000)) {
+        el.checked = false;
+        toast(t('paidPartialKept', { got: C.fmtMoney(C.confirmedOf(old)), left: C.fmtMoney(left) }), 'warn');
+        return render(true);
+      }
       const v = el.checked ? (left > 0.009 ? C.addPayment(old, left, (old && old.method) || 'instapay', 'confirmed', me()) : C.confirmPayment(old, me()) || old) : null;
       const np = Object.assign({}, c.payments); if (v) np[k] = v; else delete np[k]; c.payments = np; render(true);
       patch(c, { ['payments.' + k]: v || undefined });
     },
     paidAmount: el => {
+      S.lastPaidAmountAt = Date.now();
       const c = curCart(), k = el.dataset.key, a = C.round2(C.num(el.value));
       const old = (c.payments || {})[k];
       // the new total is kept as a dated line for the difference (a smaller amount is a correction line)
