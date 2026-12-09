@@ -1858,3 +1858,14 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .dir-list li:first-child { border-top: 0; }
 .dir-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dir-act { flex: none; }
+.st-note { opacity: .85; }
+.st-note .st-desc small { display: block; }
+.st-bd .sb-gone td { color: var(--muted); }
+/* core / extra seats */
+.seats-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; margin: 8px 0; background: var(--surface-2); border-radius: var(--r); }
+.sb-ctl { display: flex; align-items: center; gap: 8px; }
+.sb-ctl b { min-width: 24px; text-align: center; }
+.seats-panel .seats-bar { margin-bottom: 0; }
+.chip-extra { background: var(--surface-2); color: var(--muted); }
+.full-note { background: var(--surface); border: 1px solid var(--line); border-inline-start: 4px solid var(--danger); border-radius: var(--r); padding: 12px 14px; margin: 8px 0; }
+.fn-title { font-weight: 700; margin: 0 0 4px; }

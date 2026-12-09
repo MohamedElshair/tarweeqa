@@ -107,7 +107,7 @@
   const openForMe = () => S.carts.filter(c => (stageOf(c) === 'ordering' || inGrace(c, me())) && (!c.solo || c.ownerId === me()) && people(c)[me()]).sort((a, b) => b.createdAt - a.createdAt);
   // the one order the sticky reminder is about: picked nothing yet, or picked but never pressed "I'm done"
   function nagCart() {
-    return openForMe().find(c => ['none', 'picking'].includes(personStatus(c, me()))) || null;
+    return openForMe().find(c => ['none', 'picking'].includes(personStatus(c, me())) && !seatFull(c, me())) || null;
   }
 
   // someone who manages this group order but doesn't order in it (e.g. the admin who made it)
@@ -117,7 +117,8 @@
     const out = {};
     const roster = (S.group && S.group.roster) || {};
     if (c && c.solo) { if (roster[c.ownerId]) out[c.ownerId] = Object.assign({ key: c.ownerId }, roster[c.ownerId]); else out[c.ownerId] = { key: c.ownerId, name: c.ownerName, phone: c.ownerPhone }; }
-    else for (const k of Object.keys(roster)) if (!notOrdering(k) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
+    // an extra (came in through the link) counts in an order only once he's in it — he isn't "waiting" on days he doesn't order
+    else for (const k of Object.keys(roster)) if ((!notOrdering(k) && !(c && roster[k].extra && k !== me())) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
     if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name, phone: c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
     // one person, one row: an "invited" row whose number belongs to someone with an account is that person — show only the account
     // (keep it only while it still holds choices of its own, so nothing he picked disappears)
@@ -174,12 +175,13 @@
       ta.remove(); toast(ok ? t('copied') : t('copyFail'), ok ? '' : 'warn');
     }
   }
+  const errMsg = e => /tq_full/.test(String(e && (e.message || e))) ? t('fullToday') : t('errWrite');
   async function guard(p) {
-    try { return await p; } catch (e) { console.warn(e); toast(t('errWrite'), 'warn'); return null; }
+    try { return await p; } catch (e) { console.warn(e); toast(errMsg(e), 'warn'); return null; }
   }
   // for calls that return nothing: true when it worked
   async function guardOk(p) {
-    try { await p; return true; } catch (e) { console.warn(e); toast(t('errWrite'), 'warn'); return false; }
+    try { await p; return true; } catch (e) { console.warn(e); toast(errMsg(e), 'warn'); return false; }
   }
 
   /* money between people: pairs[host][person] (see core.js) */
@@ -812,6 +814,8 @@
      Not a member: «ask to join». Whoever the host already put on the list gets in at once; anyone else waits for the
      host's OK (the host sees the request on the home page and approves or refuses). */
   async function loadDir() {
+    return;   // each host runs his own group order, reached by his own link: other people's orders aren't listed
+    // eslint-disable-next-line no-unreachable
     if (!S.store || !S.store.groupDirectory || !S.profile || document.visibilityState === 'hidden') return;
     let list; try { list = await S.store.groupDirectory(); } catch (e) { console.warn('dir', e); return; }
     if (!Array.isArray(list)) return;
@@ -826,6 +830,8 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDir(); });
   // compact: only groups ordering right now (home); full: all of them (group page)
   function dirSection(compact) {
+    return '';
+    // eslint-disable-next-line no-unreachable
     const list = (S.dir || []).filter(d => !compact || d.open);
     if (!list.length) return '';
     return `<section class="panel dir"><p class="label">🌐 ${esc(t(compact ? 'dirOpenNow' : 'dirTitle'))}</p>
@@ -900,6 +906,7 @@
     } else {
       const ms = memberStep(c, st); names = hostStepNames(); step = ms < 0 ? -1 : hostLife(c, st, waiting);
       btn = t(ms < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(ms, 3));
+      if (st === 'ordering' && seatFull(c, me())) btn = '';   // the order is full: nothing to pick
     }
     const usual = st === 'ordering' ? usualBox(c) : '';
     const ready = host && st === 'closed' && !stillPicking(c).length && eaters(c).length > 0;
@@ -911,13 +918,14 @@
       ${status ? `<p class="fc-status">${esc(status)}</p>` : ''}
       ${usual}
       ${step >= 0 ? `<ol class="fc-steps">${names.map((nm, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(nm)}</span></li>`).join('')}</ol>` : ''}
-      <button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>
+      ${btn || ready ? `<button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>` : ''}
     </article>`;
   }
   // "my usual order": the last thing I ordered (same restaurant or the same dishes here), one tap from today's card
   function usualBox(c) {
     const k = me(), m = (c.members || {})[k] || {};
     if ((m.items || []).length || m.status === 'out' || !people(c)[k]) return '';
+    if (seatFull(c, k)) return fullNote(c);
     const last = lastOrderOf(c, k); if (!last || !last.items.length) return '';
     const sum = last.items.reduce((s, i) => s + C.num(i.price) * C.num(i.qty || 1), 0);
     return `<div class="usual">
@@ -1383,7 +1391,7 @@
     const ppl = people(c);
     let body = '';
     if (sel === 0) body = `${seg([['people', esc(t('hSegPeople'))], ['mine', esc(ppl[me()] ? t('hSegMine') : t('tabForOthers'))]])}
-      ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) : ''}
+      ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) + seatsBar(c) : ''}
       ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
     else if (sel === 2) body = `${etaBox(c)}${!c.arrivedAt ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}${tabOrder(c, st, true)}`;
@@ -1696,6 +1704,7 @@
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
+    if (!forOther && open && !items.length && seatFull(c, key)) return fullNote(c);
 
     // orders the host started for someone and didn't finish: one tap back to them
     const unfinished = host && !c.solo ? Object.keys(ppl).filter(k => k !== me() && k !== key && ((c.members || {})[k] || {}).items && c.members[k].items.length && !c.members[k].done && c.members[k].status !== 'out') : [];
@@ -2693,6 +2702,10 @@
       } else if (l.type === 'pending') {
         L.push('');
         L.push('⏳ ' + stDate(l.at) + ' · ' + t('stPendingTxt', { a: money(l.amount) }));
+      } else if (l.type === 'note') {
+        L.push('');
+        L.push('📅 ' + stDate(l.at) + ' · ' + l.rest + ' — ' + t('stNoteNothing'));
+        for (const x of stGoneText(l)) L.push('   ' + x);
       }
     }
     L.push('—————');
@@ -2718,6 +2731,16 @@
   const stAdjSub = l => t('stAdjWas', { a: C.fmtMoney(l.from), b: C.fmtMoney(l.to) }) + (l.afterReceipt ? ' · ' + t('stAdjReceipt') : '');
   const stChargeName = x => x.label || ({ hostFee: 1, tqFee: 1 }[x.kind] ? x.kind : t('kind_' + x.kind));
   // one order as a small receipt: the items, the food, each charge, the rounding, people paid for → what this order asks of him
+  // items he ordered that didn't reach him: not charged, shown so nothing disappears silently
+  function stGoneRows(l) {
+    const out = [];
+    for (const it of l.missing || []) out.push(`<tr class="sb-ch sb-gone"><td>🚫 ${esc(t('stMissingItem', { item: stItemTxt(it) }))}</td><td><s>${esc(C.fmtMoney(it.price * it.qty))}</s></td></tr>`);
+    for (const m of l.movedTo || []) out.push(`<tr class="sb-ch sb-gone"><td>⇄ ${esc(t('stMovedItem', { item: stItemTxt(m.item), name: m.name }))}</td><td><s>${esc(C.fmtMoney(m.item.price * m.item.qty))}</s></td></tr>`);
+    return out;
+  }
+  function stGoneText(l) {
+    return (l.missing || []).map(it => t('stMissingItem', { item: stItemTxt(it) })).concat((l.movedTo || []).map(m => t('stMovedItem', { item: stItemTxt(m.item), name: m.name })));
+  }
   function stBreakdown(l, screen) {
     const R2 = [];
     for (const it of l.items) R2.push(`<tr><td>${esc(stItemTxt(it))}${it.note ? `<small> · ${esc(it.note)}</small>` : ''}</td><td>${esc(C.fmtMoney(it.price * it.qty))}</td></tr>`);
@@ -2726,6 +2749,7 @@
     for (const cv of l.covers) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stCovered', { name: cv.name }))}${cv.items.length ? `<small> · ${esc(cv.items.map(stItemTxt).join(comma()))}</small>` : ''}</td><td dir="ltr">+${esc(C.fmtMoney(cv.amount))}</td></tr>`);
     if (l.roundUp > 0.009) R2.push(`<tr class="sb-ch"><td>${esc(t('stRoundShort'))}</td><td dir="ltr">+${esc(C.fmtMoney(l.roundUp))}</td></tr>`);
     if (l.paidBy) R2.push(`<tr class="sb-ch"><td>🤝 ${esc(t('stPaidByTxt', { a: C.fmtMoney(l.share), name: l.paidBy.name }))}</td><td dir="ltr">−${esc(C.fmtMoney(l.share))}</td></tr>`);
+    R2.push(...stGoneRows(l));
     R2.push(`<tr class="sb-tot"><td>${esc(t('stShare'))}</td><td>${esc(screen ? money(l.debit) : C.fmtMoney(l.debit))}</td></tr>`);
     return `<table class="st-bd tnum"><tbody>${R2.join('')}</tbody></table>`;
   }
@@ -2789,6 +2813,10 @@
     const perSeg = `<div class="seg small st-per">${[['all', t('stPerAll')], ['month', t('stPerMonth')], ['prev', t('stPerPrev')], ['30', t('stPer30')]].map(([k, l]) => `<button class="${per === k ? 'on' : ''}" data-act="stPer" data-v="${k}">${esc(l)}</button>`).join('')}</div>`;
     const hostSeg = mine && hosts.length > 1 && R.src !== 'ledger' ? `<div class="seg small">${hosts.map(h => `<button class="${h.host === host ? 'on' : ''}" data-act="stHost" data-v="${esc(h.host)}">${esc(t('stWith', { h: h.name }))}</button>`).join('')}</div>` : '';
     const row = l => {
+      if (l.type === 'note') return `<li class="st-line st-note">
+          <span class="st-date tnum">${esc(stDate(l.at))}<small>${esc(fmtTime(l.at))}</small></span>
+          <span class="st-desc"><strong>🧾 ${esc(l.rest)}</strong>${stGoneText(l).map(x => `<small class="muted">${esc(x)}</small>`).join('')}${l.asked > 0.009 ? `<small class="muted">${esc(t('stNoteAsked', { a: money(l.asked) }))}</small>` : ''}</span>
+          <span class="st-amt tnum"><b class="muted">0</b><small class="${stBalCls(l.balance)}">${esc(C.fmtMoney(Math.abs(l.balance)))}${l.balance < -0.009 ? ' ' + esc(t('stDr')) : l.balance > 0.009 ? ' ' + esc(t('stCr')) : ''}</small></span></li>`;
       if (l.type === 'pending') return `<li class="st-line st-pending">
           <span class="st-date tnum">${esc(stDate(l.at))}</span>
           <span class="st-desc"><strong>⏳ ${esc(t('stPending'))}</strong><small class="muted">${esc(t('method_' + (l.method || 'cash')))} · ${esc(l.rest)} · ${esc(t('stPendingHint'))}</small></span>
@@ -2896,7 +2924,7 @@
       const row = `<li class="person${editing === k ? ' editing' : ''}">
           ${av(p.name, k, p.guest ? ' ghosted' : '')}
           <span class="p-main"><strong>${esc(p.name)}${k === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}</strong>${adm ? `<small class="muted tnum" dir="ltr">${esc(localPhone(p.phone || ''))}</small>` : ''}${adm && p.guest ? `<small class="muted">${esc(p.phone ? t('gInvitedNotJoined') : t('gNoApp'))}</small>` : ''}</span>
-          <span class="p-side">${k === g.ownerId ? `<span class="chip chip-ordered">${esc(t('roleOwner'))}</span>` : (g.adminIds || []).includes(k) ? `<span class="chip chip-open">${esc(t('roleAdmin'))}</span>` : ''}${p.guest ? `<span class="chip chip-out">${esc(t('guest'))}</span>` : ''}
+          <span class="p-side">${isExtra(k) ? `<span class="chip chip-extra">${esc(t('extraChip'))}</span>${adm ? `<button class="ghost small" data-act="makeCore" data-key="${esc(k)}">⭐ ${esc(t('makeCore'))}</button>` : ''}` : ''}${k === g.ownerId ? `<span class="chip chip-ordered">${esc(t('roleOwner'))}</span>` : (g.adminIds || []).includes(k) ? `<span class="chip chip-open">${esc(t('roleAdmin'))}</span>` : ''}${p.guest ? `<span class="chip chip-out">${esc(t('guest'))}</span>` : ''}
             ${adm && p.guest && p.phone ? `<a class="icon-btn wa-mini" href="${esc(waLink(p.phone, t('msgGroupInviteTo', { name: p.name, g: g.name, link })))}" target="_blank" rel="noopener" aria-label="${esc(t('shareWa'))}">${waIcon()}</a>` : ''}
             ${adm ? `<button class="icon-btn" data-act="gEdit" data-key="${esc(k)}" aria-label="${esc(t('edit'))}">✎</button>` : ''}
           </span>
@@ -2921,6 +2949,7 @@
     if (gt === 'orders') inner = groupOrdersView(g) + dirSection(false);
     else if (gt === 'people') inner = `<section>
         <div class="section-head"><h2>${esc(t('membersN', { n: keys.length }))}</h2></div>
+        ${adm ? `<div class="panel seats-panel"><p class="label">👥 ${esc(t('seatsTitle'))}</p><p class="muted small-text">${esc(t('seatsHint'))}</p>${seatsBar({ groupId: g.id, members: {} })}</div>` : ''}
         <ul class="people">${keys.map(memberRow).join('')}</ul>
         ${adm && (g.memberUids || []).includes(me()) ? `<label class="panel switch-row"><input type="checkbox" data-change="iOrder"${notOrdering(me()) ? '' : ' checked'}>
           <span><strong>${esc(t('iOrderLbl'))}</strong><small class="muted">${esc(notOrdering(me()) ? t('iOrderOffHint') : t('iOrderOnHint'))}</small></span></label>` : ''}
@@ -4240,7 +4269,38 @@
     return { name: p.name || S.profile.name, phone: p.phone || '', status: 'in', items: [], done: false, guest: !!p.guest, at: Date.now() };
   }
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
+  /* core and extra people: core = the people the host put on the list by hand; extra = anyone who came in through the link.
+     The host sets how many extras may order each time (group.extraSeats, empty = no limit) and can change it any time. */
+  const groupOf = c => (S.groups || []).find(g => g.id === (c && c.groupId)) || S.group || {};
+  const isExtra = (k, g) => !!(((g || S.group || {}).roster || {})[k] || {}).extra;
+  const seatsOf = g => { const v = (g || S.group || {}).extraSeats; return v === null || v === undefined || v === '' ? null : C.num(v); };
+  const hasSeat = (c, k) => { const m = (c.members || {})[k]; return !!(m && (m.items || []).length && m.status !== 'out'); };
+  const extrasIn = (c, skip) => { const g = groupOf(c); return Object.keys(c.members || {}).filter(k => k !== skip && isExtra(k, g) && hasSeat(c, k)).length; };
+  function seatFull(c, k) {
+    if (!c || c.solo) return false;
+    const g = groupOf(c), n = seatsOf(g);
+    return n !== null && isExtra(k, g) && !hasSeat(c, k) && extrasIn(c, k) >= n;
+  }
+  function fullNote(c) {
+    const g = groupOf(c);
+    return `<div class="full-note"><p class="fn-title">🚫 ${esc(t('fullToday'))}</p><p class="muted small-text">${esc(t('fullTodaySub', { n: seatsOf(g) }))}</p></div>`;
+  }
+  // host: how many extras may order, changed any time (applies to the order running now)
+  function seatsBar(c) {
+    const g = groupOf(c), n = seatsOf(g), used = extrasIn(c, null);
+    const core = Object.keys(g.roster || {}).filter(k => !isExtra(k, g)).length;
+    return `<div class="seats-bar">
+      <span class="sb-main"><b>${esc(t('seatsCore', { n: core }))}</b> · ${esc(n === null ? t('seatsExtraNoLimit', { u: used }) : t('seatsExtra', { u: used, n }))}</span>
+      <span class="sb-ctl">
+        <button class="icon-btn" data-act="seatsSet" data-d="-1" aria-label="−"${n === 0 ? ' disabled' : ''}>−</button>
+        <b class="tnum">${n === null ? '∞' : n}</b>
+        <button class="icon-btn" data-act="seatsSet" data-d="1" aria-label="+">+</button>
+        ${n !== null ? `<button class="ghost small" data-act="seatsSet" data-v="none">${esc(t('seatsNoLimit'))}</button>` : ''}
+      </span>
+    </div>`;
+  }
   async function saveMember(c, key, m, force) {
+    if (!isHost(c) && (m.items || []).length && m.status !== 'out' && seatFull(c, key)) { m.items = []; toast(t('fullToday'), 'warn'); return render(true); }
     if (!force && billed(c) && !(isHost(c) && hostCanFix(c))) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; delete m.added; }
     m.at = Date.now();
@@ -4572,6 +4632,18 @@
     payGo: el => { try { navigator.clipboard.writeText(el.dataset.text).catch(() => { }); } catch (e) { } toast(t('amountCopied', { a: el.dataset.text })); },
     switchGroup: el => setGroup(el.dataset.id),
     joinGroup: () => joinPending(),
+    seatsSet: async el => {
+      if (!isAdmin()) return;
+      const cur = seatsOf(S.group);
+      const v = el.dataset.v === 'none' ? null : Math.max(0, (cur === null ? 5 : cur) + (cur === null && C.num(el.dataset.d) > 0 ? 0 : C.num(el.dataset.d)));
+      S.group.extraSeats = v; render(true);
+      await guardOk(S.store.patchGroup(S.gid, { extraSeats: v }));
+    },
+    makeCore: async el => {
+      if (!isAdmin()) return;
+      const k = el.dataset.key;
+      if (await guardOk(S.store.patchGroup(S.gid, { ['roster.' + k + '.extra']: null }))) toast(t('madeCore', { name: ((S.group.roster || {})[k] || {}).name || '' }));
+    },
     dirJoin: async el => {
       const gid = el.dataset.id, d = (S.dir || []).find(x => x.id === gid); if (!d) return;
       el.disabled = true;
@@ -7285,11 +7357,20 @@
       const r = billFor(c).rows.find(x => x.key === k); if (!r) return;
       const old = (c.payments || {})[k];
       const left = C.round2(Math.max(0, r.net) - C.confirmedOf(old));
+      /* "paid" never adds money on its own once an amount is written: typing 80 in "received" and then tapping "paid"
+         used to record the missing part too (80 + 16.69 = all paid). Now an amount already received stays as it is,
+         and the rest stays owed — to record more, the host writes the full amount in "received". */
+      if (el.checked && left > 0.009 && (C.confirmedOf(old) > 0.009 || Date.now() - (S.lastPaidAmountAt || 0) < 3000)) {
+        el.checked = false;
+        toast(t('paidPartialKept', { got: C.fmtMoney(C.confirmedOf(old)), left: C.fmtMoney(left) }), 'warn');
+        return render(true);
+      }
       const v = el.checked ? (left > 0.009 ? C.addPayment(old, left, (old && old.method) || 'instapay', 'confirmed', me()) : C.confirmPayment(old, me()) || old) : null;
       const np = Object.assign({}, c.payments); if (v) np[k] = v; else delete np[k]; c.payments = np; render(true);
       patch(c, { ['payments.' + k]: v || undefined });
     },
     paidAmount: el => {
+      S.lastPaidAmountAt = Date.now();
       const c = curCart(), k = el.dataset.key, a = C.round2(C.num(el.value));
       const old = (c.payments || {})[k];
       // the new total is kept as a dated line for the difference (a smaller amount is a correction line)

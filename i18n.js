@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    fullToday: "الطلب امتلأ النهارده", fullTodaySub: "العدد كمل (الأماكن الإضافية {n}). اطلب مع حد تاني أو جرّب بكرة.", seatsTitle: "عدد الناس في الطلب", seatsHint: "الأساسيين: اللي إنت ضفتهم بإيدك — بيطلبوا دايمًا. الإضافيين: أي حد دخل من اللينك — أول اللي يطلبوا ياخدوا الأماكن، ولما تكمل محدش تاني يقدر يطلب. تقدر تغيّر العدد في أي وقت.", seatsCore: "أساسيين {n}", seatsExtra: "إضافيين {u} من {n}", seatsExtraNoLimit: "إضافيين {u} (بدون حد)", seatsNoLimit: "بدون حد", extraChip: "إضافي", makeCore: "خليه أساسي", madeCore: "{name} بقى أساسي",
     backToNow: 'ارجع للمرحلة الحالية: {s}',
     missOneOf: 'واحد ما وصلش', qtyLessOk: '«{name}» بقى {n} — الحساب اتظبط', qtyGoneOk: '«{name}» اتشال — الحساب اتظبط',
     dnTitle: 'عليك فلوس من طلبات قبل كده', dnLead: 'يا {name}، لسه عليك {a} لـ {host}.', dnNote: 'المبلغ ده هيتضاف على فاتورة طلب النهارده، وتدفعه مع حساب النهارده.', dnOk: 'تمام، فهمت',
@@ -110,7 +111,7 @@ window.TARWEEQA_I18N = {
     stOrdersN: '{n} طلب', stPaidTot: 'اللي اتدفع', stPending: 'دفعة مستنية تأكيد', stPendingHint: 'مش محسوبة لحد ما تتأكد', stPendingTxt: 'دفعة {a} مستنية تأكيد (مش محسوبة لسه)',
     stPendingBanner: 'فيه {a} اتبلغ إنها اتدفعت ومستنية التأكيد — مش محسوبة في الرصيد لسه', stPaidLine: 'دفعة {m}', stCorrection: 'تصحيح مبلغ مدفوع', stOnOrder: 'اتسجلت على طلب {r}',
     stItemsN: '{n} صنف', stCoversN: 'دافع عن {n}', stPaidBy: 'دفعها عنه {name}', stPaidByTxt: 'نصيبه {a} دفعه {name}', stCovered: 'عن {name}',
-    stFood: 'الأكل', stChargesShort: 'توصيل ومصاريف', stChargesTot: 'إجمالي التوصيل والمصاريف', stDiscShort: 'خصم', stFor: 'كشف حساب السيد/ة', stAccountWith: 'الحساب مع', stPeriod: 'الفترة', stDetails: 'البيان', stColDue: 'عليه', stColPaid: 'دفع', stColBal: 'الرصيد', stTotals: 'الإجمالي', stRoundShort: 'تقريب', stRoundNote: 'اتقرّب {a} لأقرب جنيه', stShare: 'المطلوب من الطلب ده', stAfter: 'الرصيد بعدها',
+    stFood: 'الأكل', stChargesShort: 'توصيل ومصاريف', stChargesTot: 'إجمالي التوصيل والمصاريف', stDiscShort: 'خصم', stMissingItem: '{item} ما وصلش من المطعم — مش محسوب', stMovedItem: '{item} اتنقل لـ {name} — بيتحسب عليه', stNoteNothing: 'مفيش عليه حاجة من الطلب ده', stNoteAsked: 'كانت فاتورته {a} قبل التعديل', stFor: 'كشف حساب السيد/ة', stAccountWith: 'الحساب مع', stPeriod: 'الفترة', stDetails: 'البيان', stColDue: 'عليه', stColPaid: 'دفع', stColBal: 'الرصيد', stTotals: 'الإجمالي', stRoundShort: 'تقريب', stRoundNote: 'اتقرّب {a} لأقرب جنيه', stShare: 'المطلوب من الطلب ده', stAfter: 'الرصيد بعدها',
     stOpenOrder: 'افتح الطلب', stEmpty: 'مفيش طلبات ولا دفعات في الفترة دي', stShareWa: 'ابعته على واتساب', stSendWa: 'ابعته لـ {name}', stCopy: 'انسخ الكشف', stPrint: 'اطبع / PDF',
     stLegend: 'تحت كل مبلغ: الرصيد بعده — «عليه» يعني فلوس مطلوبة، «محفظة» يعني فلوس زيادة هتتخصم من الطلب الجاي.',
     ledgerTitle: 'كل الناس — كل الطلبات الجماعية', ledgerOwedAll: 'ليك عند الناس', ledgerWallets: 'في محافظهم', ledgerOwes: 'عليه {a}', ledgerWallet: 'محفظته {a}', ledgerClear: 'خالص', ledgerLive: 'محدّث تلقائيًا · آخر تحديث {t}', ledgerStale: 'مقدرتش أحدّث دلوقتي — دي آخر أرقام وصلت، دوس ↻', ledgerRefresh: 'حدّث دلوقتي', ledgerCheck: 'كل الفواتير {b} · اتحصّل {g} · الباقي {d}', ledgerPendTot: '{a} مستنية تأكيد',
@@ -214,7 +215,7 @@ window.TARWEEQA_I18N = {
     csWhy: 'المطلوب من الناس جه منين؟', csW1: 'اللي دفعته للمطعم', csW2: 'ناقص نصيبك إنت', csW3: 'حساب الناس في الطلب ده', csW4: 'تقريب حساب كل واحد لأقرب جنيه لفوق', csWrest: 'مصاريف المطعم المعتادة اللي ما اتخصمتش منك ({k})', csW5: 'فلوس عليهم من طلبات قبل كده', csW5b: 'فلوس ليهم في محافظهم من قبل كده', csW5hint: 'الحسابات القديمة بتتضاف على فاتورة النهارده بدل ما تتطلب لوحدها، والفلوس الزيادة اللي في المحافظ بتتخصم.',
     csRound: 'التقريب لأقرب جنيه {a}.', csOld: 'والمطلوب فيه {a} حسابات قديمة من طلبات قبل كده.',
     collectTitle: 'كشف التحصيل', updateInvoice: 'حدّث الفاتورة', makeInvoice: 'اطلع الفاتورة', sendOne: 'ابعت', sendAgainOne: 'ابعت تاني',
-    sentAt: 'اتبعتت {t}', notSent: 'لسه ما اتبعتتش', paidCheck: 'دفع', received: 'اتحوّل', shortBy: 'ناقص {a}', overBy: 'زيادة {a}',
+    sentAt: 'اتبعتت {t}', notSent: 'لسه ما اتبعتتش', paidCheck: 'دفع كله', received: 'اتحوّل', paidPartialKept: 'اتسجّل {got} بس — لسه عليه {left}. لو دفع الباقي اكتب المبلغ كله في «اتحوّل»', shortBy: 'ناقص {a}', overBy: 'زيادة {a}',
     csDue: 'المطلوب من الناس', csGot: 'اللي اتحصّل', csShort: 'عجز', csOver: 'زيادة', csEven: 'مظبوط',
     csCheck: 'دفعت لطلبات {p}، نصيبك {m}، يعني المفروض يتلم {c}.', myInvoice: 'فاتورتك', sendToMe: 'ابعتها لنفسي',
     myInvoiceHint: 'ابعت فاتورتك لنفسك على الواتساب تشوف شكلها بالظبط قبل ما تبعت للناس.', invoicesReady: 'الفواتير جاهزة',
@@ -495,6 +496,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    fullToday: "The order is full today", fullTodaySub: "All seats are taken ({n} extra places). Order with someone else or try tomorrow.", seatsTitle: "People in the order", seatsHint: "Core: the people you added yourself — they can always order. Extras: anyone who came in through the link — first to order take the places, and once they’re taken nobody else can order. Change the number any time.", seatsCore: "{n} core", seatsExtra: "extras {u} of {n}", seatsExtraNoLimit: "extras {u} (no limit)", seatsNoLimit: "No limit", extraChip: "Extra", makeCore: "Make core", madeCore: "{name} is core now",
     backToNow: 'Back to the current step: {s}',
     missOneOf: 'One didn\'t come', qtyLessOk: '“{name}” is now {n} — bill updated', qtyGoneOk: '“{name}” removed — bill updated',
     dnTitle: 'You still owe from earlier orders', dnLead: '{name}, you still owe {a} to {host}.', dnNote: 'This amount will be added to today\'s invoice, to pay with today\'s bill.', dnOk: 'OK, got it',
@@ -604,7 +606,7 @@ window.TARWEEQA_I18N = {
     stOrdersN: '{n} orders', stPaidTot: 'Paid', stPending: 'Payment waiting to be confirmed', stPendingHint: 'not counted until confirmed', stPendingTxt: 'payment of {a} waiting to be confirmed (not counted yet)',
     stPendingBanner: '{a} reported as paid, waiting to be confirmed — not counted in the balance yet', stPaidLine: '{m} payment', stCorrection: 'Payment correction', stOnOrder: 'recorded on the {r} order',
     stItemsN: '{n} items', stCoversN: 'pays for {n}', stPaidBy: 'paid by {name}', stPaidByTxt: 'share of {a} paid by {name}', stCovered: 'for {name}',
-    stFood: 'Food', stChargesShort: 'delivery & charges', stChargesTot: 'Total charges', stDiscShort: 'discount', stFor: 'Statement for', stAccountWith: 'Account with', stPeriod: 'Period', stDetails: 'Details', stColDue: 'Due', stColPaid: 'Paid', stColBal: 'Balance', stTotals: 'Totals', stRoundShort: 'rounding', stRoundNote: 'rounded up by {a}', stShare: 'Due for this order', stAfter: 'Balance after',
+    stFood: 'Food', stChargesShort: 'delivery & charges', stChargesTot: 'Total charges', stDiscShort: 'discount', stMissingItem: "{item} didn't come from the restaurant — not charged", stMovedItem: '{item} moved to {name} — charged to him', stNoteNothing: 'nothing to pay for this order', stNoteAsked: 'his invoice was {a} before the change', stFor: 'Statement for', stAccountWith: 'Account with', stPeriod: 'Period', stDetails: 'Details', stColDue: 'Due', stColPaid: 'Paid', stColBal: 'Balance', stTotals: 'Totals', stRoundShort: 'rounding', stRoundNote: 'rounded up by {a}', stShare: 'Due for this order', stAfter: 'Balance after',
     stOpenOrder: 'Open the order', stEmpty: 'No orders or payments in this period', stShareWa: 'Send on WhatsApp', stSendWa: 'Send to {name}', stCopy: 'Copy statement', stPrint: 'Print / PDF',
     stLegend: 'Under each amount: the balance after it — "due" is money owed, "wallet" is extra money taken off the next order.',
     ledgerTitle: 'Everyone — all groups', ledgerOwedAll: 'Owed to you', ledgerWallets: 'In their wallets', ledgerOwes: 'owes {a}', ledgerWallet: 'wallet {a}', ledgerClear: 'All clear', ledgerLive: 'Updates by itself · last {t}', ledgerStale: "Couldn't update right now — these are the last numbers, tap ↻", ledgerRefresh: 'Update now', ledgerCheck: 'All invoices {b} · collected {g} · left {d}', ledgerPendTot: '{a} waiting to be confirmed',
@@ -707,7 +709,7 @@ window.TARWEEQA_I18N = {
     csWhy: 'Where does the amount due come from?', csW1: 'You paid the restaurant', csW2: 'Minus your own share', csW3: "People's bills for this order", csW4: 'Each bill rounded up to the pound', csWrest: "Restaurant's usual charges you didn't pay ({k})", csW5: 'Owed from earlier orders', csW5b: 'Credit in their wallets from earlier', csW5hint: "Old balances are added to today's invoice instead of asked for separately; extra money in wallets is taken off.",
     csRound: 'Rounding {a}.', csOld: 'The amount due includes {a} from earlier orders.',
     collectTitle: 'Collection sheet', updateInvoice: 'Update invoice', makeInvoice: 'Make invoice', sendOne: 'Send', sendAgainOne: 'Send again',
-    sentAt: 'sent {t}', notSent: 'not sent yet', paidCheck: 'Paid', received: 'Received', shortBy: '{a} short', overBy: '{a} extra',
+    sentAt: 'sent {t}', notSent: 'not sent yet', paidCheck: 'Paid in full', received: 'Received', paidPartialKept: 'Recorded {got} only — {left} still owed. If he paid the rest, write the full amount in "Received"', shortBy: '{a} short', overBy: '{a} extra',
     csDue: 'Due from people', csGot: 'Collected', csShort: 'Short', csOver: 'Extra', csEven: 'Even',
     csCheck: 'You paid Talabat {p}, your share is {m}, so {c} should come in.', myInvoice: 'Your invoice', sendToMe: 'Send to myself',
     myInvoiceHint: 'Send your own invoice to yourself on WhatsApp to see exactly how it looks before sending to others.', invoicesReady: 'Invoices ready',
