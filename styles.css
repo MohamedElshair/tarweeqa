@@ -1869,3 +1869,6 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .chip-extra { background: var(--surface-2); color: var(--muted); }
 .full-note { background: var(--surface); border: 1px solid var(--line); border-inline-start: 4px solid var(--danger); border-radius: var(--r); padding: 12px 14px; margin: 8px 0; }
 .fn-title { font-weight: 700; margin: 0 0 4px; }
+.sb-field { display: flex; align-items: center; gap: 6px; font-size: .9rem; white-space: nowrap; }
+.sb-ctl { flex-wrap: wrap; }
+.sb-field input { width: 72px; padding: 6px 8px; text-align: center; font-size: 1.05rem; font-weight: 700; }
