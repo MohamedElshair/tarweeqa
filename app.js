@@ -4271,7 +4271,8 @@
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
   /* core and extra people: core = the people the host put on the list by hand; extra = anyone who came in through the link.
      The host sets how many extras may order each time (group.extraSeats, empty = no limit) and can change it any time. */
-  const groupOf = c => (S.groups || []).find(g => g.id === (c && c.groupId)) || S.group || {};
+  // the open group is the live copy (the list of groups can lag behind a change just made)
+  const groupOf = c => (S.group && (!c || !c.groupId || c.groupId === S.gid) ? S.group : (S.groups || []).find(g => g.id === c.groupId)) || S.group || {};
   const isExtra = (k, g) => !!(((g || S.group || {}).roster || {})[k] || {}).extra;
   const seatsOf = g => { const v = (g || S.group || {}).extraSeats; return v === null || v === undefined || v === '' ? null : C.num(v); };
   const hasSeat = (c, k) => { const m = (c.members || {})[k]; return !!(m && (m.items || []).length && m.status !== 'out'); };
@@ -4292,12 +4293,18 @@
     return `<div class="seats-bar">
       <span class="sb-main"><b>${esc(t('seatsCore', { n: core }))}</b> · ${esc(n === null ? t('seatsExtraNoLimit', { u: used }) : t('seatsExtra', { u: used, n }))}</span>
       <span class="sb-ctl">
+        <label class="sb-field"><span>${esc(t('seatsMax'))}</span>
+          <input class="tnum" type="number" inputmode="numeric" min="0" max="200" step="1" data-change="seatsInput" value="${n === null ? '' : n}" placeholder="${esc(t('seatsNoLimit'))}" aria-label="${esc(t('seatsMax'))}"></label>
         <button class="icon-btn" data-act="seatsSet" data-d="-1" aria-label="−"${n === 0 ? ' disabled' : ''}>−</button>
-        <b class="tnum">${n === null ? '∞' : n}</b>
         <button class="icon-btn" data-act="seatsSet" data-d="1" aria-label="+">+</button>
         ${n !== null ? `<button class="ghost small" data-act="seatsSet" data-v="none">${esc(t('seatsNoLimit'))}</button>` : ''}
       </span>
     </div>`;
+  }
+  async function setSeats(v) {
+    if (!isAdmin()) return;
+    S.group.extraSeats = v; render(true);
+    if (await guardOk(S.store.patchGroup(S.gid, { extraSeats: v }))) toast(v === null ? t('seatsSavedNone') : t('seatsSaved', { n: v }));
   }
   async function saveMember(c, key, m, force) {
     if (!isHost(c) && (m.items || []).length && m.status !== 'out' && seatFull(c, key)) { m.items = []; toast(t('fullToday'), 'warn'); return render(true); }
@@ -4632,12 +4639,9 @@
     payGo: el => { try { navigator.clipboard.writeText(el.dataset.text).catch(() => { }); } catch (e) { } toast(t('amountCopied', { a: el.dataset.text })); },
     switchGroup: el => setGroup(el.dataset.id),
     joinGroup: () => joinPending(),
-    seatsSet: async el => {
-      if (!isAdmin()) return;
+    seatsSet: el => {
       const cur = seatsOf(S.group);
-      const v = el.dataset.v === 'none' ? null : Math.max(0, (cur === null ? 5 : cur) + (cur === null && C.num(el.dataset.d) > 0 ? 0 : C.num(el.dataset.d)));
-      S.group.extraSeats = v; render(true);
-      await guardOk(S.store.patchGroup(S.gid, { extraSeats: v }));
+      setSeats(el.dataset.v === 'none' ? null : Math.max(0, (cur === null ? 0 : cur) + C.num(el.dataset.d)));
     },
     makeCore: async el => {
       if (!isAdmin()) return;
@@ -7271,6 +7275,11 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    // the host types how many extras may order (empty = no limit)
+    seatsInput: el => {
+      const raw = C.latinDigits(el.value.trim());
+      setSeats(raw === '' ? null : Math.max(0, Math.min(200, Math.round(C.num(raw)))));
+    },
     // site admin: the Tarweeqa wallet switches (fee on bills, wallet shown, limit enforced)
     twSet: async el => {
       if (!isSiteAdmin() || !S.store.walletSettings) return;
