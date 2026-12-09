@@ -1837,13 +1837,3 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .dn-list li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed #eccaca; }
 .dn-list b { color: #9b1c1c; }
 .dn-note { background: #fff4e0; border-radius: 12px; padding: 10px 12px; font-weight: 600; }
-
-/* ---------- today's orders: pick what a colleague picked ---------- */
-.menu-view { margin-bottom: 10px; }
-.today-picks > .small-text { margin: -4px 0 10px; }
-.dish-main .pick-who { display: flex; flex-direction: row; align-items: center; gap: 6px; margin-top: 6px; min-width: 0; }
-.pick-who small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pick-avs { display: inline-flex; flex: none; }
-.pick-avs .avatar { width: 22px; height: 22px; font-size: .7rem; border: 2px solid var(--surface); }
-.pick-avs .avatar + .avatar { margin-inline-start: -8px; }
-.today-picks + .ghost.block { margin-top: 6px; }
