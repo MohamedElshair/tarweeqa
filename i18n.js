@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    fullToday: "الطلب امتلأ النهارده", fullTodaySub: "العدد كمل (الأماكن الإضافية {n}). اطلب مع حد تاني أو جرّب بكرة.", seatsTitle: "عدد الناس في الطلب", seatsHint: "الأساسيين: اللي إنت ضفتهم بإيدك — بيطلبوا دايمًا. الإضافيين: أي حد دخل من اللينك — أول اللي يطلبوا ياخدوا الأماكن، ولما تكمل محدش تاني يقدر يطلب. تقدر تغيّر العدد في أي وقت.", seatsCore: "أساسيين {n}", seatsExtra: "إضافيين {u} من {n}", seatsExtraNoLimit: "إضافيين {u} (بدون حد)", seatsNoLimit: "بدون حد", extraChip: "إضافي", makeCore: "خليه أساسي", madeCore: "{name} بقى أساسي",
     backToNow: 'ارجع للمرحلة الحالية: {s}',
     missOneOf: 'واحد ما وصلش', qtyLessOk: '«{name}» بقى {n} — الحساب اتظبط', qtyGoneOk: '«{name}» اتشال — الحساب اتظبط',
     dnTitle: 'عليك فلوس من طلبات قبل كده', dnLead: 'يا {name}، لسه عليك {a} لـ {host}.', dnNote: 'المبلغ ده هيتضاف على فاتورة طلب النهارده، وتدفعه مع حساب النهارده.', dnOk: 'تمام، فهمت',
@@ -495,6 +496,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    fullToday: "The order is full today", fullTodaySub: "All seats are taken ({n} extra places). Order with someone else or try tomorrow.", seatsTitle: "People in the order", seatsHint: "Core: the people you added yourself — they can always order. Extras: anyone who came in through the link — first to order take the places, and once they’re taken nobody else can order. Change the number any time.", seatsCore: "{n} core", seatsExtra: "extras {u} of {n}", seatsExtraNoLimit: "extras {u} (no limit)", seatsNoLimit: "No limit", extraChip: "Extra", makeCore: "Make core", madeCore: "{name} is core now",
     backToNow: 'Back to the current step: {s}',
     missOneOf: 'One didn\'t come', qtyLessOk: '“{name}” is now {n} — bill updated', qtyGoneOk: '“{name}” removed — bill updated',
     dnTitle: 'You still owe from earlier orders', dnLead: '{name}, you still owe {a} to {host}.', dnNote: 'This amount will be added to today\'s invoice, to pay with today\'s bill.', dnOk: 'OK, got it',

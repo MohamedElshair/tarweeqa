@@ -107,7 +107,7 @@
   const openForMe = () => S.carts.filter(c => (stageOf(c) === 'ordering' || inGrace(c, me())) && (!c.solo || c.ownerId === me()) && people(c)[me()]).sort((a, b) => b.createdAt - a.createdAt);
   // the one order the sticky reminder is about: picked nothing yet, or picked but never pressed "I'm done"
   function nagCart() {
-    return openForMe().find(c => ['none', 'picking'].includes(personStatus(c, me()))) || null;
+    return openForMe().find(c => ['none', 'picking'].includes(personStatus(c, me())) && !seatFull(c, me())) || null;
   }
 
   // someone who manages this group order but doesn't order in it (e.g. the admin who made it)
@@ -117,7 +117,8 @@
     const out = {};
     const roster = (S.group && S.group.roster) || {};
     if (c && c.solo) { if (roster[c.ownerId]) out[c.ownerId] = Object.assign({ key: c.ownerId }, roster[c.ownerId]); else out[c.ownerId] = { key: c.ownerId, name: c.ownerName, phone: c.ownerPhone }; }
-    else for (const k of Object.keys(roster)) if (!notOrdering(k) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
+    // an extra (came in through the link) counts in an order only once he's in it — he isn't "waiting" on days he doesn't order
+    else for (const k of Object.keys(roster)) if ((!notOrdering(k) && !(c && roster[k].extra && k !== me())) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
     if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name, phone: c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
     // one person, one row: an "invited" row whose number belongs to someone with an account is that person — show only the account
     // (keep it only while it still holds choices of its own, so nothing he picked disappears)
@@ -174,12 +175,13 @@
       ta.remove(); toast(ok ? t('copied') : t('copyFail'), ok ? '' : 'warn');
     }
   }
+  const errMsg = e => /tq_full/.test(String(e && (e.message || e))) ? t('fullToday') : t('errWrite');
   async function guard(p) {
-    try { return await p; } catch (e) { console.warn(e); toast(t('errWrite'), 'warn'); return null; }
+    try { return await p; } catch (e) { console.warn(e); toast(errMsg(e), 'warn'); return null; }
   }
   // for calls that return nothing: true when it worked
   async function guardOk(p) {
-    try { await p; return true; } catch (e) { console.warn(e); toast(t('errWrite'), 'warn'); return false; }
+    try { await p; return true; } catch (e) { console.warn(e); toast(errMsg(e), 'warn'); return false; }
   }
 
   /* money between people: pairs[host][person] (see core.js) */
@@ -812,6 +814,8 @@
      Not a member: «ask to join». Whoever the host already put on the list gets in at once; anyone else waits for the
      host's OK (the host sees the request on the home page and approves or refuses). */
   async function loadDir() {
+    return;   // each host runs his own group order, reached by his own link: other people's orders aren't listed
+    // eslint-disable-next-line no-unreachable
     if (!S.store || !S.store.groupDirectory || !S.profile || document.visibilityState === 'hidden') return;
     let list; try { list = await S.store.groupDirectory(); } catch (e) { console.warn('dir', e); return; }
     if (!Array.isArray(list)) return;
@@ -826,6 +830,8 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDir(); });
   // compact: only groups ordering right now (home); full: all of them (group page)
   function dirSection(compact) {
+    return '';
+    // eslint-disable-next-line no-unreachable
     const list = (S.dir || []).filter(d => !compact || d.open);
     if (!list.length) return '';
     return `<section class="panel dir"><p class="label">🌐 ${esc(t(compact ? 'dirOpenNow' : 'dirTitle'))}</p>
@@ -900,6 +906,7 @@
     } else {
       const ms = memberStep(c, st); names = hostStepNames(); step = ms < 0 ? -1 : hostLife(c, st, waiting);
       btn = t(ms < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(ms, 3));
+      if (st === 'ordering' && seatFull(c, me())) btn = '';   // the order is full: nothing to pick
     }
     const usual = st === 'ordering' ? usualBox(c) : '';
     const ready = host && st === 'closed' && !stillPicking(c).length && eaters(c).length > 0;
@@ -911,13 +918,14 @@
       ${status ? `<p class="fc-status">${esc(status)}</p>` : ''}
       ${usual}
       ${step >= 0 ? `<ol class="fc-steps">${names.map((nm, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"><i>${i < step ? '✓' : i + 1}</i><span>${esc(nm)}</span></li>`).join('')}</ol>` : ''}
-      <button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>
+      ${btn || ready ? `<button class="${ready ? 'go-green' : 'primary block'}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''}>${ready ? '✅ ' + esc(t('readyBtn')) : esc(btn)}</button>` : ''}
     </article>`;
   }
   // "my usual order": the last thing I ordered (same restaurant or the same dishes here), one tap from today's card
   function usualBox(c) {
     const k = me(), m = (c.members || {})[k] || {};
     if ((m.items || []).length || m.status === 'out' || !people(c)[k]) return '';
+    if (seatFull(c, k)) return fullNote(c);
     const last = lastOrderOf(c, k); if (!last || !last.items.length) return '';
     const sum = last.items.reduce((s, i) => s + C.num(i.price) * C.num(i.qty || 1), 0);
     return `<div class="usual">
@@ -1383,7 +1391,7 @@
     const ppl = people(c);
     let body = '';
     if (sel === 0) body = `${seg([['people', esc(t('hSegPeople'))], ['mine', esc(ppl[me()] ? t('hSegMine') : t('tabForOthers'))]])}
-      ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) : ''}
+      ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) + seatsBar(c) : ''}
       ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
     else if (sel === 2) body = `${etaBox(c)}${!c.arrivedAt ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}${tabOrder(c, st, true)}`;
@@ -1696,6 +1704,7 @@
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
+    if (!forOther && open && !items.length && seatFull(c, key)) return fullNote(c);
 
     // orders the host started for someone and didn't finish: one tap back to them
     const unfinished = host && !c.solo ? Object.keys(ppl).filter(k => k !== me() && k !== key && ((c.members || {})[k] || {}).items && c.members[k].items.length && !c.members[k].done && c.members[k].status !== 'out') : [];
@@ -2915,7 +2924,7 @@
       const row = `<li class="person${editing === k ? ' editing' : ''}">
           ${av(p.name, k, p.guest ? ' ghosted' : '')}
           <span class="p-main"><strong>${esc(p.name)}${k === me() ? ` <small class="muted">(${esc(t('you'))})</small>` : ''}</strong>${adm ? `<small class="muted tnum" dir="ltr">${esc(localPhone(p.phone || ''))}</small>` : ''}${adm && p.guest ? `<small class="muted">${esc(p.phone ? t('gInvitedNotJoined') : t('gNoApp'))}</small>` : ''}</span>
-          <span class="p-side">${k === g.ownerId ? `<span class="chip chip-ordered">${esc(t('roleOwner'))}</span>` : (g.adminIds || []).includes(k) ? `<span class="chip chip-open">${esc(t('roleAdmin'))}</span>` : ''}${p.guest ? `<span class="chip chip-out">${esc(t('guest'))}</span>` : ''}
+          <span class="p-side">${isExtra(k) ? `<span class="chip chip-extra">${esc(t('extraChip'))}</span>${adm ? `<button class="ghost small" data-act="makeCore" data-key="${esc(k)}">⭐ ${esc(t('makeCore'))}</button>` : ''}` : ''}${k === g.ownerId ? `<span class="chip chip-ordered">${esc(t('roleOwner'))}</span>` : (g.adminIds || []).includes(k) ? `<span class="chip chip-open">${esc(t('roleAdmin'))}</span>` : ''}${p.guest ? `<span class="chip chip-out">${esc(t('guest'))}</span>` : ''}
             ${adm && p.guest && p.phone ? `<a class="icon-btn wa-mini" href="${esc(waLink(p.phone, t('msgGroupInviteTo', { name: p.name, g: g.name, link })))}" target="_blank" rel="noopener" aria-label="${esc(t('shareWa'))}">${waIcon()}</a>` : ''}
             ${adm ? `<button class="icon-btn" data-act="gEdit" data-key="${esc(k)}" aria-label="${esc(t('edit'))}">✎</button>` : ''}
           </span>
@@ -2940,6 +2949,7 @@
     if (gt === 'orders') inner = groupOrdersView(g) + dirSection(false);
     else if (gt === 'people') inner = `<section>
         <div class="section-head"><h2>${esc(t('membersN', { n: keys.length }))}</h2></div>
+        ${adm ? `<div class="panel seats-panel"><p class="label">👥 ${esc(t('seatsTitle'))}</p><p class="muted small-text">${esc(t('seatsHint'))}</p>${seatsBar({ groupId: g.id, members: {} })}</div>` : ''}
         <ul class="people">${keys.map(memberRow).join('')}</ul>
         ${adm && (g.memberUids || []).includes(me()) ? `<label class="panel switch-row"><input type="checkbox" data-change="iOrder"${notOrdering(me()) ? '' : ' checked'}>
           <span><strong>${esc(t('iOrderLbl'))}</strong><small class="muted">${esc(notOrdering(me()) ? t('iOrderOffHint') : t('iOrderOnHint'))}</small></span></label>` : ''}
@@ -4259,7 +4269,38 @@
     return { name: p.name || S.profile.name, phone: p.phone || '', status: 'in', items: [], done: false, guest: !!p.guest, at: Date.now() };
   }
   function actKey(c) { const ppl = people(c); return (isHost(c) && S.actFor && ppl[S.actFor]) ? S.actFor : me(); }
+  /* core and extra people: core = the people the host put on the list by hand; extra = anyone who came in through the link.
+     The host sets how many extras may order each time (group.extraSeats, empty = no limit) and can change it any time. */
+  const groupOf = c => (S.groups || []).find(g => g.id === (c && c.groupId)) || S.group || {};
+  const isExtra = (k, g) => !!(((g || S.group || {}).roster || {})[k] || {}).extra;
+  const seatsOf = g => { const v = (g || S.group || {}).extraSeats; return v === null || v === undefined || v === '' ? null : C.num(v); };
+  const hasSeat = (c, k) => { const m = (c.members || {})[k]; return !!(m && (m.items || []).length && m.status !== 'out'); };
+  const extrasIn = (c, skip) => { const g = groupOf(c); return Object.keys(c.members || {}).filter(k => k !== skip && isExtra(k, g) && hasSeat(c, k)).length; };
+  function seatFull(c, k) {
+    if (!c || c.solo) return false;
+    const g = groupOf(c), n = seatsOf(g);
+    return n !== null && isExtra(k, g) && !hasSeat(c, k) && extrasIn(c, k) >= n;
+  }
+  function fullNote(c) {
+    const g = groupOf(c);
+    return `<div class="full-note"><p class="fn-title">🚫 ${esc(t('fullToday'))}</p><p class="muted small-text">${esc(t('fullTodaySub', { n: seatsOf(g) }))}</p></div>`;
+  }
+  // host: how many extras may order, changed any time (applies to the order running now)
+  function seatsBar(c) {
+    const g = groupOf(c), n = seatsOf(g), used = extrasIn(c, null);
+    const core = Object.keys(g.roster || {}).filter(k => !isExtra(k, g)).length;
+    return `<div class="seats-bar">
+      <span class="sb-main"><b>${esc(t('seatsCore', { n: core }))}</b> · ${esc(n === null ? t('seatsExtraNoLimit', { u: used }) : t('seatsExtra', { u: used, n }))}</span>
+      <span class="sb-ctl">
+        <button class="icon-btn" data-act="seatsSet" data-d="-1" aria-label="−"${n === 0 ? ' disabled' : ''}>−</button>
+        <b class="tnum">${n === null ? '∞' : n}</b>
+        <button class="icon-btn" data-act="seatsSet" data-d="1" aria-label="+">+</button>
+        ${n !== null ? `<button class="ghost small" data-act="seatsSet" data-v="none">${esc(t('seatsNoLimit'))}</button>` : ''}
+      </span>
+    </div>`;
+  }
   async function saveMember(c, key, m, force) {
+    if (!isHost(c) && (m.items || []).length && m.status !== 'out' && seatFull(c, key)) { m.items = []; toast(t('fullToday'), 'warn'); return render(true); }
     if (!force && billed(c) && !(isHost(c) && hostCanFix(c))) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; delete m.added; }
     m.at = Date.now();
@@ -4591,6 +4632,18 @@
     payGo: el => { try { navigator.clipboard.writeText(el.dataset.text).catch(() => { }); } catch (e) { } toast(t('amountCopied', { a: el.dataset.text })); },
     switchGroup: el => setGroup(el.dataset.id),
     joinGroup: () => joinPending(),
+    seatsSet: async el => {
+      if (!isAdmin()) return;
+      const cur = seatsOf(S.group);
+      const v = el.dataset.v === 'none' ? null : Math.max(0, (cur === null ? 5 : cur) + (cur === null && C.num(el.dataset.d) > 0 ? 0 : C.num(el.dataset.d)));
+      S.group.extraSeats = v; render(true);
+      await guardOk(S.store.patchGroup(S.gid, { extraSeats: v }));
+    },
+    makeCore: async el => {
+      if (!isAdmin()) return;
+      const k = el.dataset.key;
+      if (await guardOk(S.store.patchGroup(S.gid, { ['roster.' + k + '.extra']: null }))) toast(t('madeCore', { name: ((S.group.roster || {})[k] || {}).name || '' }));
+    },
     dirJoin: async el => {
       const gid = el.dataset.id, d = (S.dir || []).find(x => x.id === gid); if (!d) return;
       el.disabled = true;
