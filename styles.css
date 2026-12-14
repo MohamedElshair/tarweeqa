@@ -3,6 +3,7 @@
   --bg: #FFF6E9;
   --surface: #FFFFFF;
   --surface-2: #F7ECDD;
+  --card: var(--surface);
   --fg: #2B1D14;
   --muted: #6B5646;
   --line: #EADBC6;
@@ -1692,7 +1693,7 @@ html, body { overflow-x: clip; }
 .eta-box.done b { font-size: 1.7rem; }
 
 /* "I want breakfast": one big button, then two short steps */
-.qk-cta { display: flex; align-items: center; gap: 14px; width: 100%; text-align: start; padding: 16px 18px; margin: 4px 0 14px; border: 0; border-radius: var(--r); background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.qk-cta { display: flex; align-items: center; gap: 14px; width: 100%; text-align: start; padding: 16px 18px; margin: 4px 0 14px; border: 0; border-radius: var(--r); background: var(--accent); color: var(--accent-ink); cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
 .qk-cta .qk-ico { font-size: 30px; line-height: 1; }
 .qk-cta strong { display: block; font-size: 1.15rem; }
 .qk-cta small { display: block; opacity: .9; font-size: .85rem; }
@@ -1700,14 +1701,14 @@ html, body { overflow-x: clip; }
 .qk-steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 4px 0 14px; counter-reset: qk; }
 .qk-steps li { flex: 1; counter-increment: qk; padding: 8px 10px; border-radius: 999px; background: var(--surface-2); font-size: .85rem; text-align: center; opacity: .7; }
 .qk-steps li::before { content: counter(qk) ". "; }
-.qk-steps li.on { background: var(--accent); color: #fff; opacity: 1; font-weight: 700; }
+.qk-steps li.on { background: var(--accent); color: var(--accent-ink); opacity: 1; font-weight: 700; }
 .qk-steps li.done { opacity: 1; }
 .qk-rest { flex-direction: row; align-items: center; justify-content: space-between; }
 .qk-people { margin: 0; }
 .qk-person { padding: 0; }
 .qk-tog { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 10px 4px; text-align: start; color: inherit; cursor: pointer; }
 .qk-tick { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; }
-.qk-person.on .qk-tick { background: var(--accent); border-color: transparent; color: #fff; }
+.qk-person.on .qk-tick { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
 .qk-tog .p-main { display: flex; flex-direction: column; }
 .ok-text { color: var(--ok); }
 /* the Tarweeqa wallet (commission owed to Tarweeqa), apart from everyday money */
@@ -1872,3 +1873,25 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .sb-field { display: flex; align-items: center; gap: 6px; font-size: .9rem; white-space: nowrap; }
 .sb-ctl { flex-wrap: wrap; }
 .sb-field input { width: 72px; padding: 6px 8px; text-align: center; font-size: 1.05rem; font-weight: 700; }
+
+/* Dark mode: the places that had fixed light colours follow the theme (text stays readable) */
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) .rmodal-box, :root:not([data-theme="light"]) .cs-row, :root:not([data-theme="light"]) .nag-bar.calm, :root:not([data-theme="light"]) .remind-all .wa.ghost-wa, :root:not([data-theme="light"]) .vx-files li, :root:not([data-theme="light"]) .vx-row, :root:not([data-theme="light"]) .cat-sort-list li, :root:not([data-theme="light"]) .wallet-panel select, :root:not([data-theme="light"]) .pf-chip, :root:not([data-theme="light"]) .dist-items .miss-btn, :root:not([data-theme="light"]) .refund-box .rf-st, :root:not([data-theme="light"]) .import .imp-way, :root:not([data-theme="light"]) .debt-notice { background: var(--surface); color: var(--fg); border-color: var(--line); }
+:root:not([data-theme="light"]) .sender.remind, :root:not([data-theme="light"]) .paid-check.warn, :root:not([data-theme="light"]) .st-adj, :root:not([data-theme="light"]) .pending-for, :root:not([data-theme="light"]) .join-req, :root:not([data-theme="light"]) .refund-box.rf-filed, :root:not([data-theme="light"]) .dn-note, :root:not([data-theme="light"]) .vx-hints, :root:not([data-theme="light"]) .vx-row.flagged, :root:not([data-theme="light"]) .vx-table tr.vx-low td { background: var(--sun-soft); color: var(--fg); border-color: color-mix(in srgb, var(--sun) 55%, transparent); }
+:root:not([data-theme="light"]) .paid-check.ok, :root:not([data-theme="light"]) .cs-row.paid, :root:not([data-theme="light"]) .close-box.closed, :root:not([data-theme="light"]) .refund-box.rf-done { background: var(--ok-soft); color: var(--fg); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+:root:not([data-theme="light"]) .miss-sum, :root:not([data-theme="light"]) .refund-box, :root:not([data-theme="light"]) .vx-row.flag-noPrice, :root:not([data-theme="light"]) .vx-row.flag-priceConflict, :root:not([data-theme="light"]) .vx-table tr.vx-err td { background: var(--accent-soft); color: var(--fg); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+:root:not([data-theme="light"]) .cs-sum, :root:not([data-theme="light"]) .vx-json pre, :root:not([data-theme="light"]) .dist-items .mv-pick { background: var(--surface-2); color: var(--fg); }
+:root:not([data-theme="light"]) .nag { background: var(--sun-soft); border-color: color-mix(in srgb, var(--sun) 55%, transparent); color: var(--fg); }
+:root:not([data-theme="light"]) .dist-items .miss-btn, :root:not([data-theme="light"]) .refund-box .rf-st, :root:not([data-theme="light"]) .vx-table tr.vx-err td { color: var(--danger); }
+:root:not([data-theme="light"]) .remind-all .wa.ghost-wa { color: var(--wa); border-color: var(--wa); }
+:root:not([data-theme="light"]) ::placeholder { color: var(--muted); opacity: .8; }
+}
+:root[data-theme="dark"] .rmodal-box, :root[data-theme="dark"] .cs-row, :root[data-theme="dark"] .nag-bar.calm, :root[data-theme="dark"] .remind-all .wa.ghost-wa, :root[data-theme="dark"] .vx-files li, :root[data-theme="dark"] .vx-row, :root[data-theme="dark"] .cat-sort-list li, :root[data-theme="dark"] .wallet-panel select, :root[data-theme="dark"] .pf-chip, :root[data-theme="dark"] .dist-items .miss-btn, :root[data-theme="dark"] .refund-box .rf-st, :root[data-theme="dark"] .import .imp-way, :root[data-theme="dark"] .debt-notice { background: var(--surface); color: var(--fg); border-color: var(--line); }
+:root[data-theme="dark"] .sender.remind, :root[data-theme="dark"] .paid-check.warn, :root[data-theme="dark"] .st-adj, :root[data-theme="dark"] .pending-for, :root[data-theme="dark"] .join-req, :root[data-theme="dark"] .refund-box.rf-filed, :root[data-theme="dark"] .dn-note, :root[data-theme="dark"] .vx-hints, :root[data-theme="dark"] .vx-row.flagged, :root[data-theme="dark"] .vx-table tr.vx-low td { background: var(--sun-soft); color: var(--fg); border-color: color-mix(in srgb, var(--sun) 55%, transparent); }
+:root[data-theme="dark"] .paid-check.ok, :root[data-theme="dark"] .cs-row.paid, :root[data-theme="dark"] .close-box.closed, :root[data-theme="dark"] .refund-box.rf-done { background: var(--ok-soft); color: var(--fg); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+:root[data-theme="dark"] .miss-sum, :root[data-theme="dark"] .refund-box, :root[data-theme="dark"] .vx-row.flag-noPrice, :root[data-theme="dark"] .vx-row.flag-priceConflict, :root[data-theme="dark"] .vx-table tr.vx-err td { background: var(--accent-soft); color: var(--fg); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+:root[data-theme="dark"] .cs-sum, :root[data-theme="dark"] .vx-json pre, :root[data-theme="dark"] .dist-items .mv-pick { background: var(--surface-2); color: var(--fg); }
+:root[data-theme="dark"] .nag { background: var(--sun-soft); border-color: color-mix(in srgb, var(--sun) 55%, transparent); color: var(--fg); }
+:root[data-theme="dark"] .dist-items .miss-btn, :root[data-theme="dark"] .refund-box .rf-st, :root[data-theme="dark"] .vx-table tr.vx-err td { color: var(--danger); }
+:root[data-theme="dark"] .remind-all .wa.ghost-wa { color: var(--wa); border-color: var(--wa); }
+:root[data-theme="dark"] ::placeholder { color: var(--muted); opacity: .8; }
