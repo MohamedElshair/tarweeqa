@@ -2090,6 +2090,26 @@
     return `<div class="chk-prog${d === n ? ' all' : ''}"><span>${esc(d === n ? t('checkedAll') : t('checkedN', { d, n }))}</span><span class="bar"><i style="width:${Math.round(d / n * 100)}%"></i></span>${d ? `<button class="link-btn" data-act="clearChecks">${esc(t('clearChecks'))}</button>` : ''}</div>`;
   }
   // the host takes an item out of someone's order himself (something the restaurant doesn't have), without sending it back
+  // the order, person by person (after the totals): who ordered what, and his subtotal
+  function perPerson(c, canFix) {
+    const ppl = people(c);
+    const keys = Object.keys(c.members || {}).filter(k => { const m = c.members[k]; return m && m.status !== 'out' && (m.items || []).length; })
+      .sort((a, b) => ((ppl[a] || c.members[a]).name || '').localeCompare((ppl[b] || c.members[b]).name || '', 'ar'));
+    if (!keys.length) return '';
+    return `<section class="per-person">
+      <h3>👥 ${esc(t('ppTitle', { n: keys.length }))}</h3>
+      ${keys.map(k => { const m = c.members[k], name = (ppl[k] || m).name || '';
+        return `<div class="pp-card">
+          <div class="pp-head"><strong>${esc(name)}${k === me() ? ' <small class="muted">' + esc(t('youTag')) + '</small>' : ''}</strong><b class="tnum">${esc(money(C.memberSubtotal(m)))}</b></div>
+          <ul class="pp-items">${(m.items || []).map((i, idx) => { const ck = 'rmi_' + k + '_' + idx; return `<li>
+            <span class="q tnum">${C.num(i.qty || 1)}×</span>
+            <span class="n">${esc(i.name)}${i.note ? ` <em>${esc(i.note)}</em>` : ''}</span>
+            <span class="p tnum">${i.price ? esc(C.fmtMoney(C.num(i.price) * C.num(i.qty || 1))) : '?'}</span>
+            ${canFix ? `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name }))}">${S.confirmKey === ck ? '✓' : '✕'}</button>` : ''}
+          </li>`; }).join('')}</ul>
+        </div>`; }).join('')}
+    </section>`;
+  }
   function whoChip(c, w) {
     if (w.key == null) return `<span class="who-chip">${esc(w.name)}</span>`;
     const ck = 'rmi_' + w.key + '_' + w.idx;
@@ -2108,11 +2128,10 @@
       <div class="ticket">
         <div class="ticket-head"><strong>${esc(r.name)}${srcInfo(c).list.length > 1 ? ` <small class="muted">· ${esc(srcName(srcInfo(c).list.find(y => y.id === srcInfo(c).cur)))}</small>` : ''}</strong><span class="muted tnum">${esc(fmtTime(Date.now()))}</span></div>
         ${checkProgress(c, agg)}
-        <div class="agg-tools"><label class="switch-lbl"><input type="checkbox" data-change="aggNames" ${S.aggNames ? 'checked' : ''}> 👥 ${esc(t('aggShowNames'))}</label></div>
-        <ul class="agg${S.aggNames ? '' : ' no-names'}">${agg.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id]; return `<li class="${on ? 'done' : ''}">
+        <ul class="agg no-names">${agg.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id]; return `<li class="${on ? 'done' : ''}">
           <label class="chk"><input type="checkbox" data-change="checkLine" data-id="${id}" ${on ? 'checked' : ''} ${host ? '' : 'disabled'} aria-label="${esc(t('markOrdered1'))}"></label>
           <span class="q tnum">${l.qty}×</span>
-          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}${S.aggNames ? `<small class="muted">${esc(t('forWho'))}: ${canFix ? l.who.map(w => whoChip(c, w)).join(' ') : l.who.map(w => esc(w.name) + (w.qty > 1 ? ' ×' + w.qty : '')).join(comma())}</small>` : ''}</span>
+          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}</span>
           <span class="p tnum">${l.price ? esc(C.fmtMoney(l.total)) : '?'}</span>
         </li>`; }).join('')}</ul>
         ${agg.lines.some(l => l.custom) ? `<p class="muted small-text">${esc(t('customOrderHint'))}</p>` : ''}
@@ -2124,9 +2143,10 @@
       <div class="btn-row">
         <button class="secondary" data-act="copy" data-text="${esc(text)}">${esc(t('copyOrder'))}</button>
         ${wa(waLink('', text), t('sendOrderWa'), '')}
-        ${links.talabat ? `<a class="secondary" href="${esc(links.talabat)}" target="_blank" rel="noopener">${esc(t('openRestTalabat'))} ↗</a>` : `<button class="secondary" data-act="openTalabat">${esc(t('openTalabat'))}</button>`}
+        ${links.talabat ? `<a class="secondary" href="${esc(appLink(links.talabat))}"${isAndroid() ? '' : ' target="_blank" rel="noopener"'}>${esc(t('openRestTalabat'))} ↗</a>` : `<button class="secondary" data-act="openTalabat">${esc(t('openTalabat'))}</button>`}
         ${links.web ? `<a class="secondary" href="${esc(links.web)}" target="_blank" rel="noopener">${esc(t('restPage'))} ↗</a>` : ''}
       </div>
+      ${perPerson(c, canFix)}
       ${r.phone ? `<p class="phone-line"><span>${esc(t('callRest'))}:</span> <a href="tel:${esc(C.latinDigits(r.phone).replace(/[^\d+]/g, ''))}" class="tnum" dir="ltr">${esc(r.phone)}</a></p>` : ''}
       ${(() => { const I = srcInfo(c), x = I.list.find(y => y.id === I.cur); if (!x || x.kind !== 'other' || !(x.phone || x.url)) return '';
         return `<p class="phone-line"><span>${esc(srcName(x))}:</span> ${x.phone ? `<a href="tel:${esc(C.latinDigits(x.phone).replace(/[^\d+]/g, ''))}" class="tnum" dir="ltr">${esc(x.phone)}</a>` : ''} ${cleanUrl(x.url) ? `<a href="${esc(cleanUrl(x.url))}" target="_blank" rel="noopener">${esc(t('openLink'))} ↗</a>` : ''}</p>`; })()}
@@ -6915,6 +6935,18 @@
   /* ---------- invoices ---------- */
   const ymd = ms => { const d = new Date(ms); return String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
   // Opens the Talabat app itself (no deep link to a restaurant: Talabat has no public integration).
+  const isAndroid = () => /android/i.test(navigator.userAgent || '');
+  // a talabat.com link opens in the Talabat app when it's installed; if not, Google Play opens on Talabat.
+  // (iPhone: the plain link — iOS hands talabat.com links to the app by itself.)
+  function appLink(url) {
+    if (!isAndroid()) return url;
+    try {
+      const u = new URL(url);
+      if (!/(^|\.)talabat\.com$/i.test(u.hostname)) return url;
+      return 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;package=com.talabat;S.browser_fallback_url='
+        + encodeURIComponent('https://play.google.com/store/apps/details?id=com.talabat') + ';end';
+    } catch (e) { return url; }
+  }
   function openTalabatApp() {
     const ua = navigator.userAgent || '';
     const web = 'https://www.talabat.com/egypt';
