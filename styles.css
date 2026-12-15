@@ -1895,3 +1895,15 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 :root[data-theme="dark"] .dist-items .miss-btn, :root[data-theme="dark"] .refund-box .rf-st, :root[data-theme="dark"] .vx-table tr.vx-err td { color: var(--danger); }
 :root[data-theme="dark"] .remind-all .wa.ghost-wa { color: var(--wa); border-color: var(--wa); }
 :root[data-theme="dark"] ::placeholder { color: var(--muted); opacity: .8; }
+/* host, collecting: who finished at a glance */
+.done-board { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
+.db-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.db-count { font-weight: 800; color: var(--ok); }
+.db-row { display: flex; flex-direction: column; gap: 6px; }
+.db-head { display: flex; justify-content: space-between; font-size: .88rem; font-weight: 700; color: var(--muted); }
+.db-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.db-name { padding: 4px 10px; border-radius: 999px; font-size: .88rem; font-weight: 600; border: 1px solid var(--line); background: var(--surface-2); }
+.db-done .db-name { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--fg); }
+.db-done .db-head { color: var(--ok); }
+.db-picking .db-name { background: var(--sun-soft); border-color: color-mix(in srgb, var(--sun) 55%, transparent); }
+.db-out .db-name { opacity: .6; text-decoration: line-through; }

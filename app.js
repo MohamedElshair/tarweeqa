@@ -129,6 +129,21 @@
     }
     return out;
   }
+  // host, collecting step: at a glance who finished, who's still choosing, who hasn't started, who's out
+  function doneBoard(c) {
+    const ppl = people(c), keys = Object.keys(ppl);
+    if (!keys.length) return '';
+    const groups = { done: [], picking: [], none: [], out: [] };
+    for (const k of keys) groups[personStatus(c, k)].push(k);
+    const nm = k => (ppl[k].name || '') + (k === me() ? ' ' + t('youTag') : '');
+    const row = (st, icon, label) => groups[st].length ? `<div class="db-row db-${st}">
+        <p class="db-head"><span>${icon} ${esc(label)}</span><b class="tnum">${groups[st].length}</b></p>
+        <div class="db-names">${groups[st].map(k => `<span class="db-name">${esc(nm(k))}</span>`).join('')}</div></div>` : '';
+    return `<section class="done-board" aria-label="${esc(t('dbTitle'))}">
+      <div class="db-top"><strong>${esc(t('dbTitle'))}</strong><span class="db-count tnum">${esc(t('dbCount', { d: groups.done.length, n: keys.length - groups.out.length }))}</span></div>
+      ${row('done', '✅', t('dbDone'))}${row('picking', '✏️', t('dbPicking'))}${row('none', '⏳', t('dbNone'))}${row('out', '🚫', t('dbOut'))}
+    </section>`;
+  }
   function personStatus(c, key) {
     const m = (c.members || {})[key];
     if (!m) return 'none';
@@ -1390,7 +1405,7 @@
     const seg = (pairs2) => `<div class="seg small step-seg">${pairs2.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>`;
     const ppl = people(c);
     let body = '';
-    if (sel === 0) body = `${seg([['people', esc(t('hSegPeople'))], ['mine', esc(ppl[me()] ? t('hSegMine') : t('tabForOthers'))]])}
+    if (sel === 0) body = `${!c.solo && !billed(c) ? doneBoard(c) : ''}${seg([['people', esc(t('hSegPeople'))], ['mine', esc(ppl[me()] ? t('hSegMine') : t('tabForOthers'))]])}
       ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) + seatsBar(c) : ''}
       ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
