@@ -135,13 +135,24 @@
     if (!keys.length) return '';
     const groups = { done: [], picking: [], none: [], out: [] };
     for (const k of keys) groups[personStatus(c, k)].push(k);
-    const nm = k => (ppl[k].name || '') + (k === me() ? ' ' + t('youTag') : '');
+    const nm = k => (ppl[k].name || ((c.members || {})[k] || {}).name || (ppl[k].phone ? localPhone(ppl[k].phone) : '—')) + (k === me() ? ' ' + t('youTag') : '');
+    const st0 = stageOf(c), canAct = !billed(c) && (st0 === 'ordering' || st0 === 'closed');
+    // the ones still to order: a tap opens WhatsApp with a reminder to that person
+    const rmMsg = k => t(personStatus(c, k) === 'none' ? 'msgRemindNone' : 'msgRemindPicking', { name: ppl[k].name, rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), link: cartLink(c) });
+    const chip = (k, st) => canAct && (st === 'none' || st === 'picking') && k !== me() && ppl[k].phone
+      ? `<a class="db-name db-rm" href="${esc(waLink(ppl[k].phone, rmMsg(k)))}" target="_blank" rel="noopener" title="${esc(t('remind'))}">🔔 ${esc(nm(k))}</a>`
+      : `<span class="db-name">${esc(nm(k))}</span>`;
     const row = (st, icon, label) => groups[st].length ? `<div class="db-row db-${st}">
         <p class="db-head"><span>${icon} ${esc(label)}</span><b class="tnum">${groups[st].length}</b></p>
-        <div class="db-names">${groups[st].map(k => `<span class="db-name">${esc(nm(k))}</span>`).join('')}</div></div>` : '';
+        <div class="db-names">${groups[st].map(k => chip(k, st)).join('')}</div></div>` : '';
+    const waitingN = groups.none.concat(groups.picking).filter(k => k !== me()).length;
     return `<section class="done-board" aria-label="${esc(t('dbTitle'))}">
       <div class="db-top"><strong>${esc(t('dbTitle'))}</strong><span class="db-count tnum">${esc(t('dbCount', { d: groups.done.length, n: keys.length - groups.out.length }))}</span></div>
       ${row('done', '✅', t('dbDone'))}${row('picking', '✏️', t('dbPicking'))}${row('none', '⏳', t('dbNone'))}${row('out', '🚫', t('dbOut'))}
+      ${canAct ? `<div class="btn-row tight db-acts">
+        ${waitingN ? `<button class="wa" data-act="remindOrderAll">${waIcon()} ${esc(t('dbRemindAll', { n: waitingN }))}</button>` : ''}
+        <button class="secondary" data-act="dbAdd">➕ ${esc(t('dbAdd'))}</button>
+      </div>${waitingN ? `<p class="muted small-text">${esc(t('dbTapHint'))}</p>` : ''}` : ''}
     </section>`;
   }
   function personStatus(c, key) {
@@ -2029,7 +2040,7 @@
     const grpMsg = t('msgRemindGroup', { rest: c.restaurant.name, time: fmtTime(c.closesAt), left: leftTok(c.closesAt), names: late.map(k => ppl[k].name).join(comma()), link: cartLink(c) });
     let remindAll = '';
     const q = S.sendQ && S.sendQ.mode === 'remindOrder' && S.sendQ.cartId === c.id ? S.sendQ : null;
-    if (host && open && q) {
+    if (host && (open || st === 'closed') && q) {
       const k = q.keys[q.i], p = ppl[k];
       if (p) remindAll = `<div class="sender remind remind-all">
           <div class="sender-top"><span class="tnum">🔔 ${esc(t('remindingN', { i: q.i + 1, n: q.keys.length }))}</span><button class="ghost small" data-act="stopSend">${esc(t('stop'))}</button></div>
@@ -5119,6 +5130,10 @@
       if (isSiteAdmin()) loadLedger();
       render(true);
     },
+    dbAdd: () => {
+      S.route.tab = 'people'; render(true);
+      setTimeout(() => { const e = document.querySelector('.add-people'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    },
     remindOrderAll: () => {
       const c = curCart(); if (!c) return;
       const ppl = people(c);
@@ -5126,6 +5141,7 @@
         .sort((a, b) => (ppl[b].phone ? 1 : 0) - (ppl[a].phone ? 1 : 0) || ppl[a].name.localeCompare(ppl[b].name));
       if (!keys.length) return toast(t('noOneElse'), 'warn');
       S.sendQ = { cartId: c.id, keys, i: 0, mode: 'remindOrder' };
+      if (isHost(c)) S.route.tab = 'people';
       render(true);
       setTimeout(() => { const e = document.querySelector('.remind-all'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
     },

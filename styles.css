@@ -1928,3 +1928,5 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .swap-list button { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); text-align: start; cursor: pointer; }
 .swap-list button.on { border-color: var(--accent); background: var(--accent-soft); }
 .swap-list li { width: 100%; display: block; }
+.db-name.db-rm { text-decoration: none; color: var(--fg); cursor: pointer; border-style: dashed; }
+.db-acts { margin-top: 2px; }
