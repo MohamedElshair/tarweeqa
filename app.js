@@ -5329,9 +5329,9 @@
     orderAdd: el => {
       const c = curCart(); if (!c) return;
       const { key, name, phone } = el.dataset;
-      const k = addToOrder(c, name, phone, el.dataset.in ? key : null);
-      S.actFor = k; S.route.tab = 'mine'; render(true); window.scrollTo(0, 0);
-      toast(t('personAdded', { name }));
+      addToOrder(c, name, phone, el.dataset.in ? key : null);
+      render(true);   // added to the list only — he orders for himself; the host reminds him (🔔 on his name)
+      toast(t('personAddedRemind', { name }));
     },
     addKnown: async el => {
       const { key, name, phone, acc } = el.dataset;
