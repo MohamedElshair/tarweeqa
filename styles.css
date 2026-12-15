@@ -1918,3 +1918,13 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .pp-items .n em { color: var(--muted); font-style: normal; font-size: .85rem; }
 .pp-items .p { font-weight: 600; }
 .pp-items .who-x { width: 28px; height: 28px; }
+/* host: change a person's sandwich */
+.pp-items li { grid-template-columns: auto 1fr auto auto auto; }
+.pp-edit { border: 0; background: var(--surface-2); color: var(--fg); border-radius: 999px; width: 28px; height: 28px; cursor: pointer; font-size: .9rem; }
+.pp-items li.swap-box { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin: 4px 0 8px; background: var(--surface-2); border-radius: var(--r-sm); }
+.swap-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .88rem; font-weight: 700; }
+.swap-qty { display: flex; align-items: center; gap: 8px; }
+.swap-list { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.swap-list button { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); text-align: start; cursor: pointer; }
+.swap-list button.on { border-color: var(--accent); background: var(--accent-soft); }
+.swap-list li { width: 100%; display: block; }

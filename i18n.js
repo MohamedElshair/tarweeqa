@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    swapFor: 'غيّر صنف {name}', swapTitle: 'غيّره بـ — نفس الكمية والملاحظة', swapDone: 'اتغيّر {a} ← {b} ({name})',
     ppTitle: 'كل واحد طلب إيه ({n})',
     youTag: '(انت)', dbTitle: 'مين خلص طلبه', dbCount: '{d} من {n} خلصوا', dbDone: 'خلصوا', dbPicking: 'بيختاروا — لسه ما أكدوش', dbNone: 'لسه ما بدأوش', dbOut: 'مش هيفطروا',
     seatsMax: 'أقصى عدد إضافيين', seatsSaved: 'تمام — أقصى عدد إضافيين {n}', seatsSavedNone: 'تمام — الإضافيين بدون حد',
@@ -499,6 +500,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    swapFor: 'Change {name}’s item', swapTitle: 'Change it to — same quantity and note', swapDone: '{a} → {b} ({name})',
     ppTitle: 'Who ordered what ({n})',
     youTag: '(you)', dbTitle: 'Who finished', dbCount: '{d} of {n} done', dbDone: 'Done', dbPicking: 'Choosing — not confirmed yet', dbNone: 'Haven’t started', dbOut: 'Not eating',
     seatsMax: 'Max extras', seatsSaved: 'Saved — up to {n} extras', seatsSavedNone: 'Saved — no limit on extras',

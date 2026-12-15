@@ -2105,10 +2105,23 @@
             <span class="q tnum">${C.num(i.qty || 1)}×</span>
             <span class="n">${esc(i.name)}${i.note ? ` <em>${esc(i.note)}</em>` : ''}</span>
             <span class="p tnum">${i.price ? esc(C.fmtMoney(C.num(i.price) * C.num(i.qty || 1))) : '?'}</span>
+            ${canFix ? `<button class="pp-edit" data-act="swapOpen" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('swapFor', { name }))}">✎</button>` : ''}
             ${canFix ? `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name }))}">${S.confirmKey === ck ? '✓' : '✕'}</button>` : ''}
-          </li>`; }).join('')}</ul>
+          </li>${canFix && S.swap && S.swap.cid === c.id && S.swap.key === k && S.swap.idx === idx ? swapBox(c, i) : ''}`; }).join('')}</ul>
         </div>`; }).join('')}
     </section>`;
+  }
+  // host: change one person's sandwich (same quantity and note) or its quantity
+  function swapBox(c, it) {
+    const menu = (c.menu || []).filter(x => !x.hidden);
+    return `<li class="swap-box">
+      <div class="swap-top"><span>${esc(t('swapTitle'))}</span>
+        <span class="swap-qty"><button class="icon-btn" data-act="swapQty" data-d="-1"${C.num(it.qty || 1) <= 1 ? ' disabled' : ''}>−</button><b class="tnum">${C.num(it.qty || 1)}</b><button class="icon-btn" data-act="swapQty" data-d="1">+</button></span>
+        <button class="ghost small" data-act="swapClose">${esc(t('close'))}</button></div>
+      <input class="search" data-input="swapQ" placeholder="${esc(t('search'))}" autocomplete="off">
+      <ul class="swap-list">${menu.map(x => `<li data-name="${esc(C.normName(x.name))}"><button class="${x.id === it.menuId ? 'on' : ''}" data-act="swapTo" data-id="${esc(x.id)}">
+        <span>${esc(x.name)}</span><b class="tnum">${x.price ? esc(C.fmtMoney(x.price)) : '?'}</b></button></li>`).join('')}</ul>
+    </li>`;
   }
   function whoChip(c, w) {
     if (w.key == null) return `<span class="who-chip">${esc(w.name)}</span>`;
@@ -5245,6 +5258,30 @@
         toast(t('moveItemDone', { item: it.name, a: from.name || (ppl[M.k] || {}).name || '', b: dest.name || (ppl[to] || {}).name || '' }));
       }
     },
+    swapOpen: el => {
+      const c = curCart(); if (!c) return;
+      const k = el.dataset.key, idx = Number(el.dataset.idx);
+      S.swap = S.swap && S.swap.key === k && S.swap.idx === idx ? null : { cid: c.id, key: k, idx };
+      render(true);
+      setTimeout(() => { const b = document.querySelector('.swap-box input'); if (b) b.focus({ preventScroll: true }); }, 50);
+    },
+    swapClose: () => { S.swap = null; render(true); },
+    swapQty: el => {
+      const c = curCart(), W = S.swap; if (!c || !W || billed(c) || !isHost(c)) return;
+      const m = JSON.parse(JSON.stringify((c.members || {})[W.key] || {})), it = (m.items || [])[W.idx]; if (!it) return;
+      it.qty = Math.max(1, C.num(it.qty || 1) + C.num(el.dataset.d));
+      saveMember(c, W.key, m);
+    },
+    swapTo: el => {
+      const c = curCart(), W = S.swap; if (!c || !W || billed(c) || !isHost(c)) return;
+      const mi = (c.menu || []).find(x => x.id === el.dataset.id); if (!mi) return;
+      const m = JSON.parse(JSON.stringify((c.members || {})[W.key] || {})), it = (m.items || [])[W.idx]; if (!it) return;
+      const was = it.name;
+      m.items[W.idx] = { id: rid(8), menuId: mi.id, name: mi.name, price: mi.price, qty: C.num(it.qty || 1), note: it.note || '' };
+      S.swap = null;
+      saveMember(c, W.key, m);
+      toast(t('swapDone', { a: was, b: mi.name, name: m.name || (people(c)[W.key] || {}).name || '' }));
+    },
     rmItem: el => {
       const c = curCart(); if (!c || billed(c) || !isHost(c)) return;
       const k = el.dataset.key, idx = Number(el.dataset.idx), ck = 'rmi_' + k + '_' + idx;
@@ -8056,6 +8093,9 @@
       let any = false;
       document.querySelectorAll('.known-list .person').forEach(li => { const show = !q || li.dataset.name.includes(q) || (qd.length > 2 && li.dataset.phone.includes(qd)); li.hidden = !show; if (show) any = true; });
       const nm = $('#add-none'); if (nm) nm.hidden = any;
+    } else if (el.dataset.input === 'swapQ') {
+      const q = C.normName(el.value);
+      document.querySelectorAll('.swap-list li').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q); });
     } else if (el.dataset.input === 'qkQ' || el.dataset.input === 'qkPQ') {
       const q = C.normName(el.value), qd = el.value.replace(/\D/g, '');
       document.querySelectorAll(el.dataset.input === 'qkQ' ? '.qk-rests li' : '.qk-people li').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q) && !(qd.length > 2 && (li.dataset.phone || '').includes(qd)); });
