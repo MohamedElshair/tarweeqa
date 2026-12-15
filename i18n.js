@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    personAddedRemind: '{name} اتضاف — دوس على اسمه 🔔 تبعتله يطلب',
     dbRemindAll: 'ذكّر اللي لسه ({n})', dbAdd: 'ضيف ناس', dbTapHint: 'دوس على اسم أي حد عليه 🔔 يتبعتله تذكير على واتساب.',
     swapFor: 'غيّر صنف {name}', swapTitle: 'غيّره بـ — نفس الكمية والملاحظة', swapDone: 'اتغيّر {a} ← {b} ({name})',
     ppTitle: 'كل واحد طلب إيه ({n})',
@@ -501,6 +502,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    personAddedRemind: '{name} added — tap his name 🔔 to ask him to order',
     dbRemindAll: 'Remind the rest ({n})', dbAdd: 'Add people', dbTapHint: 'Tap a name with 🔔 to send that person a WhatsApp reminder.',
     swapFor: 'Change {name}’s item', swapTitle: 'Change it to — same quantity and note', swapDone: '{a} → {b} ({name})',
     ppTitle: 'Who ordered what ({n})',
