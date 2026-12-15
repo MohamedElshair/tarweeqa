@@ -119,7 +119,7 @@
     if (c && c.solo) { if (roster[c.ownerId]) out[c.ownerId] = Object.assign({ key: c.ownerId }, roster[c.ownerId]); else out[c.ownerId] = { key: c.ownerId, name: c.ownerName, phone: c.ownerPhone }; }
     // an extra (came in through the link) counts in an order only once he's in it — he isn't "waiting" on days he doesn't order
     else for (const k of Object.keys(roster)) if ((!notOrdering(k) && !(c && roster[k].extra && k !== me())) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
-    if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name, phone: c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
+    if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name || (out[k] || {}).name, phone: c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
     // one person, one row: an "invited" row whose number belongs to someone with an account is that person — show only the account
     // (keep it only while it still holds choices of its own, so nothing he picked disappears)
     const accPh = new Set(Object.values(out).filter(p => !p.guest && p.phone).map(p => C.normPhone(p.phone)));
@@ -150,7 +150,6 @@
       <div class="db-top"><strong>${esc(t('dbTitle'))}</strong><span class="db-count tnum">${esc(t('dbCount', { d: groups.done.length, n: keys.length - groups.out.length }))}</span></div>
       ${row('done', '✅', t('dbDone'))}${row('picking', '✏️', t('dbPicking'))}${row('none', '⏳', t('dbNone'))}${row('out', '🚫', t('dbOut'))}
       ${canAct ? `<div class="btn-row tight db-acts">
-        ${waitingN ? `<button class="wa" data-act="remindOrderAll">${waIcon()} ${esc(t('dbRemindAll', { n: waitingN }))}</button>` : ''}
         <button class="secondary" data-act="dbAdd">➕ ${esc(t('dbAdd'))}</button>
       </div>${waitingN ? `<p class="muted small-text">${esc(t('dbTapHint'))}</p>` : ''}` : ''}
     </section>`;
