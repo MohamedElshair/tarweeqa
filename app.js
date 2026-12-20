@@ -3527,6 +3527,7 @@
       </div>
       <div class="btn-row">
         <button class="primary small" data-act="editItemDone">✓ ${esc(t('done'))}</button>
+        <button class="secondary small" data-act="dupItem" data-id="${esc(it.id)}">⧉ ${esc(t('dupItem'))}</button>
         <button class="danger-ghost small" data-act="draftDelItem" data-id="${esc(it.id)}">${esc(t('delete'))}</button>
       </div>
     </li>`;
@@ -4594,6 +4595,20 @@
       setTimeout(() => { const pr = $('#ai-price'); if (pr) pr.focus({ preventScroll: true }); }, 350);
     },
     itemPhotoDel: el => { syncDraft(); const it = S.draft && S.draft.items.find(x => x.id === el.dataset.id); if (!it) return; delete it.photo; render(true); saveBarState(); },
+    // a copy of an item right under it, in the same section (price, description, photo, choices), opened to edit
+    dupItem: el => {
+      syncDraft(); const d = S.draft; if (!d) return;
+      const i = d.items.findIndex(x => x.id === el.dataset.id); if (i < 0) return;
+      const { id, at, fresh, oldPrice, ...rest } = d.items[i];
+      const copy = Object.assign(clone(rest), { id: rid(8), name: rest.name + ' ' + t('dupSuffix'), fresh: true, at: Date.now() });
+      d.items.splice(i + 1, 0, copy);
+      S.editItem = copy.id; render(true); saveBarState();
+      setTimeout(() => {
+        const n = document.querySelector(`[data-change="itemName"][data-id="${copy.id}"]`);
+        if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); n.select(); }
+      }, 40);
+      toast(t('dupDone'));
+    },
     editItemDone: () => { syncDraft(); const prev = S.editItem; S.editItem = null; if (!prev || !redrawItem(prev)) render(true); saveBarState(); },
     pickStart: () => { syncDraft(); S.pickMode = !S.pickMode; S.picked = new Set(); S.editItem = null; S.confirmKey = null; render(true); },
     pickDone: () => { S.pickMode = false; S.picked = new Set(); render(true); },
