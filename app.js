@@ -1734,7 +1734,8 @@
     const open = st === 'ordering' || inGrace(c, key);
     // the host can still fix items after ordering (wrong item, swap) until the bill is final (receipt saved / paid)
     // the host can still fix an order after the receipt and invoices (until the account is closed): invoices update themselves
-    const canEdit = (open && !billed(c)) || (host && (st === 'closed' || st === 'ordered') && stageOf(c) !== 'settled');
+    // the host/admin is never locked out: closing time, receipt, invoices or a closed account close it for the others only
+    const canEdit = (open && !billed(c)) || (host && stageOf(c) !== 'cancelled');
     const items = m.items || [];
     const forOther = key !== me();
     const who = forOther ? ppl[key].name : '';
@@ -4343,8 +4344,18 @@
       el.classList.toggle('soon', left < 5 * 60000);
     });
     const states = S.carts.map(stageOf).join(',');
-    if (lastStates && states !== lastStates) scheduleRender();
+    if (lastStates && states !== lastStates) {
+      scheduleRender();
+      // closing time just passed on an order I run: tell me (the others already see it closed)
+      const was = S._stageById || {};
+      S.carts.forEach(c => { if (was[c.id] === 'ordering' && stageOf(c) === 'closed' && isHost(c) && !c.solo) {
+        const ks = eaters(c).filter(k => !(c.members[k] || {}).done && k !== me());
+        toast(t('closedForThem', { n: eaters(c).length - ks.length, m: ks.length }));
+        try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { }
+      } });
+    }
     lastStates = states;
+    S._stageById = Object.fromEntries(S.carts.map(c => [c.id, stageOf(c)]));
     if (Date.now() - lastSch > 5000) { lastSch = Date.now(); try { runScheduleLocal(); } catch (e) { console.warn(e); } }
     try { ledgerTick(); } catch (e) { console.warn(e); }
     if (Date.now() - (S._drawnAt || 0) > 30000) scheduleRender();   // "x minutes ago" and the like stay fresh
@@ -4400,7 +4411,7 @@
   }
   async function saveMember(c, key, m, force) {
     if (!isHost(c) && (m.items || []).length && m.status !== 'out' && seatFull(c, key)) { m.items = []; toast(t('fullToday'), 'warn'); return render(true); }
-    if (!force && billed(c) && !(isHost(c) && hostCanFix(c))) { toast(t('billedLocked'), 'warn'); return render(true); }
+    if (!force && billed(c) && !isHost(c)) { toast(t('billedLocked'), 'warn'); return render(true); }
     if (key === me()) { m.name = S.profile.name; m.phone = S.profile.phone; delete m.added; }
     m.at = Date.now();
     await guard(S.store.setMember(S.gid, c.id, key, m));

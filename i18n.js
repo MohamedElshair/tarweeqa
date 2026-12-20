@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    closedForThem: '⏰ وقت الطلب خلص واتقفل على الناس ({n} خلصوا، {m} لسه). انت كأدمن تقدر تكمّل وتعدّل عادي.',
     personAddedRemind: '{name} اتضاف — دوس على اسمه 🔔 تبعتله يطلب',
     dbRemindAll: 'ذكّر اللي لسه ({n})', dbAdd: 'ضيف ناس', dbTapHint: 'دوس على اسم أي حد عليه 🔔 يتبعتله تذكير على واتساب.',
     swapFor: 'غيّر صنف {name}', swapTitle: 'غيّره بـ — نفس الكمية والملاحظة', swapDone: 'اتغيّر {a} ← {b} ({name})',
@@ -503,6 +504,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    closedForThem: '⏰ Ordering time is up and closed for everyone ({n} done, {m} still picking). As admin you can still add and edit.',
     personAddedRemind: '{name} added — tap his name 🔔 to ask him to order',
     dbRemindAll: 'Remind the rest ({n})', dbAdd: 'Add people', dbTapHint: 'Tap a name with 🔔 to send that person a WhatsApp reminder.',
     swapFor: 'Change {name}’s item', swapTitle: 'Change it to — same quantity and note', swapDone: '{a} → {b} ({name})',
