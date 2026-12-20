@@ -364,7 +364,7 @@ window.TARWEEQA_I18N = {
     personName: 'الاسم', personPhoneOpt: 'الموبايل (اختياري)',
 
     restLibHint: 'المطاعم دي مشتركة لكل اللي في الطلب الجماعي. أي حد يضيف أو يعدّل منيو.',
-    restName: 'اسم المطعم', restPhone: 'تليفون المطعم', talabatUrl: 'رابط المطعم على طلبات (اختياري)',
+    restName: 'اسم المطعم', restPhone: 'تليفون المطعم', restPhones: 'تليفونات المطعم', restPhoneMore: 'رقم تاني', restPhoneN: 'رقم {n}', restPhoneAdd: 'ضيف رقم تاني', restPhoneDel: 'شيل الرقم', restPhonesHint: 'تقدر تحط أكتر من رقم. أرقام الموبايل هيظهر جنبها زرار يبعت الأوردر واتساب.', restPhonesTitle: 'تليفونات المطعم', callBtn: 'اتصال', sendOrderRest: 'ابعت الأوردر واتساب', talabatUrl: 'رابط المطعم على طلبات (اختياري)',
     typicalCharges: 'المصاريف المعتادة', typicalChargesHint: 'من صفحة الدفع في طلبات. بنستخدمها عشان كل واحد يعرف حسابه المتوقع قبل ما تطلبوا.',
     taxPct: 'الضريبة %', tipUsual: 'تيبس معتاد', serviceAmt: 'الخدمة (ج)', taxAmt: 'الضريبة (ج)', tqRestFee: 'رسوم ترويقة (ج)', wasPct: 'كانت {p}% — اكتب المبلغ', feesAmtHint: 'اكتب المبالغ زي ما مكتوبة في الفاتورة بالجنيه. الخدمة والضريبة بتتقسم على حسب أكل كل واحد، والتوصيل بالتساوي، ورسوم ترويقة مبلغ على كل فرد (ما عدا صاحب الطلب).',
     receiptToMenu2: 'اتقرا {o} إيصال: اتحدّث سعر {u} صنف واتضاف {a} صنف جديد، ونسبة الخدمة والتوصيل اتحدّثوا. راجع الأصفر.', receiptDup: 'وفيه {n} صورة مكررة لنفس الطلب اتجاهلت.',
@@ -864,7 +864,7 @@ window.TARWEEQA_I18N = {
     personName: 'Name', personPhoneOpt: 'Mobile (optional)',
 
     restLibHint: 'These restaurants are shared by the whole group. Anyone can add one or edit a menu.',
-    restName: 'Restaurant name', restPhone: 'Restaurant phone', talabatUrl: 'Talabat link (optional)',
+    restName: 'Restaurant name', restPhone: 'Restaurant phone', restPhones: 'Restaurant phones', restPhoneMore: 'Another number', restPhoneN: 'Number {n}', restPhoneAdd: 'Add another number', restPhoneDel: 'Remove the number', restPhonesHint: 'You can add more than one number. Mobile numbers get a button that sends the order on WhatsApp.', restPhonesTitle: 'Restaurant phones', callBtn: 'Call', sendOrderRest: 'Send the order on WhatsApp', talabatUrl: 'Talabat link (optional)',
     typicalCharges: 'Usual charges', typicalChargesHint: "From Talabat's checkout page. Used to show everyone their expected share before you order.",
     taxPct: 'Tax %', tipUsual: 'Usual tip', serviceAmt: 'Service (EGP)', taxAmt: 'Tax (EGP)', tqRestFee: 'Tarweeqa fee (EGP)', wasPct: 'Was {p}% — type the amount', feesAmtHint: 'Type the amounts as they appear on the invoice. Service and tax are shared by what each person ordered, delivery equally, and the Tarweeqa fee is a fixed amount per person (except the order owner).',
     receiptToMenu2: 'Read {o} receipts: updated {u} prices, added {a} new items, and refreshed the service % and delivery. Check the yellow ones.', receiptDup: '{n} duplicate screenshots of the same order were skipped.',
