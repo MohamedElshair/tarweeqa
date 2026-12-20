@@ -649,6 +649,15 @@
   const icoPeople = () =>svg('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 3.5a4 4 0 0 1 0 7.5M18.5 14.5c2.1.9 3.5 3.3 3.5 6.5');
   function plusIcon() { return `<svg viewBox="0 0 20 20" class="ico" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`; }
   function waIcon() { return `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.7a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 19.9Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.7 4.2 3.7 1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.4Z"/></svg>`; }
+  // a restaurant's phone numbers (restaurant.phones; older restaurants have only restaurant.phone)
+  function restPhones(r, keepEmpty) {
+    const list = r && Array.isArray(r.phones) && r.phones.length ? r.phones : [r && r.phone];
+    const out = [];
+    for (const v of list) { const x = String(v || '').trim(); if (keepEmpty || (x && !out.some(y => C.latinDigits(y).replace(/\D/g, '') === C.latinDigits(x).replace(/\D/g, '')))) out.push(x); }
+    return out;
+  }
+  const telHref = n => 'tel:' + C.latinDigits(n).replace(/[^\d+]/g, '');
+  const canWa = n => C.isEgMobile(C.normPhone(n)) || /^\+/.test(String(n).trim());
   const wa = (href, label, cls) => `<a class="wa ${cls || 'small'}" href="${esc(href)}" target="_blank" rel="noopener">${waIcon()} ${esc(label)}</a>`;
   // "remind" on an order: opens WhatsApp and counts the reminder; how many times so far shows next to the button
   const remindN = (c, key) => C.num(((c && c.remindN) || {})[key]);
@@ -2169,8 +2178,12 @@
         ${links.talabat ? `<a class="secondary" href="${esc(appLink(links.talabat))}"${isAndroid() ? '' : ' target="_blank" rel="noopener"'}>${esc(t('openRestTalabat'))} ↗</a>` : `<button class="secondary" data-act="openTalabat">${esc(t('openTalabat'))}</button>`}
         ${links.web ? `<a class="secondary" href="${esc(links.web)}" target="_blank" rel="noopener">${esc(t('restPage'))} ↗</a>` : ''}
       </div>
+      ${(() => { const live = (S.restaurants || []).find(x => x.id === c.restaurantId); const phs = restPhones(live && restPhones(live).length ? live : r); if (!phs.length) return '';
+        return `<div class="rest-phones"><p class="label">📞 ${esc(t('restPhonesTitle'))}</p>${phs.map(n => `<div class="rp-row">
+          <a class="rp-num tnum" dir="ltr" href="${esc(telHref(n))}">${esc(n)}</a>
+          <span class="rp-acts"><a class="secondary small as-btn" href="${esc(telHref(n))}">📞 ${esc(t('callBtn'))}</a>
+          ${canWa(n) ? wa(waLink(n, text), t('sendOrderRest'), 'small') : ''}</span></div>`).join('')}</div>`; })()}
       ${perPerson(c, canFix)}
-      ${r.phone ? `<p class="phone-line"><span>${esc(t('callRest'))}:</span> <a href="tel:${esc(C.latinDigits(r.phone).replace(/[^\d+]/g, ''))}" class="tnum" dir="ltr">${esc(r.phone)}</a></p>` : ''}
       ${(() => { const I = srcInfo(c), x = I.list.find(y => y.id === I.cur); if (!x || x.kind !== 'other' || !(x.phone || x.url)) return '';
         return `<p class="phone-line"><span>${esc(srcName(x))}:</span> ${x.phone ? `<a href="tel:${esc(C.latinDigits(x.phone).replace(/[^\d+]/g, ''))}" class="tnum" dir="ltr">${esc(x.phone)}</a>` : ''} ${cleanUrl(x.url) ? `<a href="${esc(cleanUrl(x.url))}" target="_blank" rel="noopener">${esc(t('openLink'))} ↗</a>` : ''}</p>`; })()}
       ${host && (st === 'ordering' || st === 'closed') ? `<button class="primary block big" data-act="markOrdered">✓ ${esc(t('markOrdered'))}</button><p class="muted small-text center">${esc(t('markOrderedHint'))}</p>` : ''}
@@ -3554,6 +3567,8 @@
     d.fees = clone(ds.fees || {});
     d.orderVia = ds.kind === 'talabat' ? 'talabat' : 'phone';
     d.sources = d.sources.map(x => { const o = { id: x.id, kind: x.kind || 'other', fees: x.fees || {} }; if (x.name) o.name = x.name; if (x.phone) o.phone = x.phone; if (x.url) o.url = x.url; if (x.feesAt) o.feesAt = x.feesAt; return o; });
+    d.phones = restPhones(d); d.phone = d.phones[0] || '';
+    if (!d.phones.length) delete d.phones;
     delete d._src;
     return d;
   }
@@ -3745,7 +3760,11 @@
           </div>
         </div>
         <label class="field"><span>${esc(t('restName'))}</span><input id="r-name" data-draft="name" value="${esc(d.name)}"></label>
-        <label class="field"><span>${esc(t('restPhone'))}</span><input id="r-phone" data-draft="phone" type="tel" dir="ltr" value="${esc(d.phone)}"></label>
+        ${(() => { const ph = restPhones(d, true); if (!ph.length) ph.push(''); return `<div class="field r-phones"><span>${esc(t('restPhones'))}</span>
+          ${ph.map((v, i) => `<div class="phone-row"><input${i ? '' : ' id="r-phone"'} data-rphone="${i}" type="tel" inputmode="tel" dir="ltr" value="${esc(v)}" placeholder="${esc(i ? t('restPhoneMore') : '01xxxxxxxxx')}" aria-label="${esc(t('restPhoneN', { n: i + 1 }))}">
+            ${ph.length > 1 ? `<button type="button" class="icon-btn" data-act="rPhoneDel" data-i="${i}" aria-label="${esc(t('restPhoneDel'))}" title="${esc(t('restPhoneDel'))}">✕</button>` : ''}</div>`).join('')}
+          <button type="button" class="ghost small" data-act="rPhoneAdd">＋ ${esc(t('restPhoneAdd'))}</button>
+          <small class="muted">${esc(t('restPhonesHint'))}</small></div>`; })()}
         ${linkField('r-talabat', 'talabatUrl', t('talabatLink'), d.talabatUrl, 'https://www.talabat.com/egypt/…')}
         ${linkField('r-web', 'webUrl', t('restLink'), d.webUrl, 'https://…', t('restLinkHint'))}
         ${linkField('r-menu', 'menuUrl', t('menuLink'), d.menuUrl, 'https://…', t('menuLinkHint'))}
@@ -4383,7 +4402,7 @@
     const menuAll = (r.items || []).map(i => { const o = { id: i.id, name: i.name, price: i.price, prices: C.pricesOf(i, def), category: i.category || '' }; if (i.desc) o.desc = i.desc; if (i.photo) o.photo = i.photo; const og = C.groupsFor(i, r.optGroups).map(g => g.id); if (og.length) o.og = og; return o; });
     return {
       restaurantId: r.id,
-      restaurant: { name: r.name, phone: r.phone || '', talabatUrl: r.talabatUrl || '', webUrl: r.webUrl || '', logo: r.logo || '' },
+      restaurant: { name: r.name, phone: r.phone || '', phones: restPhones(r), talabatUrl: r.talabatUrl || '', webUrl: r.webUrl || '', logo: r.logo || '' },
       source: src, srcDef: def,
       srcList: C.sourcesOf(r).map(x => ({ id: x.id, kind: x.kind || 'other', name: x.name || '', phone: x.phone || '', url: x.url || '', fees: clone(x.fees || {}) })),
       menuAll,
@@ -4728,6 +4747,17 @@
       jobLoad();   // an import of this restaurant started here or on another device
     },
     /* order sources (restaurant page) */
+    rPhoneAdd: () => {
+      syncDraft(); const d = S.draft; if (!d) return;
+      d.phones = restPhones(d, true); if (!d.phones.length) d.phones.push('');
+      d.phones.push(''); render(true); saveBarState();
+      setTimeout(() => { const l = document.querySelectorAll('[data-rphone]'); if (l.length) l[l.length - 1].focus(); }, 30);
+    },
+    rPhoneDel: el => {
+      syncDraft(); const d = S.draft; if (!d) return;
+      d.phones = restPhones(d, true); d.phones.splice(+el.dataset.i, 1);
+      d.phone = d.phones.find(Boolean) || ''; render(true); saveBarState();
+    },
     edSrc: el => { draftSwitchSrc(el.dataset.id); S.confirmKey = null; render(true); },
     srcAddOpen: () => { syncDraft(); S.srcAdding = !S.srcAdding; render(true); setTimeout(() => { const i = $('#src-new'); if (i) i.focus(); }, 30); },
     srcAdd: () => {
@@ -4769,7 +4799,7 @@
       S.pl = null; S.placeEdit = false;
       toast(/CLOSED/.test(p.status || '') ? t('placeClosed') : t('placePicked'), /CLOSED/.test(p.status || '') ? 'warn' : undefined);
       render(true);
-      if (!d.phone) { const ph = await PL.phone(p.id, S.lang); if (ph && S.draft === d && !d.phone) { d.phone = ph; render(true); } }
+      if (!d.phone) { const ph = await PL.phone(p.id, S.lang); if (ph && S.draft === d && !d.phone && !restPhones(d).length) { d.phone = ph; d.phones = [ph]; render(true); } }
     },
     dpEdit: () => { S.dpEdit = true; S.pl = null; render(true); },
     dpHere: async () => {
@@ -7334,6 +7364,8 @@
   function syncDraft() {
     if (!S.draft) return;
     document.querySelectorAll('[data-draft]').forEach(inp => { S.draft[inp.dataset.draft] = inp.value.trim(); });
+    const phIns = document.querySelectorAll('[data-rphone]');
+    if (phIns.length) { S.draft.phones = [...phIns].map(i => i.value.trim()); S.draft.phone = S.draft.phones.find(Boolean) || ''; }
     const feeIns = document.querySelectorAll('[data-fee]');
     feeIns.forEach(inp => { S.draft.fees[inp.dataset.fee] = C.round2(C.num(inp.value)); });
     // service and tax are typed as the amount on the invoice: an amount typed replaces the old percentage
