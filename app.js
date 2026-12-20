@@ -3671,10 +3671,25 @@
     const gs = C.groupsFor(it, d.optGroups);
     return gs.length ? `<small class="og-tags">${gs.map(g => esc(g.name)).join(' · ')}</small>` : '';
   }
+  /* ---------- «بلدي أو شامي» on every sandwich of a restaurant (not every restaurant offers it) ----------
+     One switch: a required choice group «نوع العيش» (بلدي / شامي) linked to every sandwich; sandwiches added later
+     (by hand or by an import) get it too when the restaurant is saved. Its name and choices (an extra price for
+     شامي, a third bread…) are edited like any other choice group; switching it off removes it from every item. */
+  const isSandwich = it => /(س[ا]?ندو?ي?[تط]ش|sandwich)/i.test(((it && it.name) || '') + ' ' + ((it && it.category) || ''));
+  const breadGroup = d => ((d && d.optGroups) || []).find(g => g.auto === 'bread');
+  function linkBread(d) {
+    const g = breadGroup(d); if (!g) return 0;
+    let n = 0;
+    for (const it of d.items || []) if (isSandwich(it)) { n++; if (!(it.og || []).includes(g.id)) it.og = (it.og || []).concat(g.id); }
+    return n;
+  }
   function optGroupsPanel(d) {
     const gs = d.optGroups || [];
     const used = id => d.items.filter(i => (i.og || []).includes(id)).length;
+    const bg = breadGroup(d), nSand = (d.items || []).filter(isSandwich).length;
     return `<section class="panel form og-panel" id="og-panel">
+      <label class="switch-row bread-row"><input type="checkbox" data-change="breadAll"${bg ? ' checked' : ''}>
+        <span><strong>🥖 ${esc(t('breadAll'))}</strong><small class="muted">${esc(bg ? t('breadOn', { n: used(bg.id) }) : nSand ? t('breadOff', { n: nSand }) : t('breadNone'))}</small></span></label>
       <p class="label">${esc(t('ogTitle'))}</p>
       <p class="muted small-text">${esc(t('ogHint'))}</p>
       ${gs.map(g => `<details class="og-ed"${S.ogOpen === g.id ? ' open' : ''}>
@@ -4851,6 +4866,7 @@
       if (PL.available() && !d.id && !d.place) return toast(t('placeNeed'), 'warn');
       if (d.deliveryKm !== undefined) { const km = C.round2(C.num(d.deliveryKm)); if (km > 0) d.deliveryKm = km; else delete d.deliveryKm; }
       d.optGroups = (d.optGroups || []).map(g => Object.assign({}, g, { name: (g.name || '').trim(), choices: (g.choices || []).filter(c => (c.name || '').trim()) })).filter(g => g.name && g.choices.length);
+      linkBread(d);   // sandwiches added since the bread choice was switched on
       const ogIds = new Set(d.optGroups.map(g => g.id));
       d.items = d.items.map(({ fresh, oldPrice, ...it }) => { if (it.og) { it.og = it.og.filter(x => ogIds.has(x)); if (!it.og.length) delete it.og; } return it; });
       delete d.priceSource;
@@ -7541,6 +7557,19 @@
       else it.name = C.fixSpelling(C.cleanArabic(v));
       it.edited = true;   // a value the admin typed is trusted: no low-confidence flag for it any more
       vxReflag(); render(true); vxPush();
+    },
+    breadAll: el => {
+      syncDraft(); const d = S.draft; if (!d) return;
+      if (el.checked) {
+        if (!breadGroup(d)) d.optGroups = (d.optGroups || []).concat({ id: 'og' + rid(6), auto: 'bread', name: t('breadGroup'), required: true, multi: false,
+          choices: [{ id: rid(6), name: t('breadBaladi'), price: 0 }, { id: rid(6), name: t('breadShami'), price: 0 }] });
+        const n = linkBread(d);
+        toast(n ? t('breadDone', { n }) : t('breadNone'), n ? '' : 'warn');
+      } else {
+        const g = breadGroup(d);
+        if (g) { d.optGroups = d.optGroups.filter(x => x !== g); for (const it of d.items || []) if (it.og) { it.og = it.og.filter(x => x !== g.id); if (!it.og.length) delete it.og; } }
+      }
+      render(true); saveBarState();
     },
     itemPhoto: async el => {
       const f = el.files && el.files[0]; if (!f || !S.draft) return;
