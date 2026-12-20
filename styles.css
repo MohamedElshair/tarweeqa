@@ -1940,3 +1940,7 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .rest-phones .rp-row:first-of-type { border-top: 0; }
 .rest-phones .rp-num { font-weight: 700; font-size: 1.05rem; color: inherit; text-decoration: none; }
 .rest-phones .rp-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* «بلدي أو شامي» on every sandwich */
+.og-panel .bread-row { margin: 0 0 14px; padding: 12px; border-radius: 12px; background: var(--accent-soft, rgba(229, 67, 45, .07)); }
+.og-panel .bread-row strong { display: block; }
