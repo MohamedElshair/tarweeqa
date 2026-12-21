@@ -1964,3 +1964,7 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .pf-price small { font-size: .7rem; color: #8a7a66; }
 .pf-tot { text-align: end; }
 .pf-list .pf-sum { font-weight: 800; border-bottom: 0; }
+.exempt-sw { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: #fff; border: 1.5px solid #e6d6bf; }
+.exempt-sw.on { border-color: #9cc9ab; background: #f1faf4; }
+.exempt-sw .check span { display: flex; flex-direction: column; }
+.exempt-sw small { color: #6b5a45; font-weight: 500; }
