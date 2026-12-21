@@ -1808,6 +1808,7 @@
       </dl>
       <small class="muted">${esc(items.some(i => i.noPrice) ? t('estimateNoPrice') : t('estimateNote'))}</small>
       <p class="b-note">ℹ️ ${esc(t('estDisclaimer'))}</p>` : `<small class="muted">${esc(items.some(i => i.noPrice) ? t('estimateNoPrice') : t('estimateEmpty'))}</small>`}
+      ${key === c.ownerId && isHost(c) && !c.solo && items.length ? hostExemptSwitch(c, billFor(c)) : ''}
     </section>`;
 
     // the last order: "same as last time?" — shown as a question until he answers it
@@ -1921,7 +1922,18 @@
         : `<p class="small-text pc-warn">⚠ ${esc(t('paidActualOff', { b: money(bill.grand), a: money(actual), d: (diff > 0 ? '+' : '−') + C.fmtMoney(Math.abs(diff)) }))}</p>
            <button class="secondary small" data-act="adjustToPaid">${esc(t('adjustToPaid', { d: (diff > 0 ? '+' : '−') + C.fmtMoney(Math.abs(diff)) }))}</button>`) : ''}
       ${rest && isAdmin() ? `<button class="ghost small fs-rest" data-act="editRestaurant" data-id="${esc(rest.id)}">${esc(t('feesRestLink', { r: rest.name }))} ›</button>` : ''}
+      ${isHost(c) && !c.solo ? hostExemptSwitch(c, bill) : ''}
     </section>`;
+  }
+  // the host decides, on every order, whether he pays a share of the charges or the others share them without him
+  function hostExemptSwitch(c, bill) {
+    const mine = (bill.rows || []).find(r => r.key === c.ownerId);
+    if (!mine) return '';
+    const share = C.round2(C.num(mine.total) - C.num(mine.subtotal));
+    return `<div class="exempt-sw${c.hostExempt ? ' on' : ''}">
+      <label class="check"><input type="checkbox" data-change="hostExempt" ${c.hostExempt ? 'checked' : ''}>
+        <span><b>${esc(t('exSwT'))}</b><small>${esc(c.hostExempt ? t('exSwOn') : t('exSwOff', { a: money(Math.max(0, share)) }))}</small></span></label>
+    </div>`;
   }
   // charges the people pay on top of the receipt (the restaurant's usual ones the host got free)
   // a charge marked "profit" was charged to people but never actually paid (e.g. delivery free with Talabat Pro).
