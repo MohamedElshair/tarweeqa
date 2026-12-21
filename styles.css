@@ -1944,3 +1944,23 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 /* «بلدي أو شامي» on every sandwich */
 .og-panel .bread-row { margin: 0 0 14px; padding: 12px; border-radius: 12px; background: var(--accent-soft, rgba(229, 67, 45, .07)); }
 .og-panel .bread-row strong { display: block; }
+
+/* host: this order's time & charges */
+.oc-box { padding: 0; overflow: hidden; }
+.oc-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 12px 14px; text-align: start; color: var(--fg); cursor: pointer; font: inherit; }
+.oc-head > span { display: flex; flex-direction: column; gap: 2px; }
+.oc-body { display: flex; flex-direction: column; gap: 14px; padding: 0 14px 14px; }
+.oc-part { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.oc-time { display: flex; align-items: flex-end; gap: 8px; }
+.oc-time .field { flex: 1; margin: 0; }
+
+/* today's prices without a receipt */
+.price-fix summary { cursor: pointer; list-style: none; }
+.price-fix[open] summary { margin-bottom: 8px; }
+.pf-list { list-style: none; padding: 0; margin: 0 0 8px; }
+.pf-list li { display: grid; grid-template-columns: minmax(0, 1fr) 92px 64px; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px dashed #eadfce; }
+.pf-price { display: flex; flex-direction: column; align-items: center; }
+.price-fix .pf-price input { width: 88px; max-width: 88px; min-width: 0; font-size: 1.05rem; padding: 7px 8px; border-radius: 10px; border: 1.5px solid #d9c9b4; text-align: center; }
+.pf-price small { font-size: .7rem; color: #8a7a66; }
+.pf-tot { text-align: end; }
+.pf-list .pf-sum { font-weight: 800; border-bottom: 0; }
