@@ -372,7 +372,7 @@
     if (S.route.name === 'cart') { const rc = cartById(S.route.id); if (rc && !rc.ext && isHost(rc)) setTimeout(() => refreshStaleInvoices(cartById(S.route.id)), 400); }
     // the order follows the restaurant's current charges until it's billed (an order opened before a change catches up here)
     if (S.route.name === 'cart') { const rc = cartById(S.route.id), rr = rc && S.restaurants.find(x => x.id === rc.restaurantId);
-      if (rc && rr && isHost(rc) && feesOpen(rc)) { const ne = snapshotOf(rr, rc.source).estimate, sk = rc.id + JSON.stringify(ne);
+      if (rc && rr && isHost(rc) && feesOpen(rc) && !rc.feesOwn) { const ne = snapshotOf(rr, rc.source).estimate, sk = rc.id + JSON.stringify(ne);
         if (!sameFees(ne, rc.estimate) && S.feeSync !== sk) { S.feeSync = sk; applyRestFees(rc, rr); } } }
     if (S.route.name === 'cart' && S.askScroll && document.querySelector('.repeat-ask, .debt-ask')) {
       S.askScroll = false;
@@ -1182,7 +1182,7 @@
 
   /* ---------- start a new order ---------- */
   function viewNewOrder() {
-    const def = new Date(groupClose());
+    const def = new Date(groupClose(S.sel.length === 1 ? S.restaurants.find(x => x.id === S.sel[0]) : null));
     const hh = String(def.getHours()).padStart(2, '0'), mm = String(Math.ceil(def.getMinutes() / 5) * 5 % 60).padStart(2, '0');
     const q = S.restQuery.trim().toLowerCase();
     const all = S.restaurants.slice().sort((a, b) => (b.lastOrderedAt || 0) - (a.lastOrderedAt || 0));
@@ -1315,16 +1315,43 @@
     </div>`;
   }
 
-  /* the extras that are needed now and then: time, sharing the link, ordering alone — folded under "More" */
+  /* the host's say over today's order: when it closes, and its charges (they start from the restaurant's and can be changed for this order only) */
+  const hmOf = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  function orderCtl(c, st) {
+    if (!c || c.ext || !isHost(c) || st === 'voting') return '';
+    const timeOk = st === 'ordering' || (st === 'closed' && !billed(c)), feesOk = feesOpen(c);
+    if (!timeOk && !feesOk) return '';
+    const e = c.estimate || {}, r = S.restaurants.find(x => x.id === c.restaurantId);
+    const sum = [timeOk ? '⏱ ' + t(st === 'ordering' ? 'ocClosesAt' : 'ocClosedAt', { t: fmtTime(c.closesAt) }) : '',
+      t('ocFeesSum', { d: money(C.num(e.delivery)), s: money(C.num(e.service) + C.num(e.tax) + C.num(e.tip)) }) + (c.feesOwn ? ' ✎' : '')].filter(Boolean).join(' · ');
+    const sch = !c.solo && S.group && (S.group.ownerId === me() || isAdmin()) && S.group.id === (c.groupId || S.gid);
+    const fee = (k, l) => `<label class="field"><span>${esc(t(l))}</span><input id="oc-${k}" class="tnum" inputmode="decimal" value="${C.num(e[k]) ? esc(e[k]) : ''}" placeholder="0"></label>`;
+    return `<section class="panel oc-box${S.ocOpen ? ' open' : ''}">
+      <button class="oc-head" data-act="ocToggle" aria-expanded="${!!S.ocOpen}"><span><strong>⚙️ ${esc(t('ocTitle'))}</strong><small class="muted">${esc(sum)}</small></span><b aria-hidden="true">${S.ocOpen ? '▴' : '▾'}</b></button>
+      ${S.ocOpen ? `<div class="oc-body">
+        ${timeOk ? `<div class="oc-part"><p class="label">⏱ ${esc(t(st === 'ordering' ? 'timeCtl' : 'timeCtlClosed'))}</p>
+          <div class="oc-time"><label class="field"><span>${esc(t('ocCloseAt'))}</span><input id="oc-close" type="time" value="${esc(hmOf(Math.max(c.closesAt, Date.now())))}"></label>
+            <button class="primary small" data-act="ocSetClose">${esc(t('ocSetBtn'))}</button></div>
+          <div class="time-ctl">
+            <button class="secondary small" data-act="extend" data-min="10">+10 ${esc(t('minShort'))}</button>
+            <button class="secondary small" data-act="extend" data-min="30">+30 ${esc(t('minShort'))}</button>
+            <button class="secondary small" data-act="extend" data-min="60">+${esc(t('hourShort'))}</button>
+            ${st === 'ordering' ? `<button class="danger-ghost small" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}</div>
+          ${r && r.orderTo ? `<small class="muted">${esc(t('ocRestHours', { r: r.name, f: r.orderFrom ? hm12(r.orderFrom) : '—', to: hm12(r.orderTo) }))}</small>` : ''}</div>` : ''}
+        ${feesOk ? `<div class="oc-part"><p class="label">💵 ${esc(t('ocFeesTitle'))}</p>
+          <p class="muted small-text">${esc(c.feesOwn ? t('ocFeesOwn') : t('ocFeesFromRest', { r: c.restaurant ? c.restaurant.name : '' }))}</p>
+          <div class="grid4">${fee('delivery', 'delivery')}${fee('service', 'serviceAmt')}${fee('tax', 'taxAmt')}${fee('tip', 'tipUsual')}</div>
+          <div class="btn-row"><button class="primary small" data-act="ocSaveFees">${esc(t('ocSaveFees'))}</button>
+            ${c.feesOwn && r ? `<button class="ghost small" data-act="ocResetFees">↺ ${esc(t('ocResetFees'))}</button>` : ''}</div></div>` : ''}
+        ${sch ? `<div class="oc-part"><button class="ghost small" data-act="ocSch">⏰ ${esc(S.ocSch ? t('ocSchHide') : t('ocSchShow'))}</button>
+          ${S.ocSch ? scheduleView(S.group) : (S.group.schedule && S.group.schedule.on ? `<small class="muted">${esc(scheduleText(S.group.schedule))}</small>` : `<small class="muted">${esc(t('ocSchOff'))}</small>`)}</div>` : ''}
+      </div>` : ''}
+    </section>`;
+  }
+
+  /* the extras that are needed now and then: sharing the link, ordering alone — folded under "More" */
   function moreBox(c, st, host) {
     const parts = [];
-    if (host && (st === 'ordering' || (st === 'closed' && !billed(c)))) parts.push(`<div class="time-ctl">
-        <span class="label">⏱ ${esc(st === 'ordering' ? t('timeCtl') : t('timeCtlClosed'))}</span>
-        <button class="secondary small" data-act="extend" data-min="10">+10 ${esc(t('minShort'))}</button>
-        <button class="secondary small" data-act="extend" data-min="30">+30 ${esc(t('minShort'))}</button>
-        <button class="secondary small" data-act="extend" data-min="60">+${esc(t('hourShort'))}</button>
-        ${st === 'ordering' ? `<button class="danger-ghost small" data-act="closeCart">${esc(t('closeNow'))}</button>` : ''}
-      </div>`);
     if (!host && isOpenStage(st) && !c.solo) parts.push(shareBox(c, st));
     if (!host && !c.solo && st === 'ordering' && personStatus(c, me()) !== 'out' && S.restaurants.length > 1)
       parts.push(`<button class="ghost small" data-act="goSolo" data-id="${esc(c.id)}">${esc(S.confirmKey === 'solo:' + c.id ? t('soloConfirm') : t('soloInstead', { rest: c.restaurant.name }))}</button>`);
@@ -1435,7 +1462,7 @@
     // what to do now (and its banner, like "ready, let's order") belongs to the stage the order is at; another stage tapped by hand shows its own content only
     const atNow = sel === want;
     const goNow = atNow ? '' : `<p class="next-line other-step"><button class="ghost small" data-act="hostStep" data-tab="${HOST_STEPS[want][0]}">↩ ${esc(t('backToNow', { s: names[want] }))}</button></p>`;
-    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${atNow ? next + (alerts || '') : goNow}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
+    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${atNow ? next + (alerts || '') : goNow}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${orderCtl(c, st)}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
   }
 
   /* hand out the food: each person, what they ordered, and a tap when they got it */
@@ -2415,6 +2442,7 @@
     if (host && S.route.tab === 'receipt') return `<section class="stack">
       ${before}
       ${placed || st === 'closed' ? receiptPanel(c) : ''}
+      ${placed || st === 'closed' ? priceFixPanel(c) : ''}
       ${feesSummary(c, bill, placed || st === 'closed')}
       <details class="panel adv-fees set-det" data-set="advfees_${esc(c.id)}"${openSet('advfees_' + c.id)}>
         <summary>⚙️ ${esc(t('feesEditOnce'))}</summary>
@@ -3314,7 +3342,8 @@
     return fmtTime(d.getTime());
   }
   function scheduleView(g) {
-    const s = Object.assign({ on: false, days: [0, 1, 2, 3, 4], from: '09:00', to: '10:30', restaurant: g.restaurantId ? 'group' : 'last' }, g.schedule || {});
+    const gr = g.restaurantId && S.restaurants.find(x => x.id === g.restaurantId);
+    const s = Object.assign({ on: false, days: [0, 1, 2, 3, 4], from: (gr && gr.orderFrom) || '09:00', to: (gr && gr.orderTo) || '10:30', restaurant: g.restaurantId ? 'group' : 'last' }, g.schedule || {});
     const open = S.schOpen;
     const rests = S.restaurants.slice().sort((a, b) => a.name.localeCompare(b.name));
     return `<section class="panel schedule${s.on ? ' on' : ''}">
@@ -3804,6 +3833,16 @@
           ${isSiteAdmin() ? `<label class="field"><span>${esc(t('tqRestFee'))}</span><input id="rf-tq" class="tnum" inputmode="decimal" data-fee="tqFee" value="${f.tqFee ? esc(f.tqFee) : ''}" placeholder="0"></label>` : ''}
         </div>
         <small class="muted">${esc(t('feesAmtHint'))}</small>
+        ${secSave()}
+      </section>
+
+      <section class="panel form hours-panel">
+        <p class="label">⏰ ${esc(t('rhTitle'))}</p>
+        <p class="muted small-text">${esc(t('rhHint'))}</p>
+        <div class="grid2">
+          <label class="field"><span>${esc(t('rhFrom'))}</span><input id="rf-from" type="time" data-draft="orderFrom" value="${esc(d.orderFrom || '')}"></label>
+          <label class="field"><span>${esc(t('rhTo'))}</span><input id="rf-to" type="time" data-draft="orderTo" value="${esc(d.orderTo || '')}"></label>
+        </div>
         ${secSave()}
       </section>
 
@@ -4470,10 +4509,14 @@
   // new charges on the restaurant → the order's estimate, and its bill lines that still hold the old estimate's amount
   // (a line the host typed from the receipt keeps the receipt's amount)
   function applyRestFees(c, r) {
+    if (c.feesOwn) return;   // the host set this order's charges himself: the restaurant's no longer apply to it
     const snap = snapshotOf(r, c.source);
-    const was = chargesFromEstimate(c), now = chargesFromEstimate(Object.assign({}, c, { estimate: snap.estimate }));
-    const p = { estimate: snap.estimate, srcList: snap.srcList };
-    if (snap.tqFee) p.tqFee = snap.tqFee;
+    applyEstimate(c, snap.estimate, Object.assign({ srcList: snap.srcList }, snap.tqFee ? { tqFee: snap.tqFee } : {}));
+  }
+  // a new estimate for the order → its bill lines that still hold the old estimate's amount follow it
+  function applyEstimate(c, est, extra) {
+    const was = chargesFromEstimate(c), now = chargesFromEstimate(Object.assign({}, c, { estimate: est }));
+    const p = Object.assign({ estimate: est }, extra || {});
     if ((c.charges || []).length || !isOpenStage(stageOf(c))) {
       const amt = (list, kind) => { const x = list.find(y => y.kind === kind); return x ? x.amount : 0; };
       let list = clone(c.charges || []), changed = false;
@@ -4488,8 +4531,8 @@
       }
       if (changed) p.charges = list;
     }
-    if (sameFees(p.estimate, c.estimate) && !p.charges) return;
-    guard(S.store.patchCart(S.gid, c.id, p));
+    if (sameFees(p.estimate, c.estimate) && !p.charges && !('feesOwn' in p)) return;
+    return guard(S.store.patchCart(S.gid, c.id, p));
   }
   function chargesFromEstimate(c) {
     const e = c.estimate || {};
@@ -5054,6 +5097,29 @@
       toast(t('extended', { t: fmtTime(closesAt) }));
     },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
+    ocToggle: () => { S.ocOpen = !S.ocOpen; render(true); },
+    ocSch: () => { S.ocSch = !S.ocSch; if (S.ocSch) S.schOpen = true; render(true); },
+    ocSetClose: () => {
+      const c = curCart(); if (!c || billed(c)) return;
+      const v = (document.getElementById('oc-close') || {}).value; if (!v) return toast(t('ocPickTime'), 'warn');
+      let at = hmToday(v);
+      if (at <= Date.now() + 60000) return toast(t('ocTimePast'), 'warn');
+      patch(c, { closesAt: at, stage: 'ordering', lockedAt: undefined });
+      toast(t('extended', { t: fmtTime(at) }));
+    },
+    ocSaveFees: async () => {
+      const c = curCart(); if (!c || !feesOpen(c)) return;
+      const est = Object.assign({}, c.estimate || {}, { servicePct: 0, taxPct: 0 });
+      for (const k of ['delivery', 'service', 'tax', 'tip']) est[k] = C.round2(C.num((document.getElementById('oc-' + k) || {}).value));
+      await applyEstimate(c, est, { feesOwn: true });
+      toast(t('ocFeesSaved'));
+    },
+    ocResetFees: async () => {
+      const c = curCart(), r = c && S.restaurants.find(x => x.id === c.restaurantId); if (!c || !r || !feesOpen(c)) return;
+      const snap = snapshotOf(r, c.source);
+      await applyEstimate(Object.assign({}, c), snap.estimate, { feesOwn: false });
+      toast(t('ocFeesBack'));
+    },
     // the order is ready to place: nobody waited for anymore, straight to the list
     readyOrder: async () => {
       const c = curCart(); if (!c) return;
@@ -6502,6 +6568,26 @@
     S.rcpt = null;
     return guardOk(S.store.patchCart(S.gid, c.id, p));
   }
+  /* No receipt (or one too hard to read): today's lines with their prices, each editable. A new price changes it for
+     everyone who ordered that line and in the restaurant's menu, and the bill follows. */
+  function priceFixPanel(c) {
+    const lines = C.aggregate(c).lines;
+    if (!lines.length) return '';
+    const openIt = !c.receiptAt || openSet('pricefix_' + c.id);
+    return `<details class="panel price-fix set-det" data-set="pricefix_${esc(c.id)}"${openIt ? ' open' : ''}>
+      <summary><strong>✏️ ${esc(t('tpTitle'))}</strong><small class="muted"> · ${esc(t('tpSub'))}</small></summary>
+      <ul class="pf-list tnum">${lines.map(l => {
+        const k = l.name.trim() + '|' + C.num(l.price) + '|' + l.note;
+        return `<li><span class="pf-name"><b>${l.qty}×</b> ${esc(C.fixSpelling(l.name))}${l.opt ? ` <small class="muted">${esc(l.opt)}</small>` : ''}</span>
+          <label class="pf-price"><input type="number" inputmode="decimal" min="0" step="0.01" value="${esc(String(C.num(l.price)))}" data-change="priceFix" data-k="${esc(k)}" aria-label="${esc(t('tpPrice'))}"><small>${esc(t('tpEach'))}</small></label>
+          <b class="pf-tot">${esc(C.fmtMoney(l.qty * C.num(l.price)))}</b></li>`;
+      }).join('')}
+        <li class="pf-sum"><span>${esc(t('foodTotal'))}</span><span></span><b>${esc(money(C.aggregate(c).total))}</b></li></ul>
+      <p class="muted small-text">${esc(t('tpHint'))}</p>
+      <button class="primary block" data-act="hostStep" data-tab="sheet">${esc(t('tpGo'))}</button>
+    </details>`;
+  }
+
   function receiptPanel(c) {
     if ((!S.rcpt || S.rcpt.cartId !== c.id) && c.receipt && c.receipt.data && !(c.receiptAt >= c.receipt.savedAt)) {
       const rd = c.receipt.data;   // read before, not applied yet: pick up where it stopped
@@ -6632,7 +6718,7 @@
       p.sources = srcs; p.defaultSource = rdef;
       await guard(S.store.patchRestaurant(S.gid, r.id, p));
       { const r2 = Object.assign({}, r, p); for (const oc of S.carts.filter(x => x.restaurantId === r.id && x.id !== c.id && isHost(x) && feesOpen(x))) applyRestFees(oc, r2);
-        const cs = snapshotOf(r2, c.source); guard(S.store.patchCart(S.gid, c.id, { estimate: cs.estimate, srcList: cs.srcList })); }
+        const cs = snapshotOf(r2, c.source); guard(S.store.patchCart(S.gid, c.id, c.feesOwn ? { srcList: cs.srcList } : { estimate: cs.estimate, srcList: cs.srcList })); }
       loadHistory(r.name, true); loadReceipts(r.name);
       if (res.older) toast(t('rcOlderN', { n: res.older }));
       if (res.unknown) toast(t('rcUnknownN', { n: res.unknown }));
@@ -7448,6 +7534,32 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    priceFix: async el => {
+      const c = curCart(); if (!c || !isHost(c)) return;
+      const k = el.dataset.k, v = C.round2(C.num(el.value));
+      if (!(v >= 0) || el.value === '') return;
+      const members = clone(c.members || {}), shared = clone(c.shared || []);
+      const names = new Set(), menuIds = new Set(); let n = 0;
+      for (const m of Object.values(members)) for (const it of m.items || []) {
+        if (lineKey(it) !== k) continue;
+        it.price = v; it.noPrice = false; n++;
+        names.add(it.name); if (it.menuId) menuIds.add(it.menuId);
+      }
+      for (const x of shared) if (x.name.trim() + '|' + C.num(x.price) + '|' === k) { x.price = v; n++; names.add(x.name); }
+      if (!n) return;
+      const menu = (c.menu || []).map(mi => menuIds.has(mi.id) || names.has(mi.name) ? Object.assign({}, mi, { price: v }) : mi);
+      await patch(c, { members, shared, menu, pricesFixedAt: Date.now() });
+      // the restaurant's menu learns the new price (for the source this order is placed from)
+      const r = S.restaurants.find(x => x.id === c.restaurantId);
+      if (r) {
+        const rdef = C.defaultSourceOf(r), rsrc = C.sourceById(r, srcInfo(c).cur) ? srcInfo(c).cur : rdef;
+        const items = C.viewItems(clone(r.items || []), rsrc, rdef);
+        let hit = 0;
+        for (const nm of names) { const ex = items.find(x => menuIds.has(x.id) && itemIs(x, nm)) || findItem(items, nm); if (ex && C.num(ex.price) !== v) { ex.price = v; ex.at = Date.now(); hit++; } }
+        if (hit) await guard(S.store.patchRestaurant(S.gid, r.id, { items: C.storeItems(items, rsrc, C.sourceOrder(r)) }));
+      }
+      toast(t('tpDone', { name: C.fixSpelling([...names][0] || ''), a: C.fmtMoney(v) }));
+    },
     // the host types how many extras may order (empty = no limit)
     seatsInput: el => {
       const raw = C.latinDigits(el.value.trim());
@@ -7994,12 +8106,16 @@
   }
   const defaultClose = () => Date.now() + (CFG.defaultCartMinutes || 30) * 60000;
   // a group order opened by hand on a day the daily schedule runs closes at the schedule's time (not 30 minutes later)
-  function groupClose() {
+  // when today's order closes, in this order of say: the group order's daily schedule (its host's policy),
+  // then the restaurant's ordering hours (the restaurant's policy), then the default 30 minutes. The host can change it inside the order.
+  const hmToday = hm => { const [h, m] = String(hm || '').split(':').map(Number); const d = new Date(); d.setHours(h || 0, m || 0, 0, 0); return d.getTime(); };
+  function groupClose(r) {
     const sch = S.group && S.group.schedule;
     if (sch && sch.on && sch.to && (sch.days || []).includes(new Date().getDay())) {
-      const [h, m] = String(sch.to).split(':').map(Number), d = new Date(); d.setHours(h || 0, m || 0, 0, 0);
-      if (d.getTime() - Date.now() > 5 * 60000) return d.getTime();
+      const at = hmToday(sch.to);
+      if (at - Date.now() > 5 * 60000) return at;
     }
+    if (r && r.orderTo) { const at = hmToday(r.orderTo); if (at - Date.now() > 5 * 60000) return at; }
     return defaultClose();
   }
   let starting = false;
@@ -8089,7 +8205,7 @@
     // admin: one tap = the fixed group's order from this restaurant
     quickStart: el => {
       const r = S.restaurants.find(x => x.id === el.dataset.id); if (!r || !isAdmin()) return;
-      startCart(Object.assign(newCartBase(groupClose(), ''), snapshotOf(r), { stage: 'ordering' }));
+      startCart(Object.assign(newCartBase(groupClose(r), ''), snapshotOf(r), { stage: 'ordering' }));
     },
     // member: leave the group's order (tap twice), then pick a restaurant to order alone
     goSolo: el => {
@@ -8408,7 +8524,7 @@
         }
         if (Object.keys(patchR).length) await S.store.patchGroup(gid, patchR);
         const want = new Set(sel.map(p => keyOf[p.phone]).concat([me()]));
-        const cart = Object.assign(newCartBase(defaultClose(), ''), snapshotOf(r), { stage: 'ordering' }, payerDefaults());
+        const cart = Object.assign(newCartBase(groupClose(r), ''), snapshotOf(r), { stage: 'ordering' }, payerDefaults());
         for (const [k, v] of Object.entries(roster)) if (!want.has(k)) cart.members[k] = { name: v.name, phone: v.phone || '', status: 'out', items: [], done: true, at: Date.now() };
         const id = await S.store.createCart(gid, cart);
         S.qk = null;
