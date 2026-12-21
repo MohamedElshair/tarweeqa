@@ -501,7 +501,15 @@ window.TARWEEQA_I18N = {
     rtAdmHow: 'بعد كل طلب، كل واحد أكل هيظهرله كارت يقيّم فيه المطعم. التقييمات هتظهر هنا أول ما تيجي.',
     rtAdmRatings: 'تقييم', rtAdmPeople: 'قيّموا', rtAdmRests: 'مطاعم اتقيّمت', rtAdmSkipped: 'رفضوا يقيّموا',
     rtAdmWant: 'المطاعم اللي الناس عايزاها', rtAdmWantHint: 'الترتيب حسب النجوم (المطعم اللي تقييماته قليلة بيتحسب بحذر) ونسبة اللي هيطلبوا منه تاني.',
-    rtLast: 'آخر تقييم {a}', rtBest: 'أكتر حاجة عجبتهم', rtWorst: 'أكتر حاجة ماعجبتهمش'
+    rtLast: 'آخر تقييم {a}', rtBest: 'أكتر حاجة عجبتهم', rtWorst: 'أكتر حاجة ماعجبتهمش',
+    rhTitle: 'مواعيد الطلب من المطعم ده', rhHint: 'سياسة المطعم: الطلب الجماعي منه بيقفل الساعة دي لوحده. صاحب الطلب يقدر يغيّر الميعاد والرسوم في طلب اليوم، والمواعيد اليومية للطلب الجماعي بتسبق دي.',
+    rhFrom: 'بيبدأ يستقبل من', rhTo: 'آخر ميعاد للطلب',
+    ocTitle: 'مواعيد ورسوم الطلب ده', ocClosesAt: 'بيقفل {t}', ocClosedAt: 'قفل {t}', ocFeesSum: 'توصيل {d} · خدمة وضريبة وتيبس {s}',
+    ocCloseAt: 'يقفل الساعة', ocSetBtn: 'ثبّت الميعاد', ocPickTime: 'اختار الساعة الأول', ocTimePast: 'الساعة دي عدّت. اختار ميعاد جاي.',
+    ocRestHours: 'مواعيد {r}: من {f} لحد {to}', ocFeesTitle: 'رسوم الطلب ده',
+    ocFeesFromRest: 'جاية من رسوم {r}. لو غيّرتها هنا، التغيير على طلب النهارده بس.', ocFeesOwn: 'إنت معدّل رسوم الطلب ده بإيدك، وتعديل رسوم المطعم مش هيغيّرها.',
+    ocSaveFees: 'احفظ رسوم الطلب', ocResetFees: 'رجّعها زي المطعم', ocFeesSaved: 'رسوم الطلب اتحفظت والحساب اتعدّل', ocFeesBack: 'رجعت لرسوم المطعم',
+    ocSchShow: 'المواعيد اليومية للطلب الجماعي', ocSchHide: 'اقفل المواعيد اليومية', ocSchOff: 'الطلب الجماعي مش بيفتح لوحده كل يوم.'
   },
 
   en: {
@@ -1004,6 +1012,14 @@ window.TARWEEQA_I18N = {
     rtAdmHow: 'After each order, everyone who ate gets a card to rate the restaurant. Ratings show here as they come in.',
     rtAdmRatings: 'Ratings', rtAdmPeople: 'People who rated', rtAdmRests: 'Restaurants rated', rtAdmSkipped: 'Declined to rate',
     rtAdmWant: 'The restaurants people want', rtAdmWantHint: 'Ranked by stars (few ratings count cautiously) and the share who would order again.',
-    rtLast: 'last rated {a}', rtBest: 'Liked most', rtWorst: 'Liked least'
+    rtLast: 'last rated {a}', rtBest: 'Liked most', rtWorst: 'Liked least',
+    rhTitle: 'Ordering hours for this restaurant', rhHint: "The restaurant's policy: a group order from it closes at this time by itself. The order's host can change the time and charges in today's order, and the group order's daily schedule comes first.",
+    rhFrom: 'Takes orders from', rhTo: 'Last order time',
+    ocTitle: "This order's time & charges", ocClosesAt: 'closes {t}', ocClosedAt: 'closed {t}', ocFeesSum: 'delivery {d} · service, tax & tip {s}',
+    ocCloseAt: 'Closes at', ocSetBtn: 'Set time', ocPickTime: 'Pick the time first', ocTimePast: 'That time has passed. Pick a later one.',
+    ocRestHours: '{r} hours: {f} to {to}', ocFeesTitle: "This order's charges",
+    ocFeesFromRest: "Taken from {r}'s charges. A change here is for today's order only.", ocFeesOwn: "You set this order's charges by hand; changing the restaurant's charges won't touch them.",
+    ocSaveFees: 'Save order charges', ocResetFees: "Back to the restaurant's", ocFeesSaved: 'Order charges saved; the bill is updated', ocFeesBack: "Back to the restaurant's charges",
+    ocSchShow: "Group order's daily schedule", ocSchHide: 'Hide the daily schedule', ocSchOff: "The group order doesn't open by itself each day."
   }
 };
