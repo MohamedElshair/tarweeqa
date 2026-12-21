@@ -2442,6 +2442,7 @@
     if (host && S.route.tab === 'receipt') return `<section class="stack">
       ${before}
       ${placed || st === 'closed' ? receiptPanel(c) : ''}
+      ${placed || st === 'closed' ? priceFixPanel(c) : ''}
       ${feesSummary(c, bill, placed || st === 'closed')}
       <details class="panel adv-fees set-det" data-set="advfees_${esc(c.id)}"${openSet('advfees_' + c.id)}>
         <summary>⚙️ ${esc(t('feesEditOnce'))}</summary>
@@ -6567,6 +6568,26 @@
     S.rcpt = null;
     return guardOk(S.store.patchCart(S.gid, c.id, p));
   }
+  /* No receipt (or one too hard to read): today's lines with their prices, each editable. A new price changes it for
+     everyone who ordered that line and in the restaurant's menu, and the bill follows. */
+  function priceFixPanel(c) {
+    const lines = C.aggregate(c).lines;
+    if (!lines.length) return '';
+    const openIt = !c.receiptAt || openSet('pricefix_' + c.id);
+    return `<details class="panel price-fix set-det" data-set="pricefix_${esc(c.id)}"${openIt ? ' open' : ''}>
+      <summary><strong>✏️ ${esc(t('tpTitle'))}</strong><small class="muted"> · ${esc(t('tpSub'))}</small></summary>
+      <ul class="pf-list tnum">${lines.map(l => {
+        const k = l.name.trim() + '|' + C.num(l.price) + '|' + l.note;
+        return `<li><span class="pf-name"><b>${l.qty}×</b> ${esc(C.fixSpelling(l.name))}${l.opt ? ` <small class="muted">${esc(l.opt)}</small>` : ''}</span>
+          <label class="pf-price"><input type="number" inputmode="decimal" min="0" step="0.01" value="${esc(String(C.num(l.price)))}" data-change="priceFix" data-k="${esc(k)}" aria-label="${esc(t('tpPrice'))}"><small>${esc(t('tpEach'))}</small></label>
+          <b class="pf-tot">${esc(C.fmtMoney(l.qty * C.num(l.price)))}</b></li>`;
+      }).join('')}
+        <li class="pf-sum"><span>${esc(t('foodTotal'))}</span><span></span><b>${esc(money(C.aggregate(c).total))}</b></li></ul>
+      <p class="muted small-text">${esc(t('tpHint'))}</p>
+      <button class="primary block" data-act="hostStep" data-tab="sheet">${esc(t('tpGo'))}</button>
+    </details>`;
+  }
+
   function receiptPanel(c) {
     if ((!S.rcpt || S.rcpt.cartId !== c.id) && c.receipt && c.receipt.data && !(c.receiptAt >= c.receipt.savedAt)) {
       const rd = c.receipt.data;   // read before, not applied yet: pick up where it stopped
@@ -7513,6 +7534,32 @@
   function setLang(l) { S.lang = l === 'en' ? 'en' : 'ar'; LS.set('tarweeqa.lang', S.lang); render(true); }
 
   const changes = {
+    priceFix: async el => {
+      const c = curCart(); if (!c || !isHost(c)) return;
+      const k = el.dataset.k, v = C.round2(C.num(el.value));
+      if (!(v >= 0) || el.value === '') return;
+      const members = clone(c.members || {}), shared = clone(c.shared || []);
+      const names = new Set(), menuIds = new Set(); let n = 0;
+      for (const m of Object.values(members)) for (const it of m.items || []) {
+        if (lineKey(it) !== k) continue;
+        it.price = v; it.noPrice = false; n++;
+        names.add(it.name); if (it.menuId) menuIds.add(it.menuId);
+      }
+      for (const x of shared) if (x.name.trim() + '|' + C.num(x.price) + '|' === k) { x.price = v; n++; names.add(x.name); }
+      if (!n) return;
+      const menu = (c.menu || []).map(mi => menuIds.has(mi.id) || names.has(mi.name) ? Object.assign({}, mi, { price: v }) : mi);
+      await patch(c, { members, shared, menu, pricesFixedAt: Date.now() });
+      // the restaurant's menu learns the new price (for the source this order is placed from)
+      const r = S.restaurants.find(x => x.id === c.restaurantId);
+      if (r) {
+        const rdef = C.defaultSourceOf(r), rsrc = C.sourceById(r, srcInfo(c).cur) ? srcInfo(c).cur : rdef;
+        const items = C.viewItems(clone(r.items || []), rsrc, rdef);
+        let hit = 0;
+        for (const nm of names) { const ex = items.find(x => menuIds.has(x.id) && itemIs(x, nm)) || findItem(items, nm); if (ex && C.num(ex.price) !== v) { ex.price = v; ex.at = Date.now(); hit++; } }
+        if (hit) await guard(S.store.patchRestaurant(S.gid, r.id, { items: C.storeItems(items, rsrc, C.sourceOrder(r)) }));
+      }
+      toast(t('tpDone', { name: C.fixSpelling([...names][0] || ''), a: C.fmtMoney(v) }));
+    },
     // the host types how many extras may order (empty = no limit)
     seatsInput: el => {
       const raw = C.latinDigits(el.value.trim());

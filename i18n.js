@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    tpTitle: 'أسعار طلب النهارده', tpSub: 'من غير إيصال — عدّل أي سعر اتغير', tpPrice: 'سعر الواحد', tpEach: 'للواحد', tpHint: 'غيّر سعر أي صنف لو المطعم غيّره: بيتعدّل على كل اللي طلبوه، وفي منيو المطعم للمرات الجاية، والحساب بيتظبط لوحده. لو عندك إيصال واضح ارفعه فوق بدل كده.', tpGo: 'الأسعار مظبوطة — روح للتحصيل', tpDone: 'سعر «{name}» بقى {a} — اتعدّل على الكل وفي منيو المطعم',
     closedForThem: '⏰ وقت الطلب خلص واتقفل على الناس ({n} خلصوا، {m} لسه). انت كأدمن تقدر تكمّل وتعدّل عادي.',
     personAddedRemind: '{name} اتضاف — دوس على اسمه 🔔 تبعتله يطلب',
     dbRemindAll: 'ذكّر اللي لسه ({n})', dbAdd: 'ضيف ناس', dbTapHint: 'دوس على اسم أي حد عليه 🔔 يتبعتله تذكير على واتساب.',
@@ -513,6 +514,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    tpTitle: 'Today\'s prices', tpSub: 'no receipt — change any price that changed', tpPrice: 'Price each', tpEach: 'each', tpHint: 'Change an item\'s price if the restaurant changed it: it updates for everyone who ordered it, in the restaurant\'s menu for next time, and the bill follows. If you have a clear receipt, upload it above instead.', tpGo: 'Prices are right — go to collecting', tpDone: '“{name}” is now {a} — updated for everyone and in the menu',
     closedForThem: '⏰ Ordering time is up and closed for everyone ({n} done, {m} still picking). As admin you can still add and edit.',
     personAddedRemind: '{name} added — tap his name 🔔 to ask him to order',
     dbRemindAll: 'Remind the rest ({n})', dbAdd: 'Add people', dbTapHint: 'Tap a name with 🔔 to send that person a WhatsApp reminder.',
