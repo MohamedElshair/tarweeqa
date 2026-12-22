@@ -1993,3 +1993,17 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .otw .eta-box { margin: 0 auto 14px; max-width: 360px; }
 .otw .eta-box b { font-size: 2.4rem; }
 @media (prefers-reduced-motion: reduce) { .otw-bike { animation: none; } }
+
+/* distribution items: name on its own line, actions small underneath */
+.dist-items { list-style: none; padding: 0; margin: 6px 0 10px; }
+.dist-items li.di { padding: 9px 0; border-bottom: 1px dashed #eadfce; }
+.dist-items li.di:last-child { border-bottom: 0; }
+.di-main { display: flex; gap: 8px; align-items: baseline; }
+.di-q { color: var(--accent, #c8321f); min-width: 26px; flex: none; }
+.di-n { flex: 1; line-height: 1.5; font-size: 1.02rem; }
+.di-acts { display: flex; gap: 14px; margin-top: 4px; padding-inline-start: 34px; }
+.di-act { font: inherit; font-size: .84rem; background: none; border: 0; padding: 6px 2px; cursor: pointer; color: #8a7a66; text-decoration: underline dotted; text-underline-offset: 3px; }
+.di-act.miss { color: #a3242c; }
+.di-act.swap { color: #2f4f86; }
+.di-act.back { color: #1a7a45; }
+.dist-row.got .di-acts { opacity: .6; }

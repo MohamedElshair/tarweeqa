@@ -1503,11 +1503,16 @@
     const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
     const row = k => {
       const m = c.members[k], got = !!H[k], ms = m.missing || [];
-      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${optChip(it)}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${canMiss && !it.shared ? ` <button class="miss-btn swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</li>
+      // each item: what it is on its own line (quantity, name, choice), its two actions small underneath — nothing crowds the name
+      const lines = (m.items || []).map((it, i) => `<li class="di">
+          <div class="di-main"><b class="di-q tnum">${esc(it.qty)}×</b><span class="di-n">${esc(C.fixSpelling(it.name))}${optChip(it)}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}</span></div>
+          ${canMiss ? `<div class="di-acts"><button class="di-act miss" data-act="missOne" data-k="${esc(k)}" data-i="${i}">✕ ${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>${!it.shared ? `<button class="di-act swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</div>` : ''}</li>
         ${S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === i ? moveItemPicker(c, k, i) : ''}`).join('');
       return `<li class="dist-row${got ? ' got' : ''}">
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
-        <ul class="dist-items">${lines}${ms.map((it, i) => `<li class="missing">${canMiss ? `<button class="miss-btn back" data-act="missBack" data-k="${esc(k)}" data-i="${i}">${esc(t('missBack'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> <s>${esc(C.fixSpelling(it.name))}</s> <small class="miss-tag">${esc(t('missTag'))}</small></li>`).join('')}</ul>
+        <ul class="dist-items">${lines}${ms.map((it, i) => `<li class="di missing">
+          <div class="di-main"><b class="di-q tnum">${esc(it.qty)}×</b><span class="di-n"><s>${esc(C.fixSpelling(it.name))}</s>${optChip(it)} <small class="miss-tag">${esc(t('missTag'))}</small></span></div>
+          ${canMiss ? `<div class="di-acts"><button class="di-act back" data-act="missBack" data-k="${esc(k)}" data-i="${i}">↩ ${esc(t('missBack'))}</button></div>` : ''}</li>`).join('')}</ul>
         <span class="btn-row tight"><button class="${got ? 'ghost small' : 'primary'} dist-btn" data-act="handOut" data-k="${esc(k)}">${esc(got ? t('distUndo') : ms.length ? t('distGivePart') : t('distGive'))}</button>
         ${hostCanFix(c) ? `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">✎ ${esc(t('editHisOrder'))}</button>` : ''}</span>
       </li>`;
