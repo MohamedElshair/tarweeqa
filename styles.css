@@ -1976,3 +1976,20 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .g-strip .g-today .g-page { color: var(--muted); font-size: .85rem; border-inline-start: 1px solid var(--line); }
 .g-strip .g-st { font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
 .g-strip .g-arrow { opacity: .5; }
+
+/* on the way: a scooter riding to us */
+.otw { text-align: center; padding: 18px 6px 6px; }
+.otw-road { position: relative; height: 92px; margin: 6px 4px 8px; }
+.otw-end { position: absolute; bottom: 8px; font-size: 2.1rem; }
+.otw-rest { inset-inline-start: 0; }
+.otw-home { inset-inline-end: 0; }
+.otw-track { position: absolute; inset-inline: 44px; bottom: 18px; height: 6px; border-radius: 99px; background: repeating-linear-gradient(90deg, #e6d8c4 0 14px, transparent 14px 24px); }
+.otw-track i { display: block; height: 100%; border-radius: 99px; background: var(--accent, #c8321f); opacity: .85; }
+.otw-bike { position: absolute; bottom: 22px; font-size: 2.6rem; display: inline-block; animation: otw-bob .6s ease-in-out infinite alternate; transition: inset-inline-start 1s linear; }
+[dir=ltr] .otw-bike { transform: scaleX(-1); }
+.otw.came .otw-bike { animation: none; }
+@keyframes otw-bob { from { translate: 0 0; } to { translate: 0 -5px; } }
+.otw-rest-name { font-weight: 800; font-size: 1.1rem; margin: 0 0 10px; }
+.otw .eta-box { margin: 0 auto 14px; max-width: 360px; }
+.otw .eta-box b { font-size: 2.4rem; }
+@media (prefers-reduced-motion: reduce) { .otw-bike { animation: none; } }
