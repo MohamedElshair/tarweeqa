@@ -953,7 +953,7 @@
       else if (st === 'closed') { const pk = stillPicking(c); status = !eaters(c).length ? '🔒 ' + t('closedEmpty') : pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
       else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = !arrived(c) ? (etaOf(c) > Date.now() ? t('fcOnWay', { t: fmtTime(etaOf(c)) }) : t('fcLate', { m: Math.ceil((Date.now() - etaOf(c)) / 60000) }))
         : !allHanded(c) ? t('fcHandOut', { d: eaters(c).filter(k => (c.handed || {})[k]).length, n: eaters(c).length })
-        : c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
+        : c.receiptAt || (c.invoices && Object.keys(c.invoices).length) ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
     } else {
       const ms = memberStep(c, st); names = hostStepNames(); step = ms < 0 ? -1 : hostLife(c, st, waiting);
       btn = t(ms < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(ms, 3));
@@ -962,7 +962,7 @@
     const usual = st === 'ordering' ? usualBox(c) : '';
     const ready = host && st === 'closed' && !stillPicking(c).length && eaters(c).length > 0;
     if (host && st === 'closed' && !eaters(c).length) { btn = t('closedEmptyBtn'); tab = 'people'; }
-    return `<article class="focus-card${host && step === 0 ? ' live' : ''}">
+    return `<article class="focus-card${host && step === 0 ? ' live' : ''}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''} role="link" tabindex="0">
       <div class="fc-head">${restLogo(c, c.restaurant.name)}<span class="fc-main"><strong>${esc(c.restaurant.name)}</strong><small class="muted">${esc(c.solo ? t('soloChip') : (S.group ? S.group.name : ''))} · ${esc(fmtDay(c.createdAt))}</small></span>${st === 'ordering' ? '' : statusChip(st)}</div>
       ${st === 'ordering' ? `<div class="fc-clock"><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><span>${esc(t('bigClockLbl'))}</span></div>` : ''}
       ${st === 'ordered' && !c.solo && !arrived(c) ? etaBox(c) : ''}
@@ -1423,7 +1423,8 @@
   /* the host: one bar of stages instead of six tabs — collect → order → receipt → collect the money */
   function hostLife(c, st, waiting) {
     if (st === 'settled') return 6;
-    if (st === 'ordered') return !arrived(c) ? 2 : !allHanded(c) ? 3 : !c.receiptAt ? 4 : 5;
+    // invoices sent (with or without a receipt) = collecting; a receipt or fixed prices = past the receipt step
+    if (st === 'ordered') return c.invoices && Object.keys(c.invoices).length || c.receiptAt || c.pricesFixedAt && allHanded(c) ? 5 : !arrived(c) ? 2 : !allHanded(c) ? 3 : 4;
     if (st === 'closed' || (st === 'ordering' && !waiting.length)) return eaters(c).length ? 1 : 0;   // nobody ordered: still the collecting step
     return 0;
   }

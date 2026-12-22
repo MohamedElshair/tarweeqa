@@ -2036,3 +2036,4 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .dc-undo { margin-top: 4px; }
 .dist-tip { margin: 4px 2px 10px; }
 .cs-diff.carry { color: #8a6a12; font-weight: 700; font-size: .85rem; }
+  .focus-card[data-act] { cursor: pointer; }
