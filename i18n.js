@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    distItemsN: '{n} صنف', distMissN: '{n} ناقص', distTip: 'دوس على أي صنف لو ما وصلش أو راح لحد تاني.',
     otwOnWay: 'الأكل في الطريق من {r}', otwCame: 'الأكل وصل 🎉',
     gfOpenGroup: 'صفحة الجروب',
     exSwT: 'استثنيني من المصاريف (أنا صاحب الطلب)', exSwOn: 'انت مش بتدفع توصيل ولا خدمة — الباقيين بيقسموها.', exSwOff: 'انت بتدفع نصيبك من المصاريف زي الباقيين: {a}.',
@@ -517,6 +518,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    distItemsN: '{n} items', distMissN: '{n} missing', distTip: 'Tap an item if it didn\'t come or went to someone else.',
     otwOnWay: 'Food is on the way from {r}', otwCame: 'The food is here 🎉',
     gfOpenGroup: 'Group page',
     exSwT: 'Leave me out of the charges (I\'m the host)', exSwOn: 'You pay no delivery or service — the others share them.', exSwOff: 'You pay your share of the charges like everyone: {a}.',

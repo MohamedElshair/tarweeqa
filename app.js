@@ -1501,27 +1501,44 @@
     const done = ks.filter(k => H[k]).length;
     const nameOf = k => k === me() ? t('you') : ((ppl[k] || {}).name || (c.members[k] || {}).name || '—');
     const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
+    // a clean card per person: who, how many items, one big "got it". An item's options (didn't come / someone else's)
+    // open when the item itself is tapped — so the list reads like a receipt, not a wall of buttons
+    const open = S.distItem && S.distItem.cid === c.id ? S.distItem : {};
     const row = k => {
       const m = c.members[k], got = !!H[k], ms = m.missing || [];
-      // each item: what it is on its own line (quantity, name, choice), its two actions small underneath — nothing crowds the name
-      const lines = (m.items || []).map((it, i) => `<li class="di">
-          <div class="di-main"><b class="di-q tnum">${esc(it.qty)}×</b><span class="di-n">${esc(C.fixSpelling(it.name))}${optChip(it)}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}</span></div>
-          ${canMiss ? `<div class="di-acts"><button class="di-act miss" data-act="missOne" data-k="${esc(k)}" data-i="${i}">✕ ${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>${!it.shared ? `<button class="di-act swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</div>` : ''}</li>
-        ${S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === i ? moveItemPicker(c, k, i) : ''}`).join('');
-      return `<li class="dist-row${got ? ' got' : ''}">
-        <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
-        <ul class="dist-items">${lines}${ms.map((it, i) => `<li class="di missing">
-          <div class="di-main"><b class="di-q tnum">${esc(it.qty)}×</b><span class="di-n"><s>${esc(C.fixSpelling(it.name))}</s>${optChip(it)} <small class="miss-tag">${esc(t('missTag'))}</small></span></div>
-          ${canMiss ? `<div class="di-acts"><button class="di-act back" data-act="missBack" data-k="${esc(k)}" data-i="${i}">↩ ${esc(t('missBack'))}</button></div>` : ''}</li>`).join('')}</ul>
-        <span class="btn-row tight"><button class="${got ? 'ghost small' : 'primary'} dist-btn" data-act="handOut" data-k="${esc(k)}">${esc(got ? t('distUndo') : ms.length ? t('distGivePart') : t('distGive'))}</button>
-        ${hostCanFix(c) ? `<button class="ghost small" data-act="orderFor" data-key="${esc(k)}">✎ ${esc(t('editHisOrder'))}</button>` : ''}</span>
+      const n = (m.items || []).reduce((x, it) => x + C.num(it.qty), 0);
+      const expanded = !got || open.k === k && open.card;
+      const item = (it, i, missing) => {
+        const isOpen = open.k === k && open.i === i && !!open.miss === !!missing;
+        const acts = missing ? `<button class="dci-btn ok" data-act="missBack" data-k="${esc(k)}" data-i="${i}">↩ ${esc(t('missBack'))}</button>`
+          : `<button class="dci-btn bad" data-act="missOne" data-k="${esc(k)}" data-i="${i}">✕ ${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>${!it.shared ? `<button class="dci-btn" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}">⇄ ${esc(t('swapBtn'))}</button>` : ''}`;
+        return `<li class="dci${isOpen ? ' open' : ''}${missing ? ' missing' : ''}">
+          <button class="dci-row" ${canMiss ? `data-act="distItem" data-k="${esc(k)}" data-i="${i}"${missing ? ' data-miss="1"' : ''}` : 'disabled'}>
+            <span class="dci-q tnum">${esc(it.qty)}</span>
+            <span class="dci-n">${missing ? `<s>${esc(C.fixSpelling(it.name))}</s>` : esc(C.fixSpelling(it.name))}${optChip(it)}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${missing ? ` <small class="miss-tag">${esc(t('missTag'))}</small>` : ''}</span>
+            ${canMiss ? `<span class="dci-more" aria-hidden="true">${isOpen ? '✕' : '⋯'}</span>` : ''}
+          </button>
+          ${isOpen && canMiss ? `<div class="dci-acts">${acts}</div>` : ''}
+          ${!missing && S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === i ? moveItemPicker(c, k, i) : ''}
+        </li>`;
+      };
+      return `<li class="dcard${got ? ' got' : ''}">
+        <div class="dc-head"${got ? ` data-act="distCard" data-k="${esc(k)}" role="button"` : ''}>
+          ${av(nameOf(k), k)}
+          <span class="dc-who"><strong>${esc(nameOf(k))}</strong><small class="muted tnum">${esc(t('distItemsN', { n }))}${got ? ' · ✓ ' + esc(t('distGotAt', { t: fmtTime(H[k]) })) : ''}${ms.length ? ' · ' + esc(t('distMissN', { n: ms.reduce((x, it) => x + C.num(it.qty), 0) })) : ''}</small></span>
+          ${got ? `<span class="dc-ok" aria-hidden="true">✓</span>` : hostCanFix(c) ? `<button class="dc-edit" data-act="orderFor" data-key="${esc(k)}" aria-label="${esc(t('editHisOrder'))}">✎</button>` : ''}
+        </div>
+        ${expanded ? `<ul class="dc-items">${(m.items || []).map((it, i) => item(it, i, false)).join('')}${ms.map((it, i) => item(it, i, true)).join('')}</ul>` : ''}
+        ${got ? (expanded ? `<button class="ghost small dc-undo" data-act="handOut" data-k="${esc(k)}">${esc(t('distUndo'))}</button>` : '')
+          : `<button class="primary block dc-give" data-act="handOut" data-k="${esc(k)}">${esc(ms.length ? t('distGivePart') : t('distGive'))}</button>`}
       </li>`;
     };
     return `${!c.arrivedAt && !c.solo ? `<button class="secondary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}
       <div class="dist-head"><strong class="tnum">${esc(t('distCount', { d: done, n: ks.length }))}</strong>
         <span class="dist-bar" aria-hidden="true"><i style="width:${Math.round(done / ks.length * 100)}%"></i></span></div>
       ${missSummary(c, ks, nameOf)}
-      <ul class="dist-list">${order.map(row).join('')}</ul>
+      ${canMiss ? `<p class="muted small-text dist-tip">💡 ${esc(t('distTip'))}</p>` : ''}
+      <ul class="dist-list dcards">${order.map(row).join('')}</ul>
       ${done === ks.length ? `<p class="banner ok"><span>${esc(t('distAll'))}</span><button class="primary small" data-act="hostStep" data-tab="receipt">${esc(t('distToReceipt'))} ›</button></p>` : ''}`;
   }
 
@@ -5180,6 +5197,10 @@
     reopen: () => { const c = curCart(); if (billed(c)) return toast(t('billedLocked'), 'warn'); patch(c, { stage: 'ordering', lockedAt: undefined, closesAt: Math.max(Date.now() + 15 * 60000, c.closesAt) }); toast(t('reopened')); },
     // host: the food is here → everyone in the order is told (e-mail goes out from the database)
     // one unit of an item didn't come: out of his items (and his bill) into "missing"; missBack undoes it
+    distItem: el => { const c = curCart(); if (!c) return; const k = el.dataset.k, i = +el.dataset.i, miss = !!el.dataset.miss, o = S.distItem || {};
+      S.distItem = o.cid === c.id && o.k === k && o.i === i && !!o.miss === miss ? { cid: c.id, k, card: o.card } : { cid: c.id, k, i, miss, card: o.k === k && o.card }; render(true); },
+    distCard: el => { const c = curCart(); if (!c) return; const k = el.dataset.k, o = S.distItem || {};
+      S.distItem = o.cid === c.id && o.k === k && o.card ? null : { cid: c.id, k, card: true }; render(true); },
     missOne: async el => {
       const c = curCart(); if (!c || !isHost(c) || stageOf(c) === 'settled') return toast(t('billedLocked'), 'warn');
       const k = el.dataset.k, m = memberFor(c, k), i = +el.dataset.i, it = (m.items || [])[i]; if (!it) return;
