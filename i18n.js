@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    gfOpenGroup: 'صفحة الجروب',
     exSwT: 'استثنيني من المصاريف (أنا صاحب الطلب)', exSwOn: 'انت مش بتدفع توصيل ولا خدمة — الباقيين بيقسموها.', exSwOff: 'انت بتدفع نصيبك من المصاريف زي الباقيين: {a}.',
     tpTitle: 'أسعار طلب النهارده', tpSub: 'من غير إيصال — عدّل أي سعر اتغير', tpPrice: 'سعر الواحد', tpEach: 'للواحد', tpHint: 'غيّر سعر أي صنف لو المطعم غيّره: بيتعدّل على كل اللي طلبوه، وفي منيو المطعم للمرات الجاية، والحساب بيتظبط لوحده. لو عندك إيصال واضح ارفعه فوق بدل كده.', tpGo: 'الأسعار مظبوطة — روح للتحصيل', tpDone: 'سعر «{name}» بقى {a} — اتعدّل على الكل وفي منيو المطعم',
     closedForThem: '⏰ وقت الطلب خلص واتقفل على الناس ({n} خلصوا، {m} لسه). انت كأدمن تقدر تكمّل وتعدّل عادي.',
@@ -515,6 +516,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    gfOpenGroup: 'Group page',
     exSwT: 'Leave me out of the charges (I\'m the host)', exSwOn: 'You pay no delivery or service — the others share them.', exSwOff: 'You pay your share of the charges like everyone: {a}.',
     tpTitle: 'Today\'s prices', tpSub: 'no receipt — change any price that changed', tpPrice: 'Price each', tpEach: 'each', tpHint: 'Change an item\'s price if the restaurant changed it: it updates for everyone who ordered it, in the restaurant\'s menu for next time, and the bill follows. If you have a clear receipt, upload it above instead.', tpGo: 'Prices are right — go to collecting', tpDone: '“{name}” is now {a} — updated for everyone and in the menu',
     closedForThem: '⏰ Ordering time is up and closed for everyone ({n} done, {m} still picking). As admin you can still add and edit.',

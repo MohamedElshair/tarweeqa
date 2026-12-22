@@ -885,7 +885,16 @@
     const cur = list.find(x => x.id === S.gid), others = list.filter(x => x.id !== S.gid);
     const n = Object.keys(people(null)).length;
     return `<nav class="g-strip">
-      ${cur ? `<button class="g-cur" data-act="openGroup" data-id="${esc(cur.id)}">👥 <b>${esc((S.group || cur).name)}</b> <small class="muted">· ${esc(t('gfPeople', { n }))}</small> <span class="chev" aria-hidden="true">›</span></button>` : ''}
+      ${cur ? (() => {
+        // the shortcut goes straight to this group's order today (if there is one); the group page is one tap beside it
+        const today = todayList().find(c => !c.solo || c.ownerId === me());
+        const stTxt = c => { const st = stageOf(c); return t('st' + st.charAt(0).toUpperCase() + st.slice(1)); };
+        return today ? `<span class="g-cur g-today">
+            <button class="g-go" data-act="openCart" data-id="${esc(today.id)}">👥 <b>${esc((S.group || cur).name)}</b> <span class="g-arrow" aria-hidden="true">←</span> ☀️ <b>${esc(today.restaurant && today.restaurant.name || '')}</b> <small class="g-st">${esc(stTxt(today))}</small></button>
+            <button class="g-page" data-act="openGroup" data-id="${esc(cur.id)}" aria-label="${esc(t('gfOpenGroup'))}">${esc(t('gfPeople', { n }))} ›</button>
+          </span>`
+          : `<button class="g-cur" data-act="openGroup" data-id="${esc(cur.id)}">👥 <b>${esc((S.group || cur).name)}</b> <small class="muted">· ${esc(t('gfPeople', { n }))}</small> <span class="chev" aria-hidden="true">›</span></button>`;
+      })() : ''}
       ${others.map(g => `<button class="g-other" data-act="openGroup" data-id="${esc(g.id)}">${esc(g.name)}</button>`).join('')}
     </nav>${isSiteAdmin() ? '' : ownGroupCard()}`;
   }
