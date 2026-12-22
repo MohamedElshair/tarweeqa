@@ -1432,6 +1432,23 @@
   // when the food should be here: the restaurant's usual delivery time (default 45 minutes) from the moment it was ordered
   const etaMinOf = c => C.num(c.etaMin) || C.num((S.restaurants.find(r => r.id === c.restaurantId) || {}).etaMin) || 45;
   const etaOf = c => C.num(c.orderedAt || c.closesAt) + etaMinOf(c) * 60000;
+  /* "on the way": just the essentials — a delivery scooter riding from the restaurant to us, the countdown, and one
+     button for when the food is here */
+  function onTheWay(c) {
+    const from = C.num(c.orderedAt || c.closesAt), to = etaOf(c), now = Date.now();
+    const pct = c.arrivedAt ? 100 : Math.max(3, Math.min(92, Math.round((now - from) / Math.max(1, to - from) * 100)));
+    return `<section class="otw${c.arrivedAt ? ' came' : ''}">
+      <div class="otw-road" aria-hidden="true">
+        <span class="otw-end otw-rest">🏪</span>
+        <span class="otw-track"><i style="width:${pct}%"></i></span>
+        <span class="otw-bike" style="inset-inline-start:calc(${pct}% * .82 + 6%)">🛵</span>
+        <span class="otw-end otw-home">🏢</span>
+      </div>
+      <p class="otw-rest-name">${esc(c.arrivedAt ? t('otwCame') : t('otwOnWay', { r: (c.restaurant && c.restaurant.name) || '' }))}</p>
+      ${etaBox(c)}
+      ${!c.arrivedAt ? `<button class="primary block big arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}
+    </section>`;
+  }
   function etaBox(c) {
     // the food came: the clock stops and says how long it took (and how early/late against the usual time)
     if (c.arrivedAt) {
@@ -1464,14 +1481,14 @@
       ${isOpenStage(st) && !c.solo && tab === 'people' ? shareBox(c, st) + seatsBar(c) : ''}
       ${tab === 'mine' ? (needEmail() && isOpenStage(st) ? emailGate() : tabMine(c, st, true)) : tabPeople(c, st, true)}`;
     else if (sel === 1) body = tabOrder(c, st, true);
-    else if (sel === 2) body = `${etaBox(c)}${!c.arrivedAt ? `<button class="primary block arrived-btn" data-act="foodArrived">🛵 ${esc(t('foodArrivedBtn'))}</button>` : ''}${tabOrder(c, st, true)}`;
+    else if (sel === 2) body = onTheWay(c);
     else if (sel === 3) body = tabDist(c, st);
     else if (sel === 4) body = tabBill(c, st, true);
     else body = `${seg([['sheet', esc(t('hSegSheet'))], ['bill', esc(t('hSegBill'))]])}${tabBill(c, st, true)}`;
     // what to do now (and its banner, like "ready, let's order") belongs to the stage the order is at; another stage tapped by hand shows its own content only
     const atNow = sel === want;
     const goNow = atNow ? '' : `<p class="next-line other-step"><button class="ghost small" data-act="hostStep" data-tab="${HOST_STEPS[want][0]}">↩ ${esc(t('backToNow', { s: names[want] }))}</button></p>`;
-    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${atNow ? next + (alerts || '') : goNow}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${orderCtl(c, st)}${moreBox(c, st, true)}<div class="tab-body">${body}</div>`;
+    return `${LS.get('tarweeqa.hint.nav') ? hintBox('host', t('hintHost')) : ''}${strip}${atNow ? next + (alerts || '') : goNow}${st !== 'voting' && sel <= 1 ? sourceBar(c, st, true) : ''}${sel <= 1 ? orderCtl(c, st) + moreBox(c, st, true) : ''}<div class="tab-body">${body}</div>`;
   }
 
   /* hand out the food: each person, what they ordered, and a tap when they got it */
