@@ -1477,7 +1477,7 @@
     const order = ks.slice().sort((a, b) => (!!H[a] - !!H[b]) || nameOf(a).localeCompare(nameOf(b), 'ar'));
     const row = k => {
       const m = c.members[k], got = !!H[k], ms = m.missing || [];
-      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${(it.opts || []).length ? ` <small class="muted">(${esc(C.optText(it))})</small>` : ''}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${canMiss && !it.shared ? ` <button class="miss-btn swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</li>
+      const lines = (m.items || []).map((it, i) => `<li>${canMiss ? `<button class="miss-btn" data-act="missOne" data-k="${esc(k)}" data-i="${i}">${esc(C.num(it.qty) > 1 ? t('missOneOf') : t('missBtn'))}</button>` : ''}<b class="tnum">${esc(it.qty)}×</b> ${esc(C.fixSpelling(it.name))}${optChip(it)}${it.note ? ` <small class="muted">— ${esc(it.note)}</small>` : ''}${canMiss && !it.shared ? ` <button class="miss-btn swap" data-act="moveItemOpen" data-key="${esc(k)}" data-idx="${i}" title="${esc(t('moveItem'))}">⇄ ${esc(t('swapBtn'))}</button>` : ''}</li>
         ${S.moveItem && S.moveItem.cid === c.id && S.moveItem.k === k && S.moveItem.idx === i ? moveItemPicker(c, k, i) : ''}`).join('');
       return `<li class="dist-row${got ? ' got' : ''}">
         <div class="dist-who"><strong>${esc(nameOf(k))}</strong>${got ? `<small class="muted tnum">✓ ${esc(t('distGotAt', { t: fmtTime(H[k]) }))}</small>` : ''}</div>
@@ -2162,7 +2162,7 @@
           <div class="pp-head"><strong>${esc(name)}${k === me() ? ' <small class="muted">' + esc(t('youTag')) + '</small>' : ''}</strong><b class="tnum">${esc(money(C.memberSubtotal(m)))}</b></div>
           <ul class="pp-items">${(m.items || []).map((i, idx) => { const ck = 'rmi_' + k + '_' + idx; return `<li>
             <span class="q tnum">${C.num(i.qty || 1)}×</span>
-            <span class="n">${esc(i.name)}${i.note ? ` <em>${esc(i.note)}</em>` : ''}</span>
+            <span class="n">${esc(i.name)}${optChip(i)}${i.note ? ` <em>${esc(i.note)}</em>` : ''}</span>
             <span class="p tnum">${i.price ? esc(C.fmtMoney(C.num(i.price) * C.num(i.qty || 1))) : '?'}</span>
             ${canFix ? `<button class="pp-edit" data-act="swapOpen" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('swapFor', { name }))}">✎</button>` : ''}
             ${canFix ? `<button class="who-x${S.confirmKey === ck ? ' sure' : ''}" data-act="rmItem" data-key="${esc(k)}" data-idx="${idx}" aria-label="${esc(t('rmItemFor', { name }))}">${S.confirmKey === ck ? '✓' : '✕'}</button>` : ''}
@@ -6491,6 +6491,8 @@
   }
 
   /* ---------- receipt for an order: real names and prices, real charges ---------- */
+  // the choices made on an item (bread: بلدي / شامي…) as a small chip — easy to see when ordering and handing out
+  function optChip(it) { return it && (it.opts || []).length ? ` <span class="opt-chip">${esc(C.optText(it))}</span>` : ''; }
   function lineKey(it) { return it.name.trim() + '|' + C.num(it.price) + '|' + C.itemNote(it); }
   // match our order lines to receipt lines. A receipt line can cover several of our lines up to its quantity
   // (e.g. "4× فول جاد" covers 2× فول جاد + 2× فول بالحمص when the host ordered the nearest thing).
@@ -7273,7 +7275,7 @@
     const rest = c.restaurant.name;
     const rows = bill.rows.map(r => `<tr class="${r.isHost ? 'is-host' : ''}">
         <td class="who"><b>${esc(r.name)}</b>${r.isHost ? `<small>${esc(t('host'))}</small>` : ''}</td>
-        <td class="what">${r.items.map(it => `<span class="ci">${esc(it.qty)}× ${esc(it.name)} <em class="tnum">${esc(C.fmtMoney(it.price))}</em>${(() => { const mv = priceMove(rest, it.name, C.num(it.price)); return mv ? moveBadge(mv.prev, C.num(it.price)) : ''; })()}</span>`).join('')}</td>
+        <td class="what">${r.items.map(it => `<span class="ci">${esc(it.qty)}× ${esc(it.name)}${optChip(it)} <em class="tnum">${esc(C.fmtMoney(it.price))}</em>${(() => { const mv = priceMove(rest, it.name, C.num(it.price)); return mv ? moveBadge(mv.prev, C.num(it.price)) : ''; })()}</span>`).join('')}</td>
         <td class="num tnum">${esc(C.fmtMoney(r.subtotal))}</td>
         <td class="num tnum">${esc(C.fmtMoney(C.round2(r.exact - r.subtotal)))}</td>
         <td class="num tnum"><b>${esc(C.fmtMoney(r.isHost ? r.total : r.net))}</b></td>
