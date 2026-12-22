@@ -88,6 +88,8 @@
   const inGrace = (c, k) => !!c && c.stage === 'ordering' && !c.lockedAt && Date.now() >= c.closesAt && stillPicking(c).includes(k);
   function stageOf(c) {
     if (!c) return 'closed';
+    // once the order was placed with the restaurant it stays placed (a later time change can't send it back)
+    if ((c.stage === 'ordering' || c.stage === 'closed' || c.stage === 'voting') && C.num(c.orderedAt) > 0) return 'ordered';
     if (c.stage === 'ordering' && Date.now() >= c.closesAt) return 'closed';
     return c.stage;
   }
@@ -5167,7 +5169,7 @@
       const c = curCart(); if (!c || billed(c)) return;
       const min = Number(el && el.dataset.min) || 10;
       const closesAt = Math.max(Date.now(), c.closesAt) + min * 60000;
-      patch(c, { closesAt, stage: 'ordering', lockedAt: undefined, closeOwn: true });
+      patch(c, Object.assign({ closesAt, closeOwn: true }, c.orderedAt ? {} : { stage: 'ordering', lockedAt: undefined }));
       toast(t('extended', { t: fmtTime(closesAt) }));
     },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
@@ -5179,7 +5181,7 @@
       const at = hmToday(v);
       // a time that already passed is fine: the order closes now, at that time
       if (at <= Date.now()) { patch(c, { closesAt: at, closeOwn: true }); return toast(t('ocClosedNow', { t: fmtTime(at) })); }
-      patch(c, { closesAt: at, stage: 'ordering', lockedAt: undefined, closeOwn: true });
+      patch(c, Object.assign({ closesAt: at, closeOwn: true }, c.orderedAt ? {} : { stage: 'ordering', lockedAt: undefined }));
       toast(t('extended', { t: fmtTime(at) }));
     },
     ocSaveFees: async () => {
