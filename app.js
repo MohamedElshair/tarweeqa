@@ -885,7 +885,16 @@
     const cur = list.find(x => x.id === S.gid), others = list.filter(x => x.id !== S.gid);
     const n = Object.keys(people(null)).length;
     return `<nav class="g-strip">
-      ${cur ? `<button class="g-cur" data-act="openGroup" data-id="${esc(cur.id)}">👥 <b>${esc((S.group || cur).name)}</b> <small class="muted">· ${esc(t('gfPeople', { n }))}</small> <span class="chev" aria-hidden="true">›</span></button>` : ''}
+      ${cur ? (() => {
+        // the shortcut goes straight to this group's order today (if there is one); the group page is one tap beside it
+        const today = todayList().find(c => !c.solo || c.ownerId === me());
+        const stTxt = c => { const st = stageOf(c); return t('st' + st.charAt(0).toUpperCase() + st.slice(1)); };
+        return today ? `<span class="g-cur g-today">
+            <button class="g-go" data-act="openCart" data-id="${esc(today.id)}">👥 <b>${esc((S.group || cur).name)}</b> <span class="g-arrow" aria-hidden="true">←</span> ☀️ <b>${esc(today.restaurant && today.restaurant.name || '')}</b> <small class="g-st">${esc(stTxt(today))}</small></button>
+            <button class="g-page" data-act="openGroup" data-id="${esc(cur.id)}" aria-label="${esc(t('gfOpenGroup'))}">${esc(t('gfPeople', { n }))} ›</button>
+          </span>`
+          : `<button class="g-cur" data-act="openGroup" data-id="${esc(cur.id)}">👥 <b>${esc((S.group || cur).name)}</b> <small class="muted">· ${esc(t('gfPeople', { n }))}</small> <span class="chev" aria-hidden="true">›</span></button>`;
+      })() : ''}
       ${others.map(g => `<button class="g-other" data-act="openGroup" data-id="${esc(g.id)}">${esc(g.name)}</button>`).join('')}
     </nav>${isSiteAdmin() ? '' : ownGroupCard()}`;
   }
@@ -4964,6 +4973,13 @@
       for (const c of open) { const snap = snapshotOf(saved, c.source); guard(S.store.patchCart(S.gid, c.id, { menu: snap.menu, menuAll: snap.menuAll, srcList: snap.srcList, srcDef: snap.srcDef, source: snap.source, optGroups: snap.optGroups })); }
       // the restaurant's charges (delivery, service, tax…) reach every order of it that isn't billed yet
       for (const c of S.carts.filter(x => x.restaurantId === id && isHost(x) && feesOpen(x))) applyRestFees(c, saved);
+      // a new last-order time takes effect today: an order still collecting (whose time the host didn't set himself) closes at it,
+      // even if that time already passed; an order that closed by the old time opens again if the new one is later
+      if (saved.orderTo) for (const c of S.carts.filter(x => x.restaurantId === id && isHost(x) && !x.closeOwn && ['ordering', 'closed'].includes(stageOf(x)) && !billed(x))) {
+        const at = hmToday(saved.orderTo); if (Math.abs(at - C.num(c.closesAt)) < 30000) continue;
+        if (at <= Date.now()) { if (stageOf(c) === 'ordering') patch(c, { closesAt: at }); }
+        else patch(c, { closesAt: at, stage: 'ordering', lockedAt: undefined });
+      }
       if (S.route.from === 'newOrder') { toast(open.length ? t('savedOpenToo') : t('saved')); if (!S.sel.includes(id)) S.sel.push(id); return go('newOrder'); }
       if (open.length) toast(t('savedOpenToo'));
       // stay on the restaurant: there is usually more to edit. The button says "Saved", then goes away until the next change.
@@ -5105,7 +5121,7 @@
       const c = curCart(); if (!c || billed(c)) return;
       const min = Number(el && el.dataset.min) || 10;
       const closesAt = Math.max(Date.now(), c.closesAt) + min * 60000;
-      patch(c, { closesAt, stage: 'ordering', lockedAt: undefined });
+      patch(c, { closesAt, stage: 'ordering', lockedAt: undefined, closeOwn: true });
       toast(t('extended', { t: fmtTime(closesAt) }));
     },
     closeCart: () => { const c = curCart(); patch(c, { closesAt: Math.min(c.closesAt, Date.now()) }); },
@@ -5114,9 +5130,10 @@
     ocSetClose: () => {
       const c = curCart(); if (!c || billed(c)) return;
       const v = (document.getElementById('oc-close') || {}).value; if (!v) return toast(t('ocPickTime'), 'warn');
-      let at = hmToday(v);
-      if (at <= Date.now() + 60000) return toast(t('ocTimePast'), 'warn');
-      patch(c, { closesAt: at, stage: 'ordering', lockedAt: undefined });
+      const at = hmToday(v);
+      // a time that already passed is fine: the order closes now, at that time
+      if (at <= Date.now()) { patch(c, { closesAt: at, closeOwn: true }); return toast(t('ocClosedNow', { t: fmtTime(at) })); }
+      patch(c, { closesAt: at, stage: 'ordering', lockedAt: undefined, closeOwn: true });
       toast(t('extended', { t: fmtTime(at) }));
     },
     ocSaveFees: async () => {

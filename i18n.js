@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    gfOpenGroup: 'صفحة الجروب',
     exSwT: 'استثنيني من المصاريف (أنا صاحب الطلب)', exSwOn: 'انت مش بتدفع توصيل ولا خدمة — الباقيين بيقسموها.', exSwOff: 'انت بتدفع نصيبك من المصاريف زي الباقيين: {a}.',
     tpTitle: 'أسعار طلب النهارده', tpSub: 'من غير إيصال — عدّل أي سعر اتغير', tpPrice: 'سعر الواحد', tpEach: 'للواحد', tpHint: 'غيّر سعر أي صنف لو المطعم غيّره: بيتعدّل على كل اللي طلبوه، وفي منيو المطعم للمرات الجاية، والحساب بيتظبط لوحده. لو عندك إيصال واضح ارفعه فوق بدل كده.', tpGo: 'الأسعار مظبوطة — روح للتحصيل', tpDone: 'سعر «{name}» بقى {a} — اتعدّل على الكل وفي منيو المطعم',
     closedForThem: '⏰ وقت الطلب خلص واتقفل على الناس ({n} خلصوا، {m} لسه). انت كأدمن تقدر تكمّل وتعدّل عادي.',
@@ -507,7 +508,7 @@ window.TARWEEQA_I18N = {
     rhTitle: 'مواعيد الطلب من المطعم ده', rhHint: 'سياسة المطعم: الطلب الجماعي منه بيقفل الساعة دي لوحده. صاحب الطلب يقدر يغيّر الميعاد والرسوم في طلب اليوم، والمواعيد اليومية للطلب الجماعي بتسبق دي.',
     rhFrom: 'بيبدأ يستقبل من', rhTo: 'آخر ميعاد للطلب',
     ocTitle: 'مواعيد ورسوم الطلب ده', ocClosesAt: 'بيقفل {t}', ocClosedAt: 'قفل {t}', ocFeesSum: 'توصيل {d} · خدمة وضريبة وتيبس {s}',
-    ocCloseAt: 'يقفل الساعة', ocSetBtn: 'ثبّت الميعاد', ocPickTime: 'اختار الساعة الأول', ocTimePast: 'الساعة دي عدّت. اختار ميعاد جاي.',
+    ocCloseAt: 'يقفل الساعة', ocSetBtn: 'ثبّت الميعاد', ocPickTime: 'اختار الساعة الأول', ocTimePast: 'الساعة دي عدّت. اختار ميعاد جاي.', ocClosedNow: 'الميعاد عدّى، فالطلب قفل ({t})',
     ocRestHours: 'مواعيد {r}: من {f} لحد {to}', ocFeesTitle: 'رسوم الطلب ده',
     ocFeesFromRest: 'جاية من رسوم {r}. لو غيّرتها هنا، التغيير على طلب النهارده بس.', ocFeesOwn: 'إنت معدّل رسوم الطلب ده بإيدك، وتعديل رسوم المطعم مش هيغيّرها.',
     ocSaveFees: 'احفظ رسوم الطلب', ocResetFees: 'رجّعها زي المطعم', ocFeesSaved: 'رسوم الطلب اتحفظت والحساب اتعدّل', ocFeesBack: 'رجعت لرسوم المطعم',
@@ -515,6 +516,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    gfOpenGroup: 'Group page',
     exSwT: 'Leave me out of the charges (I\'m the host)', exSwOn: 'You pay no delivery or service — the others share them.', exSwOff: 'You pay your share of the charges like everyone: {a}.',
     tpTitle: 'Today\'s prices', tpSub: 'no receipt — change any price that changed', tpPrice: 'Price each', tpEach: 'each', tpHint: 'Change an item\'s price if the restaurant changed it: it updates for everyone who ordered it, in the restaurant\'s menu for next time, and the bill follows. If you have a clear receipt, upload it above instead.', tpGo: 'Prices are right — go to collecting', tpDone: '“{name}” is now {a} — updated for everyone and in the menu',
     closedForThem: '⏰ Ordering time is up and closed for everyone ({n} done, {m} still picking). As admin you can still add and edit.',
@@ -1020,7 +1022,7 @@ window.TARWEEQA_I18N = {
     rhTitle: 'Ordering hours for this restaurant', rhHint: "The restaurant's policy: a group order from it closes at this time by itself. The order's host can change the time and charges in today's order, and the group order's daily schedule comes first.",
     rhFrom: 'Takes orders from', rhTo: 'Last order time',
     ocTitle: "This order's time & charges", ocClosesAt: 'closes {t}', ocClosedAt: 'closed {t}', ocFeesSum: 'delivery {d} · service, tax & tip {s}',
-    ocCloseAt: 'Closes at', ocSetBtn: 'Set time', ocPickTime: 'Pick the time first', ocTimePast: 'That time has passed. Pick a later one.',
+    ocCloseAt: 'Closes at', ocSetBtn: 'Set time', ocPickTime: 'Pick the time first', ocTimePast: 'That time has passed. Pick a later one.', ocClosedNow: 'That time has passed, so the order is closed ({t})',
     ocRestHours: '{r} hours: {f} to {to}', ocFeesTitle: "This order's charges",
     ocFeesFromRest: "Taken from {r}'s charges. A change here is for today's order only.", ocFeesOwn: "You set this order's charges by hand; changing the restaurant's charges won't touch them.",
     ocSaveFees: 'Save order charges', ocResetFees: "Back to the restaurant's", ocFeesSaved: 'Order charges saved; the bill is updated', ocFeesBack: "Back to the restaurant's charges",
