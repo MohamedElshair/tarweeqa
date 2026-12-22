@@ -300,7 +300,13 @@
   function morphInto(root, html) {
     const tpl = document.createElement('template');
     tpl.innerHTML = html;
-    morphChildren(root, tpl.content);
+    // removing a focused field fires "blur" → "change", whose handler may redraw while this one is still running:
+    // that redraw waits for this one to finish
+    if (S._morphing) { S._morphAgain = true; return; }
+    S._morphing = true;
+    try { morphChildren(root, tpl.content); }
+    finally { S._morphing = false; }
+    if (S._morphAgain) { S._morphAgain = false; scheduleRender(); }
   }
   function sameKind(a, b) {
     if (a.nodeType !== b.nodeType) return false;
@@ -315,10 +321,10 @@
       if (sameKind(f, n)) { morphNode(f, n); f = f.nextSibling; n = next; continue; }
       // one node removed here: drop it and match the next one
       const nf = f.nextSibling;
-      if (nf && sameKind(nf, n) && !sameKind(f, next || {})) { const gone = f; f = nf; from.removeChild(gone); continue; }
+      if (nf && sameKind(nf, n) && !sameKind(f, next || {})) { const gone = f; f = nf; if (gone.parentNode === from) from.removeChild(gone); continue; }
       from.insertBefore(n, f); n = next;
     }
-    while (f) { const x = f.nextSibling; from.removeChild(f); f = x; }
+    while (f) { const x = f.nextSibling; if (f.parentNode === from) from.removeChild(f); f = x; }
   }
   function morphNode(f, n) {
     if (f.nodeType !== 1) { if (f.nodeValue !== n.nodeValue) f.nodeValue = n.nodeValue; return; }
@@ -1467,8 +1473,9 @@
     // opening the order, or the order moving on, lands on the stage it has reached; a stage tapped by hand stays until then
     const want = Math.min(life, LAST_STEP);
     if (S.route._life === undefined || S.route._life !== life) {
+      const keep = S.route._life === undefined && S.route.keep;
       Object.defineProperty(S.route, '_life', { value: life, writable: true, configurable: true, enumerable: false });
-      if (!HOST_STEPS[want].includes(tab)) { tab = HOST_STEPS[want][0]; S.route.tab = tab; S.lastRouteKey = JSON.stringify(S.route); }
+      if (!keep && !HOST_STEPS[want].includes(tab)) { tab = HOST_STEPS[want][0]; S.route.tab = tab; S.lastRouteKey = JSON.stringify(S.route); }
     }
     const sel = Math.max(0, HOST_STEPS.findIndex(x => x.includes(tab)));
     const names = hostStepNames();
@@ -2481,7 +2488,7 @@
     const pi = c.payInfo || {};
     if (!bill.rows.length) return `<p class="empty">${esc(t('noBill'))}</p>`;
     const others = bill.rows.filter(r => !r.isHost);
-    const settledAll = others.every(r => r.state === 'paid' || payChip(r, c).includes('chip-done'));
+    const settledAll = others.every(r => r.state === 'paid' || r.state === 'partial' || r.state === 'over' || payChip(r, c).includes('chip-done'));
     const summary = `<section class="summary tnum">
         <div><span>${esc(t('foodTotal'))}</span><strong>${esc(money(bill.food))}</strong></div>
         <div><span>${esc(t('billTotal'))}</span><strong>${esc(money(bill.grand))}</strong><small class="muted">${esc(t('chargesN', { a: (bill.chargesTotal >= 0 ? '+' : '−') + C.fmtMoney(Math.abs(bill.chargesTotal)) }))}</small></div>
@@ -5358,7 +5365,10 @@
       const c = el.dataset.cart ? cartById(el.dataset.cart) : curCart(); if (!c) return;
       const keys = unpaidRows(c).map(r => r.key);
       if (!keys.length) return toast(t('allPaidNow'));
-      if (curCart() !== c || S.route.tab !== 'bill') go('cart', { id: c.id, tab: 'bill' });
+      if (curCart() !== c) go('cart', { id: c.id, tab: 'sheet' });
+      else if (!['sheet', 'bill', 'collect'].includes(S.route.tab)) S.route.tab = 'sheet';   // the sender shows on the collection sheet and the bill
+      // stay on collecting: opening the order would otherwise jump to the stage it's at
+      Object.defineProperty(S.route, 'keep', { value: true, writable: true, configurable: true, enumerable: false });
       S.sendQ = { cartId: c.id, keys, i: 0, mode: 'remind' };
       render(true);
       setTimeout(() => { const el2 = document.querySelector('.sender'); if (el2) el2.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
@@ -6803,7 +6813,8 @@
 
   /* ---------- collecting the money: who still owes on my orders ---------- */
   function unpaidRows(c) {
-    return billFor(c).rows.filter(r => !r.isHost && (r.state === 'unpaid' || r.state === 'partial') && r.remaining > 0.009);
+    // someone who paid part was settled for this order (the rest went on his account): not chased here
+    return billFor(c).rows.filter(r => !r.isHost && r.state === 'unpaid' && r.remaining > 0.009);
   }
   function remindMessage(c, row) {
     const link = c.invoices && c.invoices[row.key] && c.invoiceKey ? invoiceLink(c, row.key) : '';
@@ -7327,20 +7338,9 @@
     const inv = c.invoices[key];
     return t('msgInvoice', { name: inv.name, rest: c.restaurant.name, total: money(inv.net), no: inv.no, link: invoiceLink(c, key) }) + payLines(c.payInfo || {});
   }
-  function combinedInvoice(c, bill) {
-    const inv = c.invoices || {};
-    const issued = Object.keys(inv).length;
-    const stale = issued && bill.rows.some(r => !r.isHost && (!inv[r.key] || Math.abs(inv[r.key].net - r.net) > 0.009));
+  // the one-by-one WhatsApp sender (reminders or invoices): shown where the host started it
+  function senderBox(c, bill) {
     const q = S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode !== 'remindOrder' ? S.sendQ : null;
-    const rest = c.restaurant.name;
-    const rows = bill.rows.map(r => `<tr class="${r.isHost ? 'is-host' : ''}">
-        <td class="who"><b>${esc(r.name)}</b>${r.isHost ? `<small>${esc(t('host'))}</small>` : ''}</td>
-        <td class="what">${r.items.map(it => `<span class="ci">${esc(it.qty)}× ${esc(it.name)}${optChip(it)} <em class="tnum">${esc(C.fmtMoney(it.price))}</em>${(() => { const mv = priceMove(rest, it.name, C.num(it.price)); return mv ? moveBadge(mv.prev, C.num(it.price)) : ''; })()}</span>`).join('')}</td>
-        <td class="num tnum">${esc(C.fmtMoney(r.subtotal))}</td>
-        <td class="num tnum">${esc(C.fmtMoney(C.round2(r.exact - r.subtotal)))}</td>
-        <td class="num tnum"><b>${esc(C.fmtMoney(r.isHost ? r.total : r.net))}</b></td>
-        <td>${payChip(r, c)}${inv[r.key] ? `<button class="link-btn" data-act="previewInvoice" data-key="${esc(r.key)}">${esc(t('viewInvoice'))}</button>` : ''}</td>
-      </tr>`).join('');
     let sender = '';
     if (q && q.mode === 'remind') {
       const key = q.keys[q.i], row = bill.rows.find(r => r.key === key);
@@ -7371,6 +7371,23 @@
         </div>`;
       }
     }
+    return sender;
+  }
+  function combinedInvoice(c, bill) {
+    const inv = c.invoices || {};
+    const issued = Object.keys(inv).length;
+    const stale = issued && bill.rows.some(r => !r.isHost && (!inv[r.key] || Math.abs(inv[r.key].net - r.net) > 0.009));
+    const q = S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode !== 'remindOrder' ? S.sendQ : null;
+    const rest = c.restaurant.name;
+    const rows = bill.rows.map(r => `<tr class="${r.isHost ? 'is-host' : ''}">
+        <td class="who"><b>${esc(r.name)}</b>${r.isHost ? `<small>${esc(t('host'))}</small>` : ''}</td>
+        <td class="what">${r.items.map(it => `<span class="ci">${esc(it.qty)}× ${esc(it.name)}${optChip(it)} <em class="tnum">${esc(C.fmtMoney(it.price))}</em>${(() => { const mv = priceMove(rest, it.name, C.num(it.price)); return mv ? moveBadge(mv.prev, C.num(it.price)) : ''; })()}</span>`).join('')}</td>
+        <td class="num tnum">${esc(C.fmtMoney(r.subtotal))}</td>
+        <td class="num tnum">${esc(C.fmtMoney(C.round2(r.exact - r.subtotal)))}</td>
+        <td class="num tnum"><b>${esc(C.fmtMoney(r.isHost ? r.total : r.net))}</b></td>
+        <td>${payChip(r, c)}${inv[r.key] ? `<button class="link-btn" data-act="previewInvoice" data-key="${esc(r.key)}">${esc(t('viewInvoice'))}</button>` : ''}</td>
+      </tr>`).join('');
+    const sender = senderBox(c, bill);
     return `<section class="panel combined">
       <div class="section-head"><p class="label">${esc(t('combinedTitle'))}</p><small class="muted tnum">${esc(t('combinedSub', { n: bill.people, a: money(bill.grand) }))}</small></div>
       <div class="scroll"><table class="ctable">
@@ -7402,26 +7419,27 @@
       due += need; got += recv;
       const diff = C.round2(recv - need);
       const phone = (one && one.phone) || r.phone;
-      const isPaid = recv > 0 && recv >= need - 0.009;
+      // any amount recorded closes him for this order: less → the rest is on his account, more → his wallet
+      const isPaid = recv > 0 || need <= 0.009;
       let send;
       if (isPaid) send = `<button class="secondary small" disabled aria-disabled="true" title="${esc(t('paidNoResend'))}">✓ ${esc(t('payPaid'))}</button>`;   // paid: no sending again by mistake
       else if (!one || stale) send = `<button class="secondary small" data-act="issueOnly">${esc(one ? t('updateInvoice') : t('makeInvoice'))}</button>`;
       else if (phone) send = `<a class="wa small" data-act="markSent" data-keep="1" data-key="${esc(r.key)}" href="${esc(waLink(phone, invoiceMessage(c, r.key)))}" target="_blank" rel="noopener">${waIcon()} ${esc(one.sentAt ? t('sendAgainOne') : t('sendOne'))}</a>`;
       else send = `<button class="secondary small" data-act="copyInvoiceLink" data-text="${esc(invoiceMessage(c, r.key))}">${esc(t('copyInvoiceMsg'))}</button>`;
-      return `<li class="cs-row${recv >= need - 0.009 && need > 0 ? ' paid' : ''}">
+      return `<li class="cs-row${recv > 0 && need > 0 ? ' paid' : ''}">
         <div class="cs-top"><b>${esc(r.name)}</b><span class="tnum cs-due">${esc(money(need))}</span></div>
         <div class="cs-sent">${one && one.sentAt ? `<span class="sent-ok">✓ ${esc(t('sentAt', { t: fmtTime(one.sentAt) }))}</span>` : `<span class="muted">${esc(t('notSent'))}</span>`}
           ${one ? `<button class="link-btn" data-act="previewInvoice" data-key="${esc(r.key)}">${esc(t('viewInvoice'))}</button>` : ''}${send}</div>
         <div class="cs-pay">
-          <label class="chip-check"><input type="checkbox" data-change="paidToggle" data-key="${esc(r.key)}" ${recv > 0 && recv >= need - 0.009 ? 'checked' : ''}><span>${esc(t('paidCheck'))}</span></label>
+          <label class="chip-check"><input type="checkbox" data-change="paidToggle" data-key="${esc(r.key)}" ${recv > 0 ? 'checked' : ''}><span>${esc(t('paidCheck'))}</span></label>
           <label class="cs-amt"><span>${esc(t('received'))}</span><input class="tnum" inputmode="decimal" data-change="paidAmount" data-key="${esc(r.key)}" value="${recv ? esc(C.fmtMoney(recv)) : ''}" placeholder="0"></label>
-          <span class="cs-diff tnum ${!recv ? 'muted' : diff < -0.009 ? 'short' : diff > 0.009 ? 'over' : 'even'}">${!recv ? (reported ? esc(t('payReported')) : '—') : diff < -0.009 ? esc(t('shortBy', { a: C.fmtMoney(-diff) })) : diff > 0.009 ? esc(t('overBy', { a: C.fmtMoney(diff) })) : '✓'}</span>
+          <span class="cs-diff tnum ${!recv ? 'muted' : diff < -0.009 ? 'carry' : diff > 0.009 ? 'over' : 'even'}">${!recv ? (reported ? esc(t('payReported')) : '—') : diff < -0.009 ? esc(t('shortBy', { a: C.fmtMoney(-diff) })) : diff > 0.009 ? esc(t('overBy', { a: C.fmtMoney(diff) })) : '✓'}</span>
         </div>
         ${reported ? `<p class="small-text muted">${esc(t('reportedSays', { m: t('method_' + (P.method || 'instapay')) + ' ' + C.fmtMoney(P.amount) }))} <button class="link-btn" data-act="confirmPay" data-key="${esc(r.key)}">✓ ${esc(t('confirm'))}</button></p>` : ''}
       </li>`;
     };
     // who still has to pay first, then the ones who paid; each part by name
-    const paidOf = r => { const P = pays[r.key]; return P && P.status === 'confirmed' && C.num(P.amount) >= Math.max(0, C.num(r.net)) - 0.009 && Math.max(0, C.num(r.net)) > 0 ? 1 : 0; };
+    const paidOf = r => { const P = pays[r.key]; return P && P.status === 'confirmed' && C.num(P.amount) > 0 ? 1 : 0; };
     const list = others.slice().sort((x, y) => paidOf(x) - paidOf(y) || String(x.name || '').localeCompare(String(y.name || ''), undefined, { sensitivity: 'base' })).map(row).join('');
     const gap = C.round2(got - due);
     const myInv = host && inv[host.key];
@@ -7430,7 +7448,7 @@
     const shouldCollect = C.round2(paidTalabat - (host ? host.total : 0));
     return `<div class="collect">
       <p class="label">💰 ${esc(t('collectTitle'))}</p>
-      ${(() => { const un = unpaidRows(c); return un.length ? `<button class="primary block remind-btn" data-act="remindUnpaid">🔔 ${esc(t('remindUnpaid', { n: un.length }))}</button><p class="muted small-text">${esc(t('remindUnpaidHint', { s: un.map(r => r.name).join(comma()) }))}</p>` : ''; })()}
+      ${S.sendQ && S.sendQ.cartId === c.id && S.sendQ.mode === 'remind' ? senderBox(c, bill) : (() => { const un = unpaidRows(c); return un.length ? `<button class="primary block remind-btn" data-act="remindUnpaid">🔔 ${esc(t('remindUnpaid', { n: un.length }))}</button><p class="muted small-text">${esc(t('remindUnpaidHint', { s: un.map(r => r.name).join(comma()) }))}</p>` : ''; })()}
       <ul class="cs-list">${list}</ul>
       <div class="cs-sum tnum">
         <div><span>${esc(t('csDue'))}</span><b>${esc(money(due))}</b></div>
