@@ -2262,8 +2262,15 @@
     </div>`;
   }
   function xferOrder(c, from, to, info) {
-    if (!c || billed(c) || !isHost(c) || from === to) return;
-    const src = (c.members || {})[from]; if (!src || !(src.items || []).length) return;
+    if (!c || !isHost(c)) return;
+    if (billed(c)) return toast(t('billedLocked'), 'warn');
+    const src = (c.members || {})[from]; if (!src || !(src.items || []).length) return toast(t('xferNothing'), 'warn');
+    if (from === to) {   // the same person: just keep his name and number up to date
+      const p = Object.assign({}, people(c)[to] || {}, info || {});
+      S.xfer = null;
+      patch(c, { ['members.' + to]: Object.assign({}, src, { name: p.name || src.name, phone: p.phone || src.phone || '' }) });
+      return toast(t('xferSame', { name: p.name || src.name || '', p: localPhone(p.phone || src.phone || '') }));
+    }
     const all = Object.assign({}, people(null), people(c)), p = all[to] || info || {};
     const dst0 = (c.members || {})[to] || {};
     const keep = dst0.status !== 'out' ? (dst0.items || []) : [];
