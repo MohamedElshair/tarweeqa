@@ -2225,7 +2225,9 @@
       <h3>👥 ${esc(t('ppTitle', { n: keys.length }))}</h3>
       ${keys.map(k => { const m = c.members[k], name = (ppl[k] || m).name || '';
         return `<div class="pp-card">
-          <div class="pp-head"><strong>${esc(name)}${k === me() ? ' <small class="muted">' + esc(t('youTag')) + '</small>' : ''}</strong><b class="tnum">${esc(money(C.memberSubtotal(m)))}</b></div>
+          <div class="pp-head"><strong>${esc(name)}${k === me() ? ' <small class="muted">' + esc(t('youTag')) + '</small>' : ''}</strong>
+            <span class="pp-head-side"><b class="tnum">${esc(money(C.memberSubtotal(m)))}</b>${canFix ? `<button class="ghost small" data-act="xferOpen" data-key="${esc(k)}">⇄ ${esc(t('xferBtn'))}</button>` : ''}</span></div>
+          ${canFix && S.xfer && S.xfer.cid === c.id && S.xfer.key === k ? xferBox(c, k, name) : ''}
           <ul class="pp-items">${(m.items || []).map((i, idx) => { const ck = 'rmi_' + k + '_' + idx; return `<li>
             <span class="q tnum">${C.num(i.qty || 1)}×</span>
             <span class="n">${esc(i.name)}${optChip(i)}${i.note ? ` <em>${esc(i.note)}</em>` : ''}</span>
@@ -2235,6 +2237,35 @@
           </li>${canFix && S.swap && S.swap.cid === c.id && S.swap.key === k && S.swap.idx === idx ? swapBox(c, i) : ''}`; }).join('')}</ul>
         </div>`; }).join('')}
     </section>`;
+  }
+  // host: give this person's whole order to someone else (same order) — the first one is then out
+  function xferBox(c, k, name) {
+    const here = people(c), all = Object.assign({}, people(null), here);
+    const list = Object.keys(all).filter(x => x !== k && all[x].name).sort((a, b) => all[a].name.localeCompare(all[b].name, 'ar'));
+    const has = x => { const m = (c.members || {})[x]; return !!(m && m.status !== 'out' && (m.items || []).length); };
+    return `<div class="swap-box xfer-box">
+      <div class="swap-top"><span>${esc(t('xferTitle', { name }))}</span><button class="ghost small" data-act="xferClose">${esc(t('close'))}</button></div>
+      <input class="search" data-input="xferQ" placeholder="${esc(t('addSearchPh'))}" autocomplete="off">
+      <ul class="swap-list xfer-list">${list.map(x => `<li data-name="${esc(C.normName(all[x].name))}"><button data-act="xferTo" data-to="${esc(x)}">
+        <span>${esc(all[x].name)}</span><small class="muted">${has(x) ? esc(t('xferHas')) : all[x].phone ? esc(localPhone(all[x].phone)) : ''}</small></button></li>`).join('')}</ul>
+      <form class="form xfer-new" data-submit="xferNew" novalidate>
+        <p class="label">${esc(t('xferNew'))}</p>
+        <div class="grid2"><input name="name" placeholder="${esc(t('personName'))}" autocomplete="off"><input name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="off"></div>
+        <button class="secondary block" type="submit">⇄ ${esc(t('xferGo'))}</button>
+      </form>
+    </div>`;
+  }
+  function xferOrder(c, from, to, info) {
+    if (!c || billed(c) || !isHost(c) || from === to) return;
+    const src = (c.members || {})[from]; if (!src || !(src.items || []).length) return;
+    const all = Object.assign({}, people(null), people(c)), p = all[to] || info || {};
+    const dst0 = (c.members || {})[to] || {};
+    const keep = dst0.status !== 'out' ? (dst0.items || []) : [];
+    const dst = Object.assign({}, dst0, { name: dst0.name || p.name || '', phone: dst0.phone || p.phone || '', items: keep.concat(src.items), status: 'in', done: !!(src.done || (dst0.done && keep.length)), added: dst0.added || !(c.members || {})[to], at: Date.now() });
+    const srcN = Object.assign({}, src, { items: [], status: 'out', done: true });
+    S.xfer = null;
+    patch(c, { ['members.' + from]: srcN, ['members.' + to]: dst });
+    toast(t('xferDone', { a: src.name || (all[from] || {}).name || '', b: dst.name }));
   }
   // host: change one person's sandwich (same quantity and note) or its quantity
   function swapBox(c, it) {
@@ -4075,6 +4106,35 @@
   }
 
   /* ---------- admin page (site admin only) ---------- */
+  // picked contacts → { name, phone }; a contact with more than one number: ask which one
+  async function contactRows(picked) {
+    const out = [];
+    for (const c of picked || []) {
+      const name = String((c.name || [])[0] || '').trim();
+      const tels = Array.from(new Set((c.tel || []).map(x => C.normPhone(x)).filter(Boolean)));
+      if (!tels.length) continue;
+      const phone = tels.length === 1 ? tels[0] : await askTel(name, tels);
+      if (phone) out.push({ name, phone });
+    }
+    return out;
+  }
+  function askTel(name, tels) {
+    return new Promise(resolve => {
+      const box = document.createElement('div');
+      box.className = 'rmodal tel-pick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+      box.innerHTML = `<div class="rmodal-box"><div class="rmodal-head"><b>📞 ${esc(t('telPickTitle', { name: name || '' }))}</b></div>
+        <p class="muted small-text">${esc(t('telPickHint'))}</p>
+        <div class="tel-list">${tels.map(p => `<button class="secondary block tnum" dir="ltr" data-tel="${esc(p)}">${esc(localPhone(p))}${C.isEgMobile(p) ? '' : ' ☎'}</button>`).join('')}</div>
+        <button class="ghost block" data-tel="">${esc(t('telPickSkip'))}</button></div>`;
+      box.addEventListener('click', e => {
+        const b = e.target.closest('[data-tel]');
+        if (!b && e.target !== box) return;
+        e.stopPropagation(); e.preventDefault();
+        box.remove(); resolve(b ? b.dataset.tel : '');
+      }, true);
+      document.body.appendChild(box);
+    });
+  }
   // several contacts at once: existing accounts join the order, new ones get an account and a code each
   async function admAddMany(rows, gid) {
     let added = 0, had = 0; const codes = [];
@@ -5547,6 +5607,9 @@
       setTimeout(() => { const b = document.querySelector('.swap-box input'); if (b) b.focus({ preventScroll: true }); }, 50);
     },
     swapClose: () => { S.swap = null; render(true); },
+    xferOpen: el => { const c = curCart(); if (!c) return; const k = el.dataset.key; S.xfer = S.xfer && S.xfer.key === k ? null : { cid: c.id, key: k }; S.swap = null; render(true); },
+    xferClose: () => { S.xfer = null; render(true); },
+    xferTo: el => { const c = curCart(); if (!c || !S.xfer) return; xferOrder(c, S.xfer.key, el.dataset.to); },
     swapQty: el => {
       const c = curCart(), W = S.swap; if (!c || !W || billed(c) || !isHost(c)) return;
       const m = JSON.parse(JSON.stringify((c.members || {})[W.key] || {})), it = (m.items || [])[W.idx]; if (!it) return;
@@ -5613,13 +5676,13 @@
       try { picked = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { return toast(t('addPhoneFailed'), 'warn'); }
       if (!picked || !picked.length) return;
       if (el && el.dataset.to === 'quick') {
-        const rows = picked.map(c => { const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean); return { name: String((c.name || [])[0] || '').trim(), phone: tels.find(x => C.isEgMobile(x)) || tels[0] || '' }; }).filter(r => r.phone);
+        const rows = (await contactRows(picked)).filter(r => r.phone);
         if (!rows.length) return toast(t('addPhoneNone'), 'warn');
         const { n, dup } = await qkAddPeople(rows);
         return toast(n ? t('oaAddedMany', { n }) : dup ? t('qkDup') : t('addPhoneNone'), n ? undefined : 'warn');
       }
       if (el && el.dataset.to === 'adm') {   // site admin: add from the phone's contacts
-        const rows = picked.map(c => { const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean); return { name: String((c.name || [])[0] || '').trim(), phone: tels.find(x => C.isEgMobile(x)) || tels[0] || '' }; }).filter(r => r.phone);
+        const rows = (await contactRows(picked)).filter(r => r.phone);
         if (!rows.length) return toast(t('addPhoneNone'), 'warn');
         const f = document.querySelector('form[data-submit="admAddPerson"]');
         if (rows.length === 1 && f) { f.name.value = rows[0].name; f.phone.value = localPhone(rows[0].phone); return toast(t('admContactFilled')); }
@@ -5627,11 +5690,8 @@
       }
       const oc = el && el.dataset.to === 'order' ? curCart() : null;
       const here = new Set(Object.entries(oc ? people(oc) : people(null)).filter(([k]) => !oc || (oc.members && oc.members[k] && oc.members[k].status !== 'out')).map(([, p]) => p.phone && C.normPhone(p.phone)).filter(Boolean));
-      const rows = picked.map(c => {
-        const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean);
-        const tel = tels.find(x => C.isEgMobile(x)) || tels[0] || '';
-        return { name: String((c.name || [])[0] || '').trim() || localPhone(tel), phone: tel };
-      }).filter(r => r.name && !(r.phone && here.has(r.phone)));
+      const rows = (await contactRows(picked)).map(r => ({ name: r.name || localPhone(r.phone), phone: r.phone }))
+        .filter(r => r.name && !(r.phone && here.has(r.phone)));
       if (!rows.length) return toast(t('addPhoneNone'), 'warn');
       // one person: fill the form so WhatsApp can open on their chat; several: add them all, each gets a WhatsApp button
       if (el && el.dataset.to === 'order') {
@@ -7970,6 +8030,18 @@
   const pinOk = v => /^\d{4,6}$/.test(v);
 
   const submits = {
+    // give the order to someone not in the list yet: he joins the order (and the group's list) with it
+    xferNew: async form => {
+      const c = curCart(); if (!c || !S.xfer) return;
+      let name = form.name.value.trim(); const phone = form.phone.value.trim();
+      if (phone && !C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
+      if (phone) { await regNames([phone]); const reg = regOf(phone); if (reg) name = reg.name; }
+      if (!name) return toast(t('errName'), 'warn');
+      const all = Object.assign({}, people(null), people(c));
+      let k = phone ? Object.keys(all).find(x => all[x].phone && C.waPhone(all[x].phone) === C.waPhone(phone)) : null;
+      if (!k) { k = 'g_' + rid(8); S.store.patchGroup(S.gid, { ['roster.' + k]: { name, phone: phone ? localPhone(phone) : '', guest: true, joinedAt: Date.now() } }).catch(() => { }); }
+      xferOrder(c, S.xfer.key, k, { name, phone: phone ? localPhone(phone) : '' });
+    },
     admAddPerson: async form => {
       const name = form.name.value.trim(), phone = form.phone.value.trim(), gid = form.gid.value;
       if (!C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
@@ -8471,6 +8543,9 @@
       let any = false;
       document.querySelectorAll('.known-list .person').forEach(li => { const show = !q || li.dataset.name.includes(q) || (qd.length > 2 && li.dataset.phone.includes(qd)); li.hidden = !show; if (show) any = true; });
       const nm = $('#add-none'); if (nm) nm.hidden = any;
+    } else if (el.dataset.input === 'xferQ') {
+      const q = C.normName(el.value);
+      document.querySelectorAll('.xfer-list li').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q); });
     } else if (el.dataset.input === 'swapQ') {
       const q = C.normName(el.value);
       document.querySelectorAll('.swap-list li').forEach(li => { li.hidden = !!q && !li.dataset.name.includes(q); });

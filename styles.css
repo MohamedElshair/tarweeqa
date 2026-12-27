@@ -2045,3 +2045,8 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .adm-add > summary { font-weight: 700; cursor: pointer; }
 .adm-add form { margin-top: 10px; }
 .adm-codes { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 8px; } .adm-codes li { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .pin-code.small { font-size: 1rem; letter-spacing: 2px; }
+.pp-head-side { display: flex; align-items: center; gap: 8px; }
+.xfer-box { margin: 6px 0 8px; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--surface-2); border-radius: var(--r-sm); }
+.xfer-list button small { font-size: .8rem; }
+.xfer-new .grid2 input { width: 100%; }
+.tel-pick .tel-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
