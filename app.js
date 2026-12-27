@@ -4075,6 +4075,19 @@
   }
 
   /* ---------- admin page (site admin only) ---------- */
+  // several contacts at once: existing accounts join the order, new ones get an account and a code each
+  async function admAddMany(rows, gid) {
+    let added = 0, had = 0; const codes = [];
+    for (const r of rows) {
+      try {
+        const x = await S.store.adminAddPerson(r.name || localPhone(r.phone), r.phone, gid || null);
+        if (x.existing) had++; else { added++; if (x.code) codes.push(x); }
+      } catch (e) { console.warn(e); }
+    }
+    S.adm.codes = codes.length ? codes : null;
+    toast(t('admAddedMany', { a: added, b: had })); window.scrollTo(0, 0);
+    loadAdmin();
+  }
   async function loadAdmin() {
     if (!isSiteAdmin()) return;
     S.adm = Object.assign({ tab: 'overview' }, S.adm, { loading: !(S.adm && S.adm.data), error: false });
@@ -4218,7 +4231,13 @@
     const gname = id => ((D.groups.find(g => g.id === id) || {}).name) || '';
     const list = D.people.filter(p => !q || String(p.name).toLowerCase().includes(q) || String(p.phone).includes(q.replace(/^0/, '')));
     const code = S.adm.code;
-    return `${code ? `<section class="panel code-box">
+    const codes = S.adm.codes || [];
+    return `${codes.length ? `<section class="panel code-box">
+        <p class="label">${esc(t('admCodesTitle', { n: codes.length }))}</p>
+        <ul class="adm-codes">${codes.map(x => `<li><span><strong>${esc(x.name)}</strong> <span class="pin-code small tnum" dir="ltr">${esc(x.code)}</span></span>
+          ${wa(waLink(localPhone(x.phone), t('msgPinCode', { name: x.name, code: x.code, link: baseUrl() })), t('sendWa'), 'small')}</li>`).join('')}</ul>
+        <button class="ghost small" data-act="admCloseCodes">${esc(t('done'))}</button>
+      </section>` : ''}${code ? `<section class="panel code-box">
         <p class="label">${esc(t('admCodeFor', { name: code.name }))}</p>
         <p class="pin-code tnum" dir="ltr">${esc(code.code)}</p>
         <p class="muted small-text">${esc(t('admCodeHint'))}</p>
@@ -4240,6 +4259,7 @@
           </select></label>
           <p class="muted small-text">${esc(t('admAddHint'))}</p>
           <button class="primary block" type="submit">${plusIcon()} ${esc(t('admAddBtn'))}</button>
+          ${hasContacts() ? `<button class="secondary block" type="button" data-act="pickContacts" data-to="adm">📇 ${esc(t('addPickContacts'))}</button>` : `<p class="muted small-text">${esc(t('admNoContacts'))}</p>`}
         </form>
       </details>
       <input type="search" id="adm-q" data-input="admSearch" placeholder="${esc(t('admSearchPeople'))}" value="${esc(S.adm.q || '')}">
@@ -4812,6 +4832,7 @@
     psReload: () => { S.adm.psErr = false; loadPriceStats(true); render(true); },
     admReload: () => { if (S.adm) S.adm.ps = null; loadAdmin(); },
     admCloseCode: () => { S.adm.code = null; render(true); },
+    admCloseCodes: () => { S.adm.codes = null; render(true); },
     admResetPin: async el => {
       const r = await guard(S.store.adminResetPin(el.dataset.uid)); if (!r) return;
       S.adm.code = r; render(true); window.scrollTo(0, 0); loadAdmin();
@@ -5596,6 +5617,13 @@
         if (!rows.length) return toast(t('addPhoneNone'), 'warn');
         const { n, dup } = await qkAddPeople(rows);
         return toast(n ? t('oaAddedMany', { n }) : dup ? t('qkDup') : t('addPhoneNone'), n ? undefined : 'warn');
+      }
+      if (el && el.dataset.to === 'adm') {   // site admin: add from the phone's contacts
+        const rows = picked.map(c => { const tels = (c.tel || []).map(x => C.normPhone(x)).filter(Boolean); return { name: String((c.name || [])[0] || '').trim(), phone: tels.find(x => C.isEgMobile(x)) || tels[0] || '' }; }).filter(r => r.phone);
+        if (!rows.length) return toast(t('addPhoneNone'), 'warn');
+        const f = document.querySelector('form[data-submit="admAddPerson"]');
+        if (rows.length === 1 && f) { f.name.value = rows[0].name; f.phone.value = localPhone(rows[0].phone); return toast(t('admContactFilled')); }
+        return admAddMany(rows, f ? f.gid.value : S.gid);
       }
       const oc = el && el.dataset.to === 'order' ? curCart() : null;
       const here = new Set(Object.entries(oc ? people(oc) : people(null)).filter(([k]) => !oc || (oc.members && oc.members[k] && oc.members[k].status !== 'out')).map(([, p]) => p.phone && C.normPhone(p.phone)).filter(Boolean));
