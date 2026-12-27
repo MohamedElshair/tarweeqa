@@ -2272,12 +2272,10 @@
           <label class="chk"><input type="checkbox" data-change="checkLine" data-id="${id}" ${on ? 'checked' : ''} ${host ? '' : 'disabled'} aria-label="${esc(t('markOrdered1'))}"></label>
           <span class="q tnum">${l.qty}×</span>
           <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${nt ? `<em>${esc(nt)}</em>` : ''}</span>
-          <span class="p tnum">${l.price ? esc(C.fmtMoney(l.total)) : '?'}</span>
         </li>`; }).join('')}</ul>`).join(''); })()}
         ${agg.lines.some(l => l.custom) ? `<p class="muted small-text">${esc(t('customOrderHint'))}</p>` : ''}
         <div class="ticket-foot">
           <div><span>${esc(t('pieces'))}</span><strong class="tnum">${agg.pieces}</strong></div>
-          <div><span>${esc(t('foodTotal'))}</span><strong class="tnum">${esc(money(agg.total))}</strong></div>
         </div>
       </div>
       <div class="btn-row">
