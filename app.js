@@ -121,7 +121,7 @@
     if (c && c.solo) { if (roster[c.ownerId]) out[c.ownerId] = Object.assign({ key: c.ownerId }, roster[c.ownerId]); else out[c.ownerId] = { key: c.ownerId, name: c.ownerName, phone: c.ownerPhone }; }
     // an extra (came in through the link) counts in an order only once he's in it — he isn't "waiting" on days he doesn't order
     else for (const k of Object.keys(roster)) if ((!notOrdering(k) && !(c && roster[k].extra && k !== me())) || (c && c.members && c.members[k])) out[k] = Object.assign({ key: k }, roster[k]);
-    if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name || (out[k] || {}).name, phone: c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
+    if (c) for (const k of Object.keys(c.members || {})) out[k] = Object.assign({ key: k }, out[k] || {}, { name: c.members[k].name || (out[k] || {}).name, phone: (out[k] && !out[k].guest && out[k].phone) || c.members[k].phone || (out[k] || {}).phone, guest: c.members[k].guest || (out[k] || {}).guest });
     // one person, one row: an "invited" row whose number belongs to someone with an account is that person — show only the account
     // (keep it only while it still holds choices of its own, so nothing he picked disappears)
     const accPh = new Set(Object.values(out).filter(p => !p.guest && p.phone).map(p => C.normPhone(p.phone)));
@@ -265,7 +265,13 @@
   const restLogo = (x, name, cls) => { const l = logoOf(x); return `<span class="rlogo${cls ? ' ' + cls : ''}" aria-hidden="true">${l ? `<img src="${esc(l)}" alt="">` : esc(initial(name || ''))}</span>`; };
   function prevFor(c) { return C.prevFor(moneyCarts(), c); }
   // the bill of one order, with old debts added and debts already moved to a later bill marked as carried
-  function billFor(c) { return C.computeBill(c, prevFor(c), { carried: C.carriedKeys(moneyCarts(), c) }); }
+  // WhatsApp goes to the number the person has now (his account / the group's list), not a number copied into an old order entry
+  function billFor(c) {
+    const b = C.computeBill(c, prevFor(c), { carried: C.carriedKeys(moneyCarts(), c) });
+    const ppl = people(c);
+    for (const r of b.rows || []) { const p = ppl[r.key]; if (p && p.phone) r.phone = p.phone; }
+    return b;
+  }
   function prevItemsFor(c, key) { const d = C.prevDetail(moneyCarts(), c); return d[key] || []; }
   const prevItemTxt = x => (x.rest || t('order')) + ' — ' + fmtDate(x.at);
 
@@ -2261,7 +2267,7 @@
     const all = Object.assign({}, people(null), people(c)), p = all[to] || info || {};
     const dst0 = (c.members || {})[to] || {};
     const keep = dst0.status !== 'out' ? (dst0.items || []) : [];
-    const dst = Object.assign({}, dst0, { name: dst0.name || p.name || '', phone: dst0.phone || p.phone || '', items: keep.concat(src.items), status: 'in', done: !!(src.done || (dst0.done && keep.length)), added: dst0.added || !(c.members || {})[to], at: Date.now() });
+    const dst = Object.assign({}, dst0, { name: p.name || dst0.name || '', phone: p.phone || dst0.phone || '', items: keep.concat(src.items), status: 'in', done: !!(src.done || (dst0.done && keep.length)), added: dst0.added || !(c.members || {})[to], at: Date.now() });
     const srcN = Object.assign({}, src, { items: [], status: 'out', done: true });
     S.xfer = null;
     patch(c, { ['members.' + from]: srcN, ['members.' + to]: dst });
