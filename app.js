@@ -953,7 +953,7 @@
       else if (st === 'closed') { const pk = stillPicking(c); status = !eaters(c).length ? '🔒 ' + t('closedEmpty') : pk.length ? t('fcWaiting', { n: pk.length }) : t('timeUpReady'); }
       else if (st === 'ordered') { const un = billFor(c).rows.filter(r => !r.isHost && ['unpaid', 'partial', 'reported'].includes(r.state)).length; status = !arrived(c) ? (etaOf(c) > Date.now() ? t('fcOnWay', { t: fmtTime(etaOf(c)) }) : t('fcLate', { m: Math.ceil((Date.now() - etaOf(c)) / 60000) }))
         : !allHanded(c) ? t('fcHandOut', { d: eaters(c).filter(k => (c.handed || {})[k]).length, n: eaters(c).length })
-        : c.receiptAt ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
+        : c.receiptAt || (c.invoices && Object.keys(c.invoices).length) ? t('fcUnpaid', { n: un }) : t('fcNeedReceipt'); }
     } else {
       const ms = memberStep(c, st); names = hostStepNames(); step = ms < 0 ? -1 : hostLife(c, st, waiting);
       btn = t(ms < 0 ? 'tdMemberOut' : 'tdMember' + Math.min(ms, 3));
@@ -962,7 +962,7 @@
     const usual = st === 'ordering' ? usualBox(c) : '';
     const ready = host && st === 'closed' && !stillPicking(c).length && eaters(c).length > 0;
     if (host && st === 'closed' && !eaters(c).length) { btn = t('closedEmptyBtn'); tab = 'people'; }
-    return `<article class="focus-card${host && step === 0 ? ' live' : ''}">
+    return `<article class="focus-card${host && step === 0 ? ' live' : ''}" data-act="openCart" data-id="${esc(c.id)}"${tab ? ` data-tab="${tab}"` : ''} role="link" tabindex="0">
       <div class="fc-head">${restLogo(c, c.restaurant.name)}<span class="fc-main"><strong>${esc(c.restaurant.name)}</strong><small class="muted">${esc(c.solo ? t('soloChip') : (S.group ? S.group.name : ''))} · ${esc(fmtDay(c.createdAt))}</small></span>${st === 'ordering' ? '' : statusChip(st)}</div>
       ${st === 'ordering' ? `<div class="fc-clock"><b class="tnum" data-bigclock="${c.closesAt}">${esc(clockTxt(c.closesAt - Date.now()))}</b><span>${esc(t('bigClockLbl'))}</span></div>` : ''}
       ${st === 'ordered' && !c.solo && !arrived(c) ? etaBox(c) : ''}
@@ -1423,7 +1423,8 @@
   /* the host: one bar of stages instead of six tabs — collect → order → receipt → collect the money */
   function hostLife(c, st, waiting) {
     if (st === 'settled') return 6;
-    if (st === 'ordered') return !arrived(c) ? 2 : !allHanded(c) ? 3 : !c.receiptAt ? 4 : 5;
+    // invoices sent (with or without a receipt) = collecting; a receipt or fixed prices = past the receipt step
+    if (st === 'ordered') return c.invoices && Object.keys(c.invoices).length || c.receiptAt || c.pricesFixedAt && allHanded(c) ? 5 : !arrived(c) ? 2 : !allHanded(c) ? 3 : 4;
     if (st === 'closed' || (st === 'ordering' && !waiting.length)) return eaters(c).length ? 1 : 0;   // nobody ordered: still the collecting step
     return 0;
   }
@@ -2189,15 +2190,23 @@
   }
 
   /* combined order */
+  // the order split by the choice (bread type: بلدي / شامي …), most pieces first, no choice last
+  function byOpt(lines) {
+    const m = new Map();
+    for (const l of lines) { const k = (l.opt || '').trim(); if (!m.has(k)) m.set(k, { opt: k, lines: [], pieces: 0 }); const g = m.get(k); g.lines.push(l); g.pieces += l.qty; }
+    return Array.from(m.values()).sort((a, b) => (!a.opt) - (!b.opt) || b.pieces - a.pieces);
+  }
+  // the message for whoever places the order: quantities and items only, by bread type — no prices, no clutter
   function orderText(c, agg) {
-    const lines = [t('msgOrderHead', { rest: c.restaurant.name }), fmtDate(Date.now()) + ' ' + fmtTime(Date.now()), ''];
-    for (const l of agg.lines) {
-      lines.push(`${l.qty} × ${l.name}${l.opt ? ' (' + l.opt + ')' : ''} — ${C.fmtMoney(l.total)}`);
-      const nt = l.opt ? l.userNote : l.note;
-      if (nt) lines.push(`   ${t('msgNote')}: ${nt}`);
+    const L = [t('msgOrderHead', { rest: c.restaurant.name })];
+    const groups = byOpt(agg.lines), many = groups.length > 1 || (groups[0] && groups[0].opt);
+    for (const g of groups) {
+      L.push('');
+      if (many) L.push(`*${g.opt || t('optNone')}* (${g.pieces})`);
+      for (const l of g.lines) { const nt = l.opt ? l.userNote : l.note; L.push(`${l.qty} × ${l.name}${nt ? ' — ' + nt : ''}`); }
     }
-    lines.push('—————', `${t('pieces')}: ${agg.pieces}`, `${t('foodTotal')}: ${money(agg.total)}`);
-    return lines.join('\n');
+    L.push('', `${t('pieces')}: ${agg.pieces}`);
+    return L.join('\n');
   }
   // the order checklist: tick each line as it goes into the Talabat cart
   function lineId(l) { let h = 5381; const k = l.name + '|' + l.price + '|' + (l.note || '') + '|' + l.qty; for (let i = 0; i < k.length; i++) h = ((h * 33) ^ k.charCodeAt(i)) >>> 0; return 'l' + h.toString(36); }
@@ -2257,12 +2266,14 @@
       <div class="ticket">
         <div class="ticket-head"><strong>${esc(r.name)}${srcInfo(c).list.length > 1 ? ` <small class="muted">· ${esc(srcName(srcInfo(c).list.find(y => y.id === srcInfo(c).cur)))}</small>` : ''}</strong><span class="muted tnum">${esc(fmtTime(Date.now()))}</span></div>
         ${checkProgress(c, agg)}
-        <ul class="agg no-names">${agg.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id]; return `<li class="${on ? 'done' : ''}">
+        ${(() => { const groups = byOpt(agg.lines), many = groups.length > 1 || (groups[0] && groups[0].opt);
+          return groups.map(g => `${many ? `<p class="agg-group"><span>🍞 ${esc(g.opt || t('optNone'))}</span><b class="tnum">${esc(t('nPieces', { n: g.pieces }))}</b></p>` : ''}
+        <ul class="agg no-names">${g.lines.map(l => { const id = lineId(l), on = !!(c.checked || {})[id], nt = l.opt ? l.userNote : l.note; return `<li class="${on ? 'done' : ''}">
           <label class="chk"><input type="checkbox" data-change="checkLine" data-id="${id}" ${on ? 'checked' : ''} ${host ? '' : 'disabled'} aria-label="${esc(t('markOrdered1'))}"></label>
           <span class="q tnum">${l.qty}×</span>
-          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${l.note ? `<em>${esc(l.note)}</em>` : ''}</span>
+          <span class="n">${esc(l.name)}${l.custom ? ` <small class="tag">${esc(t('notOnMenu'))}</small>` : ''}${nt ? `<em>${esc(nt)}</em>` : ''}</span>
           <span class="p tnum">${l.price ? esc(C.fmtMoney(l.total)) : '?'}</span>
-        </li>`; }).join('')}</ul>
+        </li>`; }).join('')}</ul>`).join(''); })()}
         ${agg.lines.some(l => l.custom) ? `<p class="muted small-text">${esc(t('customOrderHint'))}</p>` : ''}
         <div class="ticket-foot">
           <div><span>${esc(t('pieces'))}</span><strong class="tnum">${agg.pieces}</strong></div>

@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    optNone: 'من غير اختيار', nPieces: '{n} قطعة',
     distItemsN: '{n} صنف', distMissN: '{n} ناقص', distTip: 'دوس على أي صنف لو ما وصلش أو راح لحد تاني.',
     otwOnWay: 'الأكل في الطريق من {r}', otwCame: 'الأكل وصل 🎉',
     gfOpenGroup: 'صفحة الجروب',
@@ -518,6 +519,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    optNone: 'No choice', nPieces: '{n} pcs',
     distItemsN: '{n} items', distMissN: '{n} missing', distTip: 'Tap an item if it didn\'t come or went to someone else.',
     otwOnWay: 'Food is on the way from {r}', otwCame: 'The food is here 🎉',
     gfOpenGroup: 'Group page',
