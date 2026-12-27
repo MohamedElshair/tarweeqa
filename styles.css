@@ -2041,3 +2041,6 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .agg-group { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 4px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--sun-soft); font-weight: 800; }
 .agg-group:first-of-type { margin-top: 4px; }
 .ticket .agg.no-names li { grid-template-columns: auto auto 1fr; }
+.adm-add { margin-bottom: 10px; }
+.adm-add > summary { font-weight: 700; cursor: pointer; }
+.adm-add form { margin-top: 10px; }
