@@ -4228,6 +4228,20 @@
           <button class="ghost" data-act="admCloseCode">${esc(t('done'))}</button>
         </div>
       </section>` : ''}
+      <details class="panel adm-add" data-set="adm-add"${openSet('adm-add')}><summary>➕ ${esc(t('admAddPerson'))}</summary>
+        <form class="form" data-submit="admAddPerson" novalidate>
+          <div class="grid2">
+            <label class="field"><span>${esc(t('personName'))}</span><input name="name" autocomplete="off"></label>
+            <label class="field"><span>${esc(t('qkPhone'))}</span><input name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="off"></label>
+          </div>
+          <label class="field"><span>${esc(t('admAddTo'))}</span><select name="gid">
+            <option value="">${esc(t('admAddNoGroup'))}</option>
+            ${D.groups.filter(g => !g.deletedAt).map(g => `<option value="${esc(g.id)}"${g.id === S.gid ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}
+          </select></label>
+          <p class="muted small-text">${esc(t('admAddHint'))}</p>
+          <button class="primary block" type="submit">${plusIcon()} ${esc(t('admAddBtn'))}</button>
+        </form>
+      </details>
       <input type="search" id="adm-q" data-input="admSearch" placeholder="${esc(t('admSearchPeople'))}" value="${esc(S.adm.q || '')}">
       <ul class="people adm-people">${list.map(p => {
         const ck = 'so_' + p.uid;
@@ -7928,6 +7942,21 @@
   const pinOk = v => /^\d{4,6}$/.test(v);
 
   const submits = {
+    admAddPerson: async form => {
+      const name = form.name.value.trim(), phone = form.phone.value.trim(), gid = form.gid.value;
+      if (!C.isValidPhone(phone)) return toast(t('errPhone'), 'warn');
+      const btn = form.querySelector('button[type=submit]'); if (btn) btn.disabled = true;
+      let r = null;
+      try { r = await S.store.adminAddPerson(name, phone, gid); }
+      catch (e) { console.warn(e); toast(/name required/.test(String(e && e.message)) ? t('qkNeedName') : t('errWrite'), 'warn'); }
+      if (btn) btn.disabled = false;
+      if (!r) return;
+      const g = gid ? ((S.adm.data && S.adm.data.groups) || []).find(x => x.id === gid) : null;
+      form.reset();
+      if (r.existing) toast(g ? t('admAddExistingIn', { name: r.name, g: g.name }) : t('admAddExisting', { name: r.name }));
+      else { S.adm.code = r; toast(g ? t('admAddedIn', { name: r.name, g: g.name }) : t('admAdded', { name: r.name })); window.scrollTo(0, 0); }
+      loadAdmin();
+    },
     emailGate: async form => {
       const v = form.email.value.trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { S.egErr = t('errEmail'); return render(true); }
