@@ -2044,3 +2044,4 @@ body:has(.nag-bar):not(:has(.bottom-nav)) .to-top { bottom: calc(110px + env(saf
 .adm-add { margin-bottom: 10px; }
 .adm-add > summary { font-weight: 700; cursor: pointer; }
 .adm-add form { margin-top: 10px; }
+.adm-codes { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 8px; } .adm-codes li { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .pin-code.small { font-size: 1rem; letter-spacing: 2px; }

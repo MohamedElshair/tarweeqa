@@ -1,6 +1,7 @@
 /* ترويقة — النصوص (UI text, Arabic + English) — v2 */
 window.TARWEEQA_I18N = {
   ar: {
+    admContactFilled: 'اتملت البيانات — دوس «ضيف»', admNoContacts: 'اختيار جهات الاتصال بيشتغل من كروم على أندرويد.', admCodesTitle: 'أكواد الدخول للحسابات الجديدة ({n}) — ابعت لكل واحد كوده', admAddedMany: 'اتعمل {a} حساب جديد، و{b} كان عندهم حساب',
     admAddPerson: 'ضيف شخص', admAddTo: 'حطه في طلب جماعي', admAddNoGroup: 'لا — حساب بس', admAddHint: 'لو الرقم عنده حساب، بيتحط في الطلب باسمه المسجل. لو جديد، بيتعمله حساب وبيطلعلك كود دخول تبعتهوله على واتساب، يدخل بيه بالرقم ويختار رقمه السري.', admAddBtn: 'ضيف', admAddExisting: '{name} عنده حساب بالفعل', admAddExistingIn: '{name} عنده حساب — اتحط في «{g}»', admAdded: 'اتعمل حساب لـ {name} — ابعتله الكود', admAddedIn: 'اتعمل حساب لـ {name} واتحط في «{g}» — ابعتله الكود',
     optNone: 'من غير اختيار', nPieces: '{n} قطعة',
     distItemsN: '{n} صنف', distMissN: '{n} ناقص', distTip: 'دوس على أي صنف لو ما وصلش أو راح لحد تاني.',
@@ -520,6 +521,7 @@ window.TARWEEQA_I18N = {
   },
 
   en: {
+    admContactFilled: 'Filled in — tap Add', admNoContacts: 'Picking contacts works in Chrome on Android.', admCodesTitle: 'Sign-in codes for the new accounts ({n}) — send each his code', admAddedMany: '{a} new accounts, {b} already had one',
     admAddPerson: 'Add a person', admAddTo: 'Put him in a group order', admAddNoGroup: 'No — account only', admAddHint: 'A number that already has an account goes in with its registered name. A new one gets an account and a sign-in code to send on WhatsApp; he signs in with his number and the code, then picks his PIN.', admAddBtn: 'Add', admAddExisting: '{name} already has an account', admAddExistingIn: '{name} already has an account — added to “{g}”', admAdded: 'Account made for {name} — send him the code', admAddedIn: 'Account made for {name} and added to “{g}” — send him the code',
     optNone: 'No choice', nPieces: '{n} pcs',
     distItemsN: '{n} items', distMissN: '{n} missing', distTip: 'Tap an item if it didn\'t come or went to someone else.',
